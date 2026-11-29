@@ -9,12 +9,20 @@ export default function App() {
   const host = useRef<HTMLDivElement>(null);
   const start = useRef<(() => void) | null>(null);
   const [phase, setPhase] = useState<'prêt' | 'démarrage' | 'actif' | 'terminé'>('prêt');
+  const [cwd, setCwd] = useState<string | null>(null);
 
   useEffect(() => {
     if (!host.current) return;
     const term = new Terminal({
       cursorBlink: true, fontFamily: 'Consolas, monospace',
       fontSize: 15, theme: { background: '#101418', foreground: '#e6edf3' }
+    });
+    const prefix = "Matrix:CWD:";
+
+    const cwdListener = term.onTitleChange((title) => {
+      if (title.startsWith(prefix)) {
+        setCwd(title.slice(prefix.length) || null);
+      }
     });
     const fit = new FitAddon();
     term.loadAddon(fit);
@@ -66,6 +74,7 @@ export default function App() {
       observer.disconnect();
       resize.dispose();
       input.dispose();
+      cwdListener.dispose();
       term.dispose();
     };
   }, []);
@@ -73,7 +82,7 @@ export default function App() {
   return <main className="workspace">
     <header><button disabled={phase !== 'prêt'} onClick={() => start.current?.()}>
       Démarrer PowerShell
-    </button> <span aria-live="polite">{phase}</span></header>
+    </button> <span aria-live="polite">{phase} - Dossier: {cwd ?? "en attente de PowerShell"}</span></header>
     <div ref={host} className="terminal-host" aria-label="Terminal Matrix" />
   </main>;
 }

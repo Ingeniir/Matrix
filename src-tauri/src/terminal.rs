@@ -54,7 +54,22 @@ pub fn start_terminal(
     let mut reader = pair.master.try_clone_reader().map_err(|e| e.to_string())?;
     let input = pair.master.take_writer().map_err(|e| e.to_string())?;
     let mut cmd = CommandBuilder::new("powershell.exe");
-    cmd.args(["-NoLogo", "-NoProfile"]);
+
+    const MATRIX_INIT: &str = r#"
+      function global:prompt {
+          $location = Get-Location
+          $path = if ($location.Provider.Name -eq 'FileSystem') {
+              $location.ProviderPath
+          } else {
+              ''
+          }
+      
+          $Host.UI.RawUI.WindowTitle = 'Matrix:CWD:' + $path
+          'PS ' + $location + '> '
+      }
+      "#;
+
+    cmd.args(["-NoLogo", "-NoProfile", "-NoExit", "-Command", MATRIX_INIT]);
     let child = pair.slave.spawn_command(cmd).map_err(|e| e.to_string())?;
     drop(pair.slave);
     *slot = Some(Session {
