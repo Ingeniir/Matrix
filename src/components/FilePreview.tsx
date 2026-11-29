@@ -5,6 +5,8 @@ import CodeMirror from '@uiw/react-codemirror';
 import { javascript } from "@codemirror/lang-javascript";
 import { rust } from '@codemirror/lang-rust';
 
+import { Icon } from "@iconify/react";
+
 type Preview =
   | { status: 'loading' }
   | { status: 'ready'; text: string }
@@ -33,8 +35,20 @@ function extensionsFor(path: string) {
   }
 }
 
-export default function FilePreview({ path }: { path: string }) {
+type FilePreviewProps = {
+  path: string;
+  onDirtyChange: (dirty: boolean) => void;
+}
+
+export default function FilePreview({ path, onDirtyChange }: FilePreviewProps) {
   const [preview, setPreview] = useState<Preview>({ status: 'loading' });
+  const [draft, setDraft] = useState<string | null>(null);
+
+  const original = preview.status === 'ready'
+    ? preview.text.replace(/\r\n?/g, '\n')
+    : '';
+
+  const dirty = draft !== null && draft !== original;
 
   useEffect(() => {
     let active = true;
@@ -53,19 +67,22 @@ export default function FilePreview({ path }: { path: string }) {
   return (
     <section aria-label="Aperçu du fichier" className="flex min-h-0 flex-col border-b border-slate-700">
       <h2 className="truncate bg-slate-900 px-3 py-1 text-xs text-slate-300" title={path}>
-        {path} — lecture seule
+        {path} — {dirty ? `● Modifié · non enregistré` : 'Non modifié'}
       </h2>
       {preview.status === 'loading' && <p className="p-3">Lecture…</p>}
       {preview.status === 'error' && <p role="alert" className="p-3">{preview.message}</p>}
       {preview.status === 'ready' && (
         <div className="min-h-0 min-w-0 flex-1 overflow-hidden">
           <CodeMirror
-            value={preview.text}
+            value={draft ?? original}
+            onChange={value => {
+              setDraft(value);
+              onDirtyChange(value !== original);
+            }}
             extensions={extensionsFor(path)}
             theme="dark"
             height="100%"
             className="h-full"
-            readOnly
           />
         </div>
       )}

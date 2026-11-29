@@ -20,6 +20,23 @@ export default function App() {
   const [cwd, setCwd] = useState<string | null>(null);
   const [revision, setRevision] = useState(0);
   const [openPath, setOpenPath] = useState<string | null>(null);
+  const [dirty, setDirty] = useState<boolean>(false);
+  const [pendingPath, setPendingPath] = useState<string | null>(null);
+
+  function requestOpen(path: string) {
+    if (path === openPath) {
+      setPendingPath(null);
+      return;
+    }
+
+    if (dirty) {
+      setPendingPath(path);
+      return;
+    }
+
+    setPendingPath(null)
+    setOpenPath(path);
+  }
 
   useEffect(() => {
     const element = host.current;
@@ -148,8 +165,37 @@ export default function App() {
         </span>
       </header>
 
+      {pendingPath && (
+        <div className="flex flex-wrap items-center gap-3 bg-amber-950 px-3 py-2 text-sm text-amber-100">
+          <p>
+            Ouvrir {pendingPath.split(/[\\/]/).pop()} et abandonner
+            les modifications du fichier actuel ?
+          </p>
+
+          <button
+            type="button"
+            className="rounded bg-slate-700 px-2 py-1"
+            onClick={() => setPendingPath(null)}
+          >
+            Rester sur le fichier
+          </button>
+
+          <button
+            type="button"
+            className="rounded border border-amber-400 px-2 py-1"
+            onClick={() => {
+              setDirty(false);
+              setOpenPath(pendingPath);
+              setPendingPath(null);
+            }}
+          >
+            Abandonner et ouvrir
+          </button>
+        </div>
+      )}
+
       <div className="grid min-h-0 flex-1 grid-cols-[minmax(9rem,22%)_minmax(0,1fr)]">
-        <OpenFileContext.Provider value={setOpenPath}>
+        <OpenFileContext.Provider value={requestOpen}>
           <ExplorerSidebar
             key={cwd ?? ''}
             cwd={cwd}
@@ -160,7 +206,7 @@ export default function App() {
 
         <div className="flex min-h-0 min-w-0 flex-col">
           <div className={openPath ? 'grid min-h-0 flex-1' : 'hidden'}>
-            {openPath && <FilePreview key={openPath} path={openPath} />}
+            {openPath && <FilePreview key={openPath} path={openPath} onDirtyChange={setDirty} />}
           </div>
 
           {/* Toujours monté : ouvrir un fichier ne recrée pas xterm.js. */}
