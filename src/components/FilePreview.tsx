@@ -2,36 +2,12 @@ import { useEffect, useState, useRef, useCallback } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 
 import CodeMirror from '@uiw/react-codemirror';
-import { javascript } from "@codemirror/lang-javascript";
-import { rust } from '@codemirror/lang-rust';
+import { extensionsFor } from '../utils/editorLanguages';
 
 type Preview =
   | { status: 'loading' }
   | { status: 'ready'; text: string }
   | { status: 'error'; message: string };
-
-const languageExtensions = {
-  ts: [javascript({ typescript: true })],
-  tsx: [javascript({ typescript: true, jsx: true })],
-  js: [javascript()],
-  jsx: [javascript({ jsx: true })],
-  rs: [rust()],
-};
-
-function extensionsFor(path: string) {
-  const extension = /\.([^.\\/]+)$/.exec(path)?.[1].toLowerCase();
-
-  switch (extension) {
-    case 'ts':
-    case 'tsx':
-    case 'js':
-    case 'jsx':
-    case 'rs':
-      return languageExtensions[extension];
-    default:
-      return undefined;
-  }
-}
 
 function textForDisk(draft: string, previous: string): string {
   const endings = new Set(previous.match(/\r\n|\r|\n/g) ?? []);
