@@ -19,6 +19,7 @@ pub fn run() {
             terminal::resize_terminal,
             list_project_entries,
             read_project_file,
+            save_project_file,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
@@ -73,4 +74,10 @@ fn list_project_entries(path: String) -> Result<Vec<explorer::ExplorerEntry>, St
 fn read_project_file(path: String) -> Result<String, String> {
     let file = resolve_project_path(path)?;
     editor::read_text_file(&file)
+}
+
+#[tauri::command]
+fn save_project_file(path: String, expected: String, replacement: String) -> Result<(), String> {
+    let file = resolve_project_path(path)?;
+    editor::save_text_file(&file, &expected, &replacement)
 }
