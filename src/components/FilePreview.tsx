@@ -1,10 +1,37 @@
 import { useEffect, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 
+import CodeMirror from '@uiw/react-codemirror';
+import { javascript } from "@codemirror/lang-javascript";
+import { rust } from '@codemirror/lang-rust';
+
 type Preview =
   | { status: 'loading' }
   | { status: 'ready'; text: string }
   | { status: 'error'; message: string };
+
+const languageExtensions = {
+  ts: [javascript({ typescript: true })],
+  tsx: [javascript({ typescript: true, jsx: true })],
+  js: [javascript()],
+  jsx: [javascript({ jsx: true })],
+  rs: [rust()],
+};
+
+function extensionsFor(path: string) {
+  const extension = /\.([^.\\/]+)$/.exec(path)?.[1].toLowerCase();
+
+  switch (extension) {
+    case 'ts':
+    case 'tsx':
+    case 'js':
+    case 'jsx':
+    case 'rs':
+      return languageExtensions[extension];
+    default:
+      return undefined;
+  }
+}
 
 export default function FilePreview({ path }: { path: string }) {
   const [preview, setPreview] = useState<Preview>({ status: 'loading' });
@@ -31,9 +58,16 @@ export default function FilePreview({ path }: { path: string }) {
       {preview.status === 'loading' && <p className="p-3">Lecture…</p>}
       {preview.status === 'error' && <p role="alert" className="p-3">{preview.message}</p>}
       {preview.status === 'ready' && (
-        <pre className="min-h-0 flex-1 overflow-auto p-3 font-mono text-sm">
-          <code>{preview.text}</code>
-        </pre>
+        <div className="min-h-0 min-w-0 flex-1 overflow-hidden">
+          <CodeMirror
+            value={preview.text}
+            extensions={extensionsFor(path)}
+            theme="dark"
+            height="100%"
+            className="h-full"
+            readOnly
+          />
+        </div>
       )}
     </section>
   );
