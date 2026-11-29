@@ -1,18 +1,36 @@
-import { useEffect, useState } from "react";
+import { createContext, useContext, useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { ExplorerEntry } from "../types/explorer";
 import ExplorerIcon from '../ExplorerIcon';
 import { Icon } from "@iconify/react";
 
+const RefreshContext = createContext(0);
+
 export default function ExplorerSidebar({ cwd }: { cwd: string | null }) {
+  const [revision, setRevision] = useState(0);
+
   return (
     <aside aria-label="Explorateur de fichiers" className="min-h-0 overflow-auto border-r border-slate-700 bg-slate-900 text-sm text-slate-200">
-      <div className="flex items-center gap-2 border-b border-slate-700 p-1.5">
-        <ExplorerIcon name={cwd ?? "Aucun dossier local signalé"} isDir={true} />
-        <p className="truncate text-xs text-slate-400" title={cwd ?? undefined}>{cwd ?? "Aucun dossier local signalé"}</p>
+      <div className="flex items-center justify-between border-b border-slate-700 p-1.5">
+        <div className="flex items-center gap-2">
+          <ExplorerIcon name={cwd ?? "Aucun dossier local signalé"} isDir={true} />
+          <p className="truncate text-xs text-slate-400" title={cwd ?? undefined}>{cwd ?? "Aucun dossier local signalé"}</p>
+        </div>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            disabled={!cwd}
+            onClick={() => setRevision(value => value + 1)}
+            className="rounded p-1 text-xs text-slate-300 hover:bg-slate-800 disabled:opacity-40"
+          >
+            <Icon icon="akar-icons:arrow-counter-clockwise" width="13" height="13" />
+          </button>
+        </div>
       </div>
 
-      {cwd && <DirectoryList key={cwd} path={cwd} />}
+      <RefreshContext.Provider value={revision}>
+        {cwd && <DirectoryList key={cwd} path={cwd} />}
+      </RefreshContext.Provider>
     </aside >
   )
 }
@@ -20,16 +38,21 @@ export default function ExplorerSidebar({ cwd }: { cwd: string | null }) {
 function DirectoryList({ path }: { path: string }) {
   const [entries, setEntries] = useState<ExplorerEntry[] | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const revision = useContext(RefreshContext);
 
   useEffect(() => {
     let active = true;
 
     invoke<ExplorerEntry[]>('list_project_entries', { path })
-      .then(result => { if (active) setEntries(result); })
+      .then(result => {
+        if (!active) return;
+        setError(null);
+        setEntries(result);
+      })
       .catch(err => { if (active) setError(String(err)); });
 
     return () => { active = false; };
-  }, [path]);
+  }, [path, revision]);
 
   if (error !== null) return <p role="alert">Lecture impossible : {error}</p>;
   if (entries === null) return <p className="text-slate-400">Chargement…</p>;
