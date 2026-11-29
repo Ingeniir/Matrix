@@ -1,51 +1,38 @@
-import { useState } from "react";
-import reactLogo from "./assets/react.svg";
-import { invoke } from "@tauri-apps/api/core";
+import { useEffect, useRef } from "react";
+import { Terminal } from "@xterm/xterm";
+import { FitAddon } from "@xterm/addon-fit";
+import "@xterm/xterm/css/xterm.css";
 import "./App.css";
 
-function App() {
-  const [greetMsg, setGreetMsg] = useState("");
-  const [name, setName] = useState("");
+export default function App() {
+  const hostRef = useRef<HTMLDivElement>(null);
 
-  async function greet() {
-    // Learn more about Tauri commands at https://tauri.app/develop/calling-rust/
-    setGreetMsg(await invoke("greet", { name }));
-  }
+  useEffect(() => {
+    const host = hostRef.current;
+    if (!host) return;
 
-  return (
-    <main className="container">
-      <h1>Welcome to Tauri + React</h1>
+    const terminal = new Terminal({
+      fontFamily: "Consolas, monospace",
+      fontSize: 15,
+      theme: { background: "#101418", foreground: "#e6edf3" },
+    });
 
-      <div className="row">
-        <a href="https://vite.dev" target="_blank">
-          <img src="/vite.svg" className="logo vite" alt="Vite logo" />
-        </a>
-        <a href="https://tauri.app" target="_blank">
-          <img src="/tauri.svg" className="logo tauri" alt="Tauri logo" />
-        </a>
-        <a href="https://react.dev" target="_blank">
-          <img src={reactLogo} className="logo react" alt="React logo" />
-        </a>
-      </div>
-      <p>Click on the Tauri, Vite, and React logos to learn more.</p>
+    const fit = new FitAddon();
+    terminal.loadAddon(fit);
+    terminal.open(host);
+    fit.fit();
 
-      <form
-        className="row"
-        onSubmit={(e) => {
-          e.preventDefault();
-          greet();
-        }}
-      >
-        <input
-          id="greet-input"
-          onChange={(e) => setName(e.currentTarget.value)}
-          placeholder="Enter a name..."
-        />
-        <button type="submit">Greet</button>
-      </form>
-      <p>{greetMsg}</p>
-    </main>
-  );
+    terminal.writeln("Matrix - affichage du terminal prêt.");
+    terminal.writeln("PowerShell n'est pas encore connecté.");
+
+    const observer = new ResizeObserver(() => fit.fit());
+    observer.observe(host);
+
+    return () => {
+      observer.disconnect();
+      terminal.dispose();
+    };
+  }, []);
+
+  return <main ref={hostRef} className="terminal-host" aria-label="Terminal Matrix" />;
 }
-
-export default App;
