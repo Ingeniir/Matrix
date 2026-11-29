@@ -1,6 +1,7 @@
 use std::{fs, io, path::Path};
 
-#[derive(Debug)]
+#[derive(Debug, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
 pub(crate) struct ExplorerEntry {
     pub name: String,
     pub is_dir: bool,
@@ -35,8 +36,10 @@ mod tests {
         assert!(entries.iter().any(|e| e.name == "Cargo.toml" && !e.is_dir));
 
         // Une fois les fichiers commencés, aucun dossier ne doit suivre.
-        assert!(!entries
-            .windows(2)
-            .any(|pair| !pair[0].is_dir && pair[1].is_dir));
+        assert!(
+            !entries
+                .windows(2)
+                .any(|pair| !pair[0].is_dir && pair[1].is_dir)
+        );
     }
 }
