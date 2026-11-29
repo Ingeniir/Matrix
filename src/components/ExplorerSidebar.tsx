@@ -6,9 +6,13 @@ import { Icon } from "@iconify/react";
 
 const RefreshContext = createContext(0);
 
-export default function ExplorerSidebar({ cwd }: { cwd: string | null }) {
-  const [revision, setRevision] = useState(0);
+type ExplorerSidebarProps = {
+  cwd: string | null
+  revision: number;
+  onRefresh: () => void;
+}
 
+export default function ExplorerSidebar({ cwd, revision, onRefresh }: ExplorerSidebarProps) {
   return (
     <aside aria-label="Explorateur de fichiers" className="min-h-0 overflow-auto border-r border-slate-700 bg-slate-900 text-sm text-slate-200">
       <div className="flex items-center justify-between border-b border-slate-700 p-1.5">
@@ -20,7 +24,7 @@ export default function ExplorerSidebar({ cwd }: { cwd: string | null }) {
           <button
             type="button"
             disabled={!cwd}
-            onClick={() => setRevision(value => value + 1)}
+            onClick={onRefresh}
             className="rounded p-1 text-xs text-slate-300 hover:bg-slate-800 disabled:opacity-40"
           >
             <Icon icon="akar-icons:arrow-counter-clockwise" width="13" height="13" />

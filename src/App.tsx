@@ -11,6 +11,7 @@ export default function App() {
   const start = useRef<(() => void) | null>(null);
   const [phase, setPhase] = useState<'prêt' | 'démarrage' | 'actif' | 'terminé'>('prêt');
   const [cwd, setCwd] = useState<string | null>(null);
+  const [revision, setRevision] = useState(0);
 
   useEffect(() => {
     if (!host.current) return;
@@ -20,10 +21,12 @@ export default function App() {
     });
     const prefix = "Matrix:CWD:";
 
-    const cwdListener = term.onTitleChange((title) => {
-      if (title.startsWith(prefix)) {
-        setCwd(title.slice(prefix.length) || null);
-      }
+    const cwdListener = term.onTitleChange(title => {
+      const signal = /^Matrix:CWD:\d+:(.*)$/.exec(title);
+      if (!signal) return;
+
+      setCwd(signal[1] || null);
+      setRevision(value => value + 1);
     });
     const fit = new FitAddon();
     term.loadAddon(fit);
@@ -105,7 +108,12 @@ export default function App() {
       </button>
     </header>
     <div className="grid min-h-0 flex-1 grid-cols-[minmax(9rem,22%)_minmax(0,1fr)]">
-      <ExplorerSidebar key={cwd ?? ''} cwd={cwd} />
+      <ExplorerSidebar
+        key={cwd ?? ''}
+        cwd={cwd}
+        revision={revision}
+        onRefresh={() => setRevsion(value => value + 1)}
+      />
       <div
         ref={host}
         className="min-h-0 min-w-0 overflow-hidden bg-[#101418] p-3"
