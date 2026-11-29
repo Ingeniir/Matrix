@@ -105,7 +105,7 @@ export default function App() {
       </button>
     </header>
     <div className="grid min-h-0 flex-1 grid-cols-[minmax(9rem,22%)_minmax(0,1fr)]">
-      <ExplorerSidebar />
+      <ExplorerSidebar key={cwd ?? ''} cwd={cwd} />
       <div
         ref={host}
         className="min-h-0 min-w-0 overflow-hidden bg-[#101418] p-3"
