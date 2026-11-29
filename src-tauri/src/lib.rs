@@ -1,3 +1,4 @@
+mod editor;
 mod explorer;
 mod terminal;
 use tauri::Manager;
