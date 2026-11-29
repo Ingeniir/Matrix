@@ -56,6 +56,7 @@ pub fn start_terminal(
     let mut cmd = CommandBuilder::new("powershell.exe");
 
     const MATRIX_INIT: &str = r#"
+      $global:MatrixPromptId = 0
       function global:prompt {
           $location = Get-Location
           $path = if ($location.Provider.Name -eq 'FileSystem') {
@@ -63,8 +64,9 @@ pub fn start_terminal(
           } else {
               ''
           }
-      
-          $Host.UI.RawUI.WindowTitle = 'Matrix:CWD:' + $path
+
+          $global:MatrixPromptId += 1
+          $Host.UI.RawUI.WindowTitle = 'Matrix:CWD:' + $global:MatrixPromptId + ':' + $path
           'PS ' + $location + '> '
       }
       "#;
