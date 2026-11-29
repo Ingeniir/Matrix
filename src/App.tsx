@@ -1,38 +1,79 @@
-import { useEffect, useRef } from "react";
-import { Terminal } from "@xterm/xterm";
-import { FitAddon } from "@xterm/addon-fit";
-import "@xterm/xterm/css/xterm.css";
-import "./App.css";
+import { useEffect, useRef, useState } from 'react';
+import { Channel, invoke } from '@tauri-apps/api/core';
+import { Terminal } from '@xterm/xterm';
+import { FitAddon } from '@xterm/addon-fit';
+import '@xterm/xterm/css/xterm.css';
+import './App.css';
 
 export default function App() {
-  const hostRef = useRef<HTMLDivElement>(null);
+  const host = useRef<HTMLDivElement>(null);
+  const start = useRef<(() => void) | null>(null);
+  const [phase, setPhase] = useState<'prêt' | 'démarrage' | 'actif' | 'terminé'>('prêt');
 
   useEffect(() => {
-    const host = hostRef.current;
-    if (!host) return;
-
-    const terminal = new Terminal({
-      fontFamily: "Consolas, monospace",
-      fontSize: 15,
-      theme: { background: "#101418", foreground: "#e6edf3" },
+    if (!host.current) return;
+    const term = new Terminal({
+      cursorBlink: true, fontFamily: 'Consolas, monospace',
+      fontSize: 15, theme: { background: '#101418', foreground: '#e6edf3' }
     });
-
     const fit = new FitAddon();
-    terminal.loadAddon(fit);
-    terminal.open(host);
+    term.loadAddon(fit);
+    term.open(host.current);
     fit.fit();
-
-    terminal.writeln("Matrix - affichage du terminal prêt.");
-    terminal.writeln("PowerShell n'est pas encore connecté.");
-
+    let mounted = true;
+    let started = false;
+    let finished = false;
+    let pending = Promise.resolve();
+    const report = (err: unknown) => {
+      if (mounted) term.writeln(`\r\n[Matrix] ${String(err)}`);
+    };
+    const output = new Channel<number[]>();
+    output.onmessage = bytes => {
+      if (!mounted) return;
+      if (bytes.length) term.write(Uint8Array.from(bytes));
+      else {
+        finished = true;
+        setPhase('terminé');
+        term.writeln('\r\n[Matrix] Session terminée.');
+      }
+    };
+    const input = term.onData(data => {
+      if (!started || finished) return;
+      // Une écriture après l’autre : une frappe ne doit pas dépasser la précédente.
+      pending = pending.then(() => invoke<void>('write_terminal', { data })).catch(report);
+    });
+    const resize = term.onResize(({ cols, rows }) => {
+      if (started && !finished) void invoke('resize_terminal', { cols, rows }).catch(report);
+    });
     const observer = new ResizeObserver(() => fit.fit());
-    observer.observe(host);
-
+    observer.observe(host.current);
+    start.current = async () => {
+      if (started) return;
+      started = true;
+      setPhase('démarrage');
+      try {
+        await invoke('start_terminal', { cols: term.cols, rows: term.rows, output });
+        if (mounted && !finished) { setPhase('actif'); term.focus(); }
+      } catch (err) {
+        started = false;
+        if (mounted) setPhase('prêt');
+        report(err);
+      }
+    };
     return () => {
+      mounted = false;
+      start.current = null;
       observer.disconnect();
-      terminal.dispose();
+      resize.dispose();
+      input.dispose();
+      term.dispose();
     };
   }, []);
 
-  return <main ref={hostRef} className="terminal-host" aria-label="Terminal Matrix" />;
+  return <main className="workspace">
+    <header><button disabled={phase !== 'prêt'} onClick={() => start.current?.()}>
+      Démarrer PowerShell
+    </button> <span aria-live="polite">{phase}</span></header>
+    <div ref={host} className="terminal-host" aria-label="Terminal Matrix" />
+  </main>;
 }
