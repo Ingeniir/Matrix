@@ -1,51 +1,88 @@
-import { useState } from "react";
-import reactLogo from "./assets/react.svg";
-import { invoke } from "@tauri-apps/api/core";
-import "./App.css";
+import { useEffect, useRef, useState } from 'react';
+import { Channel, invoke } from '@tauri-apps/api/core';
+import { Terminal } from '@xterm/xterm';
+import { FitAddon } from '@xterm/addon-fit';
+import '@xterm/xterm/css/xterm.css';
+import './App.css';
 
-function App() {
-  const [greetMsg, setGreetMsg] = useState("");
-  const [name, setName] = useState("");
+export default function App() {
+  const host = useRef<HTMLDivElement>(null);
+  const start = useRef<(() => void) | null>(null);
+  const [phase, setPhase] = useState<'prêt' | 'démarrage' | 'actif' | 'terminé'>('prêt');
+  const [cwd, setCwd] = useState<string | null>(null);
 
-  async function greet() {
-    // Learn more about Tauri commands at https://tauri.app/develop/calling-rust/
-    setGreetMsg(await invoke("greet", { name }));
-  }
+  useEffect(() => {
+    if (!host.current) return;
+    const term = new Terminal({
+      cursorBlink: true, fontFamily: 'Consolas, monospace',
+      fontSize: 15, theme: { background: '#101418', foreground: '#e6edf3' }
+    });
+    const prefix = "Matrix:CWD:";
 
-  return (
-    <main className="container">
-      <h1>Welcome to Tauri + React</h1>
+    const cwdListener = term.onTitleChange((title) => {
+      if (title.startsWith(prefix)) {
+        setCwd(title.slice(prefix.length) || null);
+      }
+    });
+    const fit = new FitAddon();
+    term.loadAddon(fit);
+    term.open(host.current);
+    fit.fit();
+    let mounted = true;
+    let started = false;
+    let finished = false;
+    let pending = Promise.resolve();
+    const report = (err: unknown) => {
+      if (mounted) term.writeln(`\r\n[Matrix] ${String(err)}`);
+    };
+    const output = new Channel<number[]>();
+    output.onmessage = bytes => {
+      if (!mounted) return;
+      if (bytes.length) term.write(Uint8Array.from(bytes));
+      else {
+        finished = true;
+        setPhase('terminé');
+        term.writeln('\r\n[Matrix] Session terminée.');
+      }
+    };
+    const input = term.onData(data => {
+      if (!started || finished) return;
+      // Une écriture après l’autre : une frappe ne doit pas dépasser la précédente.
+      pending = pending.then(() => invoke<void>('write_terminal', { data })).catch(report);
+    });
+    const resize = term.onResize(({ cols, rows }) => {
+      if (started && !finished) void invoke('resize_terminal', { cols, rows }).catch(report);
+    });
+    const observer = new ResizeObserver(() => fit.fit());
+    observer.observe(host.current);
+    start.current = async () => {
+      if (started) return;
+      started = true;
+      setPhase('démarrage');
+      try {
+        await invoke('start_terminal', { cols: term.cols, rows: term.rows, output });
+        if (mounted && !finished) { setPhase('actif'); term.focus(); }
+      } catch (err) {
+        started = false;
+        if (mounted) setPhase('prêt');
+        report(err);
+      }
+    };
+    return () => {
+      mounted = false;
+      start.current = null;
+      observer.disconnect();
+      resize.dispose();
+      input.dispose();
+      cwdListener.dispose();
+      term.dispose();
+    };
+  }, []);
 
-      <div className="row">
-        <a href="https://vite.dev" target="_blank">
-          <img src="/vite.svg" className="logo vite" alt="Vite logo" />
-        </a>
-        <a href="https://tauri.app" target="_blank">
-          <img src="/tauri.svg" className="logo tauri" alt="Tauri logo" />
-        </a>
-        <a href="https://react.dev" target="_blank">
-          <img src={reactLogo} className="logo react" alt="React logo" />
-        </a>
-      </div>
-      <p>Click on the Tauri, Vite, and React logos to learn more.</p>
-
-      <form
-        className="row"
-        onSubmit={(e) => {
-          e.preventDefault();
-          greet();
-        }}
-      >
-        <input
-          id="greet-input"
-          onChange={(e) => setName(e.currentTarget.value)}
-          placeholder="Enter a name..."
-        />
-        <button type="submit">Greet</button>
-      </form>
-      <p>{greetMsg}</p>
-    </main>
-  );
+  return <main className="workspace">
+    <header><button disabled={phase !== 'prêt'} onClick={() => start.current?.()}>
+      Démarrer PowerShell
+    </button> <span aria-live="polite">{phase} - Dossier: {cwd ?? "en attente de PowerShell"}</span></header>
+    <div ref={host} className="terminal-host" aria-label="Terminal Matrix" />
+  </main>;
 }
-
-export default App;
