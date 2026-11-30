@@ -47,7 +47,7 @@ Avant de déclarer une tâche finie : `pnpm build` et `cargo test` passent.
 
 ```
 src-tauri/src/
-  lib.rs        Builder Tauri, enregistrement des commandes, resolve_project_path (garde-fou des chemins)
+  lib.rs        Builder Tauri, enregistrement des commandes, resolve_local_path (garde-fou des chemins)
   terminal.rs   Sessions PTY PowerShell par id (une par onglet) : start/write/resize/close_terminal, toutes fermées à la destruction de la fenêtre
   explorer.rs   list_directory : dossiers d'abord, puis tri par nom
   editor.rs     read_text_file / save_text_file (limite 2 Mio, UTF-8, sans octet nul, écriture atomique)
@@ -100,11 +100,11 @@ erreurs `Result<T, String>` avec un **message en français lisible par l'utilisa
 
 ## Sécurité (non négociable)
 
-- Tout chemin venant du webview passe par **`resolve_project_path`** : chemin Windows local absolu,
-  pas de `..`, puis `canonicalize` + `starts_with(root)` (bloque les liens qui sortent).
-  Ne jamais ajouter une commande disque qui le contourne.
-- Limite actuelle : la racine autorisée est le dossier du dépôt (`CARGO_MANIFEST_DIR/..`), fixée à la compilation.
-  Élargir ce périmètre (dossier choisi par l'utilisateur, build release) = décision explicite, pas un effet de bord.
+- Tout chemin venant du webview passe par **`resolve_local_path`** : chemin Windows local absolu (lecteur),
+  pas de `..`, pas de chemin réseau, puis `canonicalize`. Ne jamais ajouter une commande disque qui le contourne.
+- Périmètre : **tout le disque local**, comme le PowerShell de l'utilisateur (choix explicite pour suivre le `cd`).
+  Conséquence : du code exécuté dans le webview peut lire/écrire n'importe quel fichier de l'utilisateur.
+  D'où la CSP à poser et l'interdiction de charger du contenu distant ou d'injecter du HTML non fiable.
 - Capabilities (`src-tauri/capabilities/default.json`) au strict minimum ; justifier toute permission ajoutée.
 - `csp: null` dans `tauri.conf.json` : ne pas charger de contenu distant ; poser une CSP avant toute release.
 - Pas de `unwrap()`/`expect()` sur des données venant du webview ou du disque dans les commandes.
