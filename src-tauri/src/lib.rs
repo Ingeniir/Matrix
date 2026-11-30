@@ -1,3 +1,4 @@
+mod editor;
 mod explorer;
 mod terminal;
 use tauri::Manager;
@@ -17,13 +18,14 @@ pub fn run() {
             terminal::write_terminal,
             terminal::resize_terminal,
             list_project_entries,
+            read_project_file,
+            save_project_file,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
 }
 
-#[tauri::command]
-fn list_project_entries(path: String) -> Result<Vec<explorer::ExplorerEntry>, String> {
+fn resolve_project_path(path: String) -> Result<std::path::PathBuf, String> {
     use std::path::Path;
 
     // CARGO_MANIFEST_DIR désigne matrix/src-tauri ; on autorise son parent, matrix.
@@ -59,5 +61,23 @@ fn list_project_entries(path: String) -> Result<Vec<explorer::ExplorerEntry>, St
         return Err("Ce dossier pointe en dehors du projet Matrix.".into());
     }
 
+    Ok(directory)
+}
+
+#[tauri::command]
+fn list_project_entries(path: String) -> Result<Vec<explorer::ExplorerEntry>, String> {
+    let directory = resolve_project_path(path)?;
     explorer::list_directory(&directory).map_err(|err| err.to_string())
+}
+
+#[tauri::command]
+fn read_project_file(path: String) -> Result<String, String> {
+    let file = resolve_project_path(path)?;
+    editor::read_text_file(&file)
+}
+
+#[tauri::command]
+fn save_project_file(path: String, expected: String, replacement: String) -> Result<(), String> {
+    let file = resolve_project_path(path)?;
+    editor::save_text_file(&file, &expected, &replacement)
 }
