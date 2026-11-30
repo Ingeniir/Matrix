@@ -111,19 +111,10 @@ export default function FilePreview({ path, onDirtyChange }: FilePreviewProps) {
         if (!event.repeat) void save();
       }
     }}>
-      <h2 className="truncate bg-slate-900 px-3 py-1 text-xs text-slate-300" title={path}>
-        {path} — {saving
-          ? 'Enregistrement…'
-          : saveError !== null
-            ? 'Sauvegarde automatique suspendue'
-            : dirty
-              ? '● Modifié · sauvegarde en attente'
-              : 'Non modifié'}
-      </h2>
       {preview.status === 'loading' && <p className="p-3">Lecture…</p>}
       {preview.status === 'error' && <p role="alert" className="p-3">{preview.message}</p>}
       {preview.status === 'ready' && (
-        <div className="min-h-0 min-w-0 flex-1 overflow-hidden">
+        <div className="min-h-0 min-w-0 flex-1 overflow-hidden p-3">
           <CodeMirror
             value={draft ?? original}
             onChange={value => {
@@ -134,7 +125,8 @@ export default function FilePreview({ path, onDirtyChange }: FilePreviewProps) {
             extensions={extensionsFor(path)}
             theme="dark"
             height="100%"
-            className="h-full"
+            // Fond de la sidebar ; `!` car les styles CodeMirror, hors layer, priment sur Tailwind.
+            className="h-full [&_.cm-editor]:bg-[#001B26]! [&_.cm-gutters]:bg-[#001B26]!"
           />
         </div>
       )}
