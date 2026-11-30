@@ -1,30 +1,14 @@
-import { javascript } from '@codemirror/lang-javascript';
-import { rust } from '@codemirror/lang-rust';
-import { json } from '@codemirror/lang-json';
-import { css } from '@codemirror/lang-css';
-import { html } from '@codemirror/lang-html';
-import { markdown } from '@codemirror/lang-markdown';
-import { python } from '@codemirror/lang-python';
+import { languages } from '@codemirror/language-data';
 
-const languages = {
-  js: [javascript()],
-  jsx: [javascript({ jsx: true })],
-  ts: [javascript({ typescript: true })],
-  tsx: [javascript({ typescript: true, jsx: true })],
-  rs: [rust()],
-  json: [json()],
-  css: [css()],
-  html: [html()],
-  md: [markdown()],
-  py: [python()],
-};
+// Tous les langages connus de CodeMirror (~150) ; chacun n'est téléchargé
+// qu'à l'ouverture d'un fichier qui en a besoin (import dynamique).
+export function loadLanguage(path: string) {
+  const name = path.split(/[\\/]/).pop() ?? path;
+  const extension = /\.([^.]+)$/.exec(name)?.[1].toLowerCase();
 
-export function extensionsFor(path: string) {
-  const extension = /\.([^.\\/]+)$/.exec(path)?.[1].toLowerCase();
+  const description = languages.find(language =>
+    language.filename?.test(name) || (extension !== undefined && language.extensions.includes(extension)));
 
-  if (extension && Object.prototype.hasOwnProperty.call(languages, extension)) {
-    return languages[extension as keyof typeof languages];
-  }
-
-  return undefined; // Fichier inconnu : éditable en texte brut.
+  // Fichier inconnu : éditable en texte brut.
+  return description ? description.load() : Promise.resolve(null);
 }

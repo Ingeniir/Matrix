@@ -1,8 +1,8 @@
 import { useEffect, useState, useRef, useCallback, useMemo } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 
-import CodeMirror, { EditorView } from '@uiw/react-codemirror';
-import { extensionsFor } from '../utils/editorLanguages';
+import CodeMirror, { EditorView, type Extension } from '@uiw/react-codemirror';
+import { loadLanguage } from '../utils/editorLanguages';
 
 // Police du terminal. Posée dans le thème CodeMirror (et non en CSS externe) avec une
 // hauteur de ligne entière : l'éditeur la mesure, numéros et lignes restent alignés.
@@ -45,7 +45,17 @@ export default function FilePreview({ path, onDirtyChange }: FilePreviewProps) {
   const [saveError, setSaveError] = useState<string | null>(null);
 
   // Référence stable : un nouveau tableau à chaque rendu reconfigurerait l'éditeur à chaque frappe.
-  const extensions = useMemo(() => [...(extensionsFor(path) ?? []), fontTheme], [path]);
+  const [language, setLanguage] = useState<Extension | null>(null);
+  const extensions = useMemo(() => (language ? [language, fontTheme] : [fontTheme]), [language]);
+
+  useEffect(() => {
+    let active = true;
+    // Échec de chargement : on garde le texte brut, l'édition reste possible.
+    loadLanguage(path)
+      .then(support => { if (active) setLanguage(support); })
+      .catch(() => {});
+    return () => { active = false; };
+  }, [path]);
 
   const savingRef = useRef(false);
   const latestDraft = useRef<string | null>(null);
