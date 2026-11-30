@@ -142,6 +142,9 @@ export default function TerminalView({ active, onCwd, onExit }: TerminalViewProp
           return;
         }
         id = value;
+        // Les redimensionnements survenus pendant le démarrage ont été ignorés
+        // (id inconnu) : aligner PowerShell sur la taille réelle d'xterm.
+        void invoke<void>('resize_terminal', { id, cols: term.cols, rows: term.rows }).catch(report);
       },
       err => {
         finished = true;
