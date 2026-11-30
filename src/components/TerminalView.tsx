@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Channel, invoke } from '@tauri-apps/api/core';
 import { Terminal } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';
@@ -41,6 +41,8 @@ type TerminalViewProps = {
 export default function TerminalView({ active, onCwd, onExit }: TerminalViewProps) {
   const host = useRef<HTMLDivElement>(null);
   const terminal = useRef<Terminal | null>(null);
+  // Prêt au premier prompt, c'est-à-dire une fois le profil (oh-my-posh…) chargé.
+  const [ready, setReady] = useState(false);
 
   useEffect(() => {
     const element = host.current;
@@ -88,7 +90,10 @@ export default function TerminalView({ active, onCwd, onExit }: TerminalViewProp
     // Matrix:CWD:<numéro de l’invite>:<chemin>
     const cwdListener = term.onTitleChange(title => {
       const signal = /^Matrix:CWD:\d+:(.*)$/.exec(title);
-      if (mounted && signal) onCwd(signal[1] || null);
+      if (!mounted || !signal) return;
+
+      setReady(true);
+      onCwd(signal[1] || null);
     });
 
     // PowerShell → xterm.js. Le backend envoie [] en fin de session.
@@ -103,6 +108,7 @@ export default function TerminalView({ active, onCwd, onExit }: TerminalViewProp
       }
 
       finished = true;
+      setReady(true);
       term.writeln('\r\n[Matrix] Session terminée.');
       onExit();
     };
@@ -140,7 +146,9 @@ export default function TerminalView({ active, onCwd, onExit }: TerminalViewProp
       err => {
         finished = true;
         report(err);
-        if (mounted) onExit();
+        if (!mounted) return;
+        setReady(true);
+        onExit();
       },
     );
 
@@ -163,10 +171,25 @@ export default function TerminalView({ active, onCwd, onExit }: TerminalViewProp
 
   return (
     <div
-      ref={host}
       role="tabpanel"
       aria-label="Terminal"
-      className={active ? 'min-h-0 min-w-0 overflow-hidden bg-[#001B26] p-3' : 'hidden'}
-    />
+      aria-busy={!ready}
+      className={active ? 'relative grid min-h-0 min-w-0' : 'hidden'}
+    >
+      <div ref={host} className="min-h-0 min-w-0 overflow-hidden bg-[#001B26] p-3" />
+
+      {!ready && (
+        <div
+          role="status"
+          className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-[#001B26] text-sm text-slate-400"
+        >
+          <span
+            aria-hidden="true"
+            className="size-6 animate-spin rounded-full border-2 border-slate-600 border-t-sky-400 motion-reduce:animate-none"
+          />
+          Chargement de PowerShell…
+        </div>
+      )}
+    </div>
   );
 }
