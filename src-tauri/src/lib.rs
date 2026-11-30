@@ -23,6 +23,7 @@ pub fn run() {
             save_project_file,
             create_project_file,
             create_project_directory,
+            search_project_entries,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
@@ -82,6 +83,22 @@ fn create_project_file(parent: String, name: String) -> Result<(), String> {
 fn create_project_directory(parent: String, name: String) -> Result<(), String> {
     let directory = resolve_local_path(parent)?;
     explorer::create_directory(&directory, &name)
+}
+
+#[tauri::command]
+async fn search_project_entries(
+    root: String,
+    query: String,
+) -> Result<explorer::SearchOutcome, String> {
+    resolve_local_path(root.clone())?;
+    // Parcours depuis le chemin validé tel quel (pas sa forme \?\ canonique),
+    // pour renvoyer des chemins que les autres commandes acceptent.
+    // Thread dédié : un long parcours ne fige pas l'interface.
+    tauri::async_runtime::spawn_blocking(move || {
+        explorer::search(std::path::Path::new(&root), &query)
+    })
+    .await
+    .map_err(|err| err.to_string())
 }
 
 #[cfg(test)]

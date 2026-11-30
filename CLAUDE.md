@@ -76,6 +76,9 @@ src/
 | `list_project_entries` | `path` | `ExplorerEntry[]` (`{ name, isDir }`) |
 | `read_project_file` | `path` | `String` |
 | `save_project_file` | `path, expected, replacement` | `()` |
+| `create_project_file` | `parent, name` | `()` (refus si le nom existe) |
+| `create_project_directory` | `parent, name` | `()` (refus si le nom existe) |
+| `search_project_entries` | `root, query` | `{ hits: { name, path, isDir }[], truncated }` (async, thread dédié) |
 
 Toute nouvelle commande : déclarée dans `generate_handler!` de `lib.rs`, arguments en camelCase côté TS,
 erreurs `Result<T, String>` avec un **message en français lisible par l'utilisateur**.

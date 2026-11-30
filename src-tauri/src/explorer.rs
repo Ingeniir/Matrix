@@ -70,6 +70,90 @@ pub(crate) fn create_directory(parent: &Path, name: &str) -> Result<(), String> 
     fs::create_dir(parent.join(name)).map_err(creation_error)
 }
 
+// Dossiers lourds et rarement cherchés : jamais parcourus par la recherche.
+const SKIPPED_DIRS: [&str; 3] = [".git", "node_modules", "target"];
+const MAX_HITS: usize = 200;
+// ponytail: borne fixe pour qu'une recherche depuis C:\ reste rapide ;
+// un index ou une annulation côté Rust si cela ne suffit plus.
+const MAX_VISITED: usize = 100_000;
+
+#[derive(Debug, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct SearchHit {
+    pub name: String,
+    pub path: String,
+    pub is_dir: bool,
+}
+
+#[derive(Debug, serde::Serialize)]
+pub(crate) struct SearchOutcome {
+    pub hits: Vec<SearchHit>,
+    /// Vrai si la recherche s'est arrêtée sur une limite avant la fin.
+    pub truncated: bool,
+}
+
+/// Cherche les entrées dont le nom contient `query` (sans tenir compte de la casse),
+/// en largeur d'abord : les résultats proches de `root` arrivent en premier.
+/// Les liens ne sont pas suivis et les dossiers illisibles sont ignorés.
+pub(crate) fn search(root: &Path, query: &str) -> SearchOutcome {
+    let needle = query.trim().to_lowercase();
+    let mut hits = Vec::new();
+    if needle.is_empty() {
+        return SearchOutcome {
+            hits,
+            truncated: false,
+        };
+    }
+
+    let mut visited = 0;
+    let mut pending = std::collections::VecDeque::from([root.to_path_buf()]);
+
+    while let Some(dir) = pending.pop_front() {
+        let Ok(items) = fs::read_dir(&dir) else {
+            continue;
+        };
+
+        for item in items.flatten() {
+            visited += 1;
+            if visited > MAX_VISITED {
+                return SearchOutcome {
+                    hits,
+                    truncated: true,
+                };
+            }
+
+            let Ok(kind) = item.file_type() else {
+                continue;
+            };
+            let name = item.file_name().to_string_lossy().into_owned();
+            let is_dir = kind.is_dir();
+
+            if is_dir && !SKIPPED_DIRS.contains(&name.as_str()) {
+                pending.push_back(item.path());
+            }
+
+            if name.to_lowercase().contains(&needle) {
+                hits.push(SearchHit {
+                    path: item.path().to_string_lossy().into_owned(),
+                    name,
+                    is_dir,
+                });
+                if hits.len() == MAX_HITS {
+                    return SearchOutcome {
+                        hits,
+                        truncated: true,
+                    };
+                }
+            }
+        }
+    }
+
+    SearchOutcome {
+        hits,
+        truncated: false,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -125,5 +209,26 @@ mod tests {
         ] {
             assert!(validate_name(name).is_ok(), "{name:?} devrait être accepté");
         }
+    }
+
+    #[test]
+    fn searches_the_whole_tree_except_heavy_folders() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        fs::create_dir_all(root.join("src/components")).unwrap();
+        fs::create_dir_all(root.join("node_modules/pkg")).unwrap();
+        fs::write(root.join("src/components/Button.tsx"), "").unwrap();
+        fs::write(root.join("node_modules/pkg/button.js"), "").unwrap();
+        fs::create_dir(root.join("buttons")).unwrap();
+
+        let outcome = search(root, "BUTTON");
+        let names: Vec<_> = outcome.hits.iter().map(|hit| hit.name.as_str()).collect();
+
+        // Largeur d'abord : le dossier de la racine avant le fichier profond.
+        assert_eq!(names, ["buttons", "Button.tsx"]);
+        assert!(outcome.hits[0].is_dir);
+        assert!(outcome.hits[1].path.ends_with(r"src\components\Button.tsx"));
+        assert!(!outcome.truncated);
+        assert!(search(root, "  ").hits.is_empty());
     }
 }

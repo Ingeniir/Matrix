@@ -4,7 +4,7 @@ import { invoke } from '@tauri-apps/api/core';
 import ExplorerIcon from '../ExplorerIcon';
 import { Icon } from "@iconify/react";
 import { OpenFileContext } from '../context/openFileContext';
-import type { ExplorerEntry } from '../types/explorer';
+import type { ExplorerEntry, SearchOutcome } from '../types/explorer';
 
 type ExplorerSidebarProps = {
   cwd: string | null;
@@ -16,9 +16,6 @@ type ExplorerSidebarProps = {
 // Un dossier fermé n’a pas de DirectoryList montée.
 const RefreshContext = createContext(0);
 
-// Texte recherché, en minuscules ; vide = aucun filtre.
-const FilterContext = createContext('');
-
 export default function ExplorerSidebar({
   cwd,
   revision,
@@ -28,6 +25,7 @@ export default function ExplorerSidebar({
   const [creating, setCreating] = useState<NewEntryKind | null>(null);
   // null : recherche fermée.
   const [search, setSearch] = useState<string | null>(null);
+  const query = search?.trim() ?? '';
 
   const toolButton = 'rounded p-1 text-lg text-slate-300 hover:bg-slate-800 disabled:opacity-40';
 
@@ -105,8 +103,8 @@ export default function ExplorerSidebar({
             onKeyDown={event => {
               if (event.key === 'Escape') setSearch(null);
             }}
-            placeholder="Filtrer par nom"
-            aria-label="Filtrer les fichiers et dossiers par nom"
+            placeholder="Rechercher dans l'arborescence"
+            aria-label="Rechercher un fichier ou un dossier par nom"
             spellCheck={false}
             className="min-w-0 flex-1 border-none bg-transparent text-slate-100 outline-none placeholder:text-slate-500"
           />
@@ -125,9 +123,12 @@ export default function ExplorerSidebar({
       )}
 
       <RefreshContext.Provider value={revision}>
-        <FilterContext.Provider value={search?.trim().toLowerCase() ?? ''}>
+        {/* L'arbre reste monté pendant la recherche : ses dossiers dépliés sont conservés. */}
+        <div className={query ? 'hidden' : undefined}>
           {cwd && <DirectoryList key={cwd} path={cwd} />}
-        </FilterContext.Provider>
+        </div>
+
+        {cwd && query && <SearchResults root={cwd} query={query} />}
       </RefreshContext.Provider>
     </aside>
   );
@@ -275,13 +276,6 @@ function EntryRow({
 }) {
   const [open, setOpen] = useState(false);
   const openFile = useContext(OpenFileContext);
-  const filter = useContext(FilterContext);
-
-  // Filtre : nom qui contient le texte. Un dossier déplié reste visible pour
-  // montrer ses résultats ; masqué, la ligne garde son état (pas de démontage).
-  if (filter && !entry.name.toLowerCase().includes(filter) && !(entry.isDir && open)) {
-    return null;
-  }
 
   const childPath = `${parent.replace(/[\\/]+$/, '')}\\${entry.name}`;
 
@@ -333,5 +327,97 @@ function EntryRow({
         </div>
       )}
     </li>
+  );
+}
+
+// Résultats de la recherche dans toute l'arborescence (parcours côté Rust).
+// La requête part 250 ms après la dernière frappe ; une réponse dépassée est ignorée.
+function SearchResults({ root, query }: { root: string; query: string }) {
+  const openFile = useContext(OpenFileContext);
+  const revision = useContext(RefreshContext);
+  const [outcome, setOutcome] = useState<SearchOutcome | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let active = true;
+
+    const timer = window.setTimeout(() => {
+      invoke<SearchOutcome>('search_project_entries', { root, query })
+        .then(result => {
+          if (!active) return;
+          setError(null);
+          setOutcome(result);
+        })
+        .catch(err => {
+          if (active) setError(String(err));
+        });
+    }, 250);
+
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+    };
+  }, [root, query, revision]);
+
+  if (error !== null) {
+    return (
+      <p role="alert" className="break-words py-1 text-red-300">
+        Recherche impossible : {error}
+      </p>
+    );
+  }
+
+  if (outcome === null) {
+    return <p className="py-1 text-slate-400">Recherche…</p>;
+  }
+
+  if (outcome.hits.length === 0) {
+    return (
+      <p className="py-1 text-slate-400">
+        {outcome.truncated ? 'Aucun résultat dans la partie parcourue.' : 'Aucun résultat.'}
+      </p>
+    );
+  }
+
+  return (
+    <>
+      <ul aria-label="Résultats de la recherche">
+        {outcome.hits.map(hit => {
+          const folder = hit.path.slice(0, hit.path.length - hit.name.length).replace(/[\/]+$/, '');
+          const row = (
+            <>
+              <ExplorerIcon name={hit.name} isDir={hit.isDir} />
+              <span className="max-w-[60%] shrink-0 truncate">{hit.name}</span>
+              {/* rtl : un chemin trop long est coupé à gauche, sa fin reste lisible. */}
+              <span dir="rtl" className="min-w-0 flex-1 truncate text-left text-xs text-slate-500">
+                <bdi>{folder}</bdi>
+              </span>
+            </>
+          );
+
+          return (
+            <li key={hit.path} title={hit.path}>
+              {hit.isDir ? (
+                <div className="flex min-w-0 items-center gap-2 py-0.5 pl-1">{row}</div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => openFile?.(hit.path)}
+                  className="flex w-full min-w-0 items-center gap-2 rounded py-0.5 pl-1 text-left hover:bg-slate-800"
+                >
+                  {row}
+                </button>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+
+      {outcome.truncated && (
+        <p className="py-1 text-xs text-slate-500">
+          Recherche limitée : affine le nom pour voir d'autres résultats.
+        </p>
+      )}
+    </>
   );
 }
