@@ -150,9 +150,10 @@ export default function WorkspaceTabs({ tabs, activeKey, onSelect, onClose, onAd
         aria-label="Nouveau…"
         title="Nouveau…"
         style={{ anchorName: '--new-tab' }}
-        className="mx-2 px-1 text-base text-slate-300 hover:bg-slate-800 rounded-full"
+        // Rond, centré dans la barre et descendu comme les onglets.
+        className="mx-2 grid size-7 translate-y-1 place-items-center self-center rounded-full text-slate-300 hover:bg-slate-800"
       >
-        +
+        <Icon icon="hugeicons:add-01" aria-hidden="true" />
       </button>
 
       {/* Zone vide : déplacer la fenêtre, double-clic pour agrandir. */}

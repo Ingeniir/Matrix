@@ -26,10 +26,10 @@ export default function WindowControls() {
   }, []);
 
   // Boutons arrondis, centrés verticalement : ils ne touchent ni le haut ni le bas de la barre.
-  const button = 'rounded-md p-1.5 text-slate-300 hover:bg-slate-700';
+  const button = 'rounded-md p-1.5 text-slate-300 hover:bg-slate-700 hover:text-slate-100';
 
   return (
-    <div className="flex shrink-0 translate-y-1 items-center gap-1 px-1.5">
+    <div className="flex shrink-0 translate-y-1 items-center gap-1 px-1.5 relative before:absolute before:inset-y-1.5 before:left-0 before:w-px before:bg-slate-700">
       <button type="button" aria-label="Réduire" title="Réduire" onClick={() => void appWindow.minimize()} className={button}>
         <Icon icon="hugeicons:minus-sign" aria-hidden="true" />
       </button>
