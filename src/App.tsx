@@ -10,7 +10,30 @@ import { OpenFileContext } from './context/openFileContext';
 import '@xterm/xterm/css/xterm.css';
 import './App.css';
 
-type TerminalPhase = 'démarrage' | 'actif' | 'terminé' | 'échec';
+const TERMINAL_THEME = {
+  background: '#001B26',
+  foreground: '#DCDFE4',
+  cursor: '#FFFFFF',
+  selectionBackground: '#FFFFFF55',
+  black: '#282C34',
+  red: '#E06C75',
+  green: '#98C379',
+  yellow: '#E5C07B',
+  blue: '#61AFEF',
+  magenta: '#C678DD',
+  cyan: '#56B6C2',
+  white: '#DCDFE4',
+  brightBlack: '#5A6374',
+  brightRed: '#E06C75',
+  brightGreen: '#98C379',
+  brightYellow: '#E5C07B',
+  brightBlue: '#61AFEF',
+  brightMagenta: '#C678DD',
+  brightCyan: '#56B6C2',
+  brightWhite: '#DCDFE4',
+};
+
+type TerminalPhase ='démarrage' | 'actif' | 'terminé' | 'échec';
 
 export default function App() {
   const host = useRef<HTMLDivElement>(null);
@@ -41,20 +64,34 @@ export default function App() {
     const element = host.current;
     if (!element) return;
 
+    // Reprend le profil PowerShell de Windows Terminal (police Nerd Font pour
+    // oh-my-posh/starship et Terminal-Icons, schéma « One Half Dark (modded) »).
     const term = new Terminal({
       cursorBlink: true,
-      fontFamily: 'Consolas, monospace',
-      fontSize: 15,
-      theme: {
-        background: '#101418',
-        foreground: '#e6edf3',
-      },
+      cursorStyle: 'bar',
+      fontFamily: '"CaskaydiaMono Nerd Font Mono", "CaskaydiaMono Nerd Font", Consolas, monospace',
+      fontSize: 14,
+      theme: TERMINAL_THEME,
     });
 
     const fit = new FitAddon();
     term.loadAddon(fit);
     term.open(element);
     fit.fit();
+
+    // Comme Windows Terminal : Ctrl+C copie s'il y a une sélection, Ctrl+V colle.
+    term.attachCustomKeyEventHandler(event => {
+      if (event.type !== 'keydown' || !event.ctrlKey || event.shiftKey || event.altKey) return true;
+
+      const key = event.key.toLowerCase();
+      if (key === 'c' && term.hasSelection()) {
+        void navigator.clipboard.writeText(term.getSelection());
+        term.clearSelection();
+        return false;
+      }
+      // false : xterm n'envoie pas ^V, le navigateur déclenche le collage.
+      return key !== 'v';
+    });
 
     let mounted = true;
     let finished = false;
@@ -196,7 +233,7 @@ export default function App() {
           {/* Toujours monté : ouvrir un fichier ne recrée pas xterm.js. */}
           <div
             ref={host}
-            className="min-h-0 min-w-0 flex-1 overflow-hidden bg-[#101418] p-3"
+            className="min-h-0 min-w-0 flex-1 overflow-hidden bg-[#001B26] p-3"
             aria-label="Terminal Matrix"
           />
         </div>
