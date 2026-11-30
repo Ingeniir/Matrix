@@ -1,3 +1,5 @@
+import { Icon } from "@iconify/react";
+
 export type TerminalTab = {
   key: number;
   cwd: string | null;
@@ -40,7 +42,7 @@ function labelOf(tab: TerminalTab) {
 // fermer, et « + » qui ouvre un menu (popover natif, ancré au bouton).
 export default function TerminalTabs({ tabs, activeKey, onSelect, onClose, onAdd }: TerminalTabsProps) {
   return (
-    <nav className="flex shrink-0 items-stretch border-b border-slate-700 bg-slate-900 text-sm">
+    <nav className="px-1 flex shrink-0 items-stretch border-b border-slate-700 bg-slate-900 text-sm">
       <div role="tablist" aria-label="Terminaux" className="flex min-w-0 overflow-x-auto">
         {tabs.map(tab => {
           const active = tab.key === activeKey;
@@ -49,11 +51,10 @@ export default function TerminalTabs({ tabs, activeKey, onSelect, onClose, onAdd
           return (
             <div
               key={tab.key}
-              className={`group flex shrink-0 items-center gap-1 border-r border-slate-700 pl-3 pr-1 ${
-                active
-                  ? 'bg-[#001B26] text-slate-100 shadow-[inset_0_1px_0_#61AFEF]'
-                  : 'text-slate-400 hover:bg-slate-800'
-              }`}
+              className={`group flex shrink-0 items-center gap-1 border-x rounded-t-md border-slate-700 pl-3 pr-1 ${active
+                ? 'bg-[#001B26] text-slate-100 shadow-[inset_0_1px_0_#61AFEF]'
+                : 'text-slate-400 hover:bg-slate-800'
+                }`}
             >
               <button
                 type="button"
@@ -74,11 +75,10 @@ export default function TerminalTabs({ tabs, activeKey, onSelect, onClose, onAdd
                 type="button"
                 aria-label={`Fermer le terminal ${label}`}
                 onClick={() => onClose(tab.key)}
-                className={`rounded px-1 leading-none hover:bg-slate-700 focus:opacity-100 group-hover:opacity-100 ${
-                  active ? '' : 'opacity-0'
-                }`}
+                className={`rounded p-1 leading-none hover:bg-slate-700 focus:opacity-100 group-hover:opacity-100 ${active ? '' : 'opacity-0'
+                  }`}
               >
-                ×
+                <Icon icon="ci:close-md" />
               </button>
             </div>
           );
