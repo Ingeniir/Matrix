@@ -1,0 +1,171 @@
+import { useEffect, useRef } from 'react';
+import { Channel, invoke } from '@tauri-apps/api/core';
+import { Terminal } from '@xterm/xterm';
+import { FitAddon } from '@xterm/addon-fit';
+
+import '@xterm/xterm/css/xterm.css';
+
+// Schéma « One Half Dark (modded) » du profil PowerShell de Windows Terminal.
+const TERMINAL_THEME = {
+  background: '#001B26',
+  foreground: '#DCDFE4',
+  cursor: '#FFFFFF',
+  selectionBackground: '#FFFFFF55',
+  black: '#282C34',
+  red: '#E06C75',
+  green: '#98C379',
+  yellow: '#E5C07B',
+  blue: '#61AFEF',
+  magenta: '#C678DD',
+  cyan: '#56B6C2',
+  white: '#DCDFE4',
+  brightBlack: '#5A6374',
+  brightRed: '#E06C75',
+  brightGreen: '#98C379',
+  brightYellow: '#E5C07B',
+  brightBlue: '#61AFEF',
+  brightMagenta: '#C678DD',
+  brightCyan: '#56B6C2',
+  brightWhite: '#DCDFE4',
+};
+
+type TerminalViewProps = {
+  active: boolean;
+  onCwd: (cwd: string | null) => void;
+  onExit: () => void;
+};
+
+// Une session PowerShell par instance, démarrée au montage et fermée au démontage.
+// Les rappels ne sont lus qu'au montage : le parent ne passe que des mises à jour
+// fonctionnelles (setState(prev => …)), donc une ancienne référence reste correcte.
+export default function TerminalView({ active, onCwd, onExit }: TerminalViewProps) {
+  const host = useRef<HTMLDivElement>(null);
+  const terminal = useRef<Terminal | null>(null);
+
+  useEffect(() => {
+    const element = host.current;
+    if (!element) return;
+
+    const term = new Terminal({
+      cursorBlink: true,
+      cursorStyle: 'bar',
+      fontFamily: '"CaskaydiaMono Nerd Font Mono", "CaskaydiaMono Nerd Font", Consolas, monospace',
+      fontSize: 14,
+      theme: TERMINAL_THEME,
+    });
+
+    const fit = new FitAddon();
+    term.loadAddon(fit);
+    term.open(element);
+    fit.fit();
+    terminal.current = term;
+
+    // Comme Windows Terminal : Ctrl+C copie s'il y a une sélection, Ctrl+V colle.
+    term.attachCustomKeyEventHandler(event => {
+      if (event.type !== 'keydown' || !event.ctrlKey || event.shiftKey || event.altKey) return true;
+
+      const key = event.key.toLowerCase();
+      if (key === 'c' && term.hasSelection()) {
+        void navigator.clipboard.writeText(term.getSelection());
+        term.clearSelection();
+        return false;
+      }
+      // false : xterm n'envoie pas ^V, le navigateur déclenche le collage.
+      return key !== 'v';
+    });
+
+    let mounted = true;
+    let finished = false;
+    let id: number | null = null;
+    let pending = Promise.resolve();
+
+    function report(err: unknown) {
+      if (mounted) term.writeln(`\r\n[Matrix] ${String(err)}`);
+    }
+
+    // Signal envoyé par la fonction prompt de PowerShell :
+    // Matrix:CWD:<numéro de l’invite>:<chemin>
+    const cwdListener = term.onTitleChange(title => {
+      const signal = /^Matrix:CWD:\d+:(.*)$/.exec(title);
+      if (mounted && signal) onCwd(signal[1] || null);
+    });
+
+    // PowerShell → xterm.js. Le backend envoie [] en fin de session.
+    const output = new Channel<number[]>();
+
+    output.onmessage = bytes => {
+      if (!mounted) return;
+
+      if (bytes.length > 0) {
+        term.write(Uint8Array.from(bytes));
+        return;
+      }
+
+      finished = true;
+      term.writeln('\r\n[Matrix] Session terminée.');
+      onExit();
+    };
+
+    // xterm.js → PowerShell. Préserver l’ordre des écritures.
+    const input = term.onData(data => {
+      if (id === null || finished) return;
+
+      const session = id;
+      pending = pending
+        .then(() => invoke<void>('write_terminal', { id: session, data }))
+        .catch(report);
+    });
+
+    const resize = term.onResize(({ cols, rows }) => {
+      if (id === null || finished) return;
+      void invoke<void>('resize_terminal', { id, cols, rows }).catch(report);
+    });
+
+    // Un onglet caché mesure 0 px : ne pas réduire son PowerShell à 2 colonnes.
+    const observer = new ResizeObserver(() => {
+      if (element.clientWidth > 0) fit.fit();
+    });
+    observer.observe(element);
+
+    invoke<number>('start_terminal', { cols: term.cols, rows: term.rows, output }).then(
+      value => {
+        // Onglet fermé pendant le démarrage : arrêter la session aussitôt.
+        if (!mounted) {
+          void invoke<void>('close_terminal', { id: value });
+          return;
+        }
+        id = value;
+      },
+      err => {
+        finished = true;
+        report(err);
+        if (mounted) onExit();
+      },
+    );
+
+    return () => {
+      mounted = false;
+      if (id !== null) void invoke<void>('close_terminal', { id }).catch(() => {});
+      terminal.current = null;
+      observer.disconnect();
+      resize.dispose();
+      input.dispose();
+      cwdListener.dispose();
+      term.dispose();
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- voir le commentaire du composant.
+  }, []);
+
+  useEffect(() => {
+    if (active) terminal.current?.focus();
+  }, [active]);
+
+  return (
+    <div
+      ref={host}
+      role="tabpanel"
+      aria-label="Terminal"
+      className={active ? 'min-h-0 min-w-0 overflow-hidden bg-[#001B26] p-3' : 'hidden'}
+    />
+  );
+}

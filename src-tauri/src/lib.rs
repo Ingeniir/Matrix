@@ -17,6 +17,7 @@ pub fn run() {
             terminal::start_terminal,
             terminal::write_terminal,
             terminal::resize_terminal,
+            terminal::close_terminal,
             list_project_entries,
             read_project_file,
             save_project_file,

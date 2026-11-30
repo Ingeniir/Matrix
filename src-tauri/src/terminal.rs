@@ -1,4 +1,5 @@
 use portable_pty::{Child, CommandBuilder, MasterPty, PtySize, native_pty_system};
+use std::collections::HashMap;
 use std::io::{Read, Write};
 use std::sync::Mutex;
 use tauri::{State, ipc::Channel};
@@ -17,12 +18,19 @@ impl Drop for Session {
 }
 
 #[derive(Default)]
-pub struct TerminalState(Mutex<Option<Session>>);
+struct Sessions {
+    next_id: u32,
+    open: HashMap<u32, Session>,
+}
+
+/// Un terminal par onglet, identifié par un numéro attribué au démarrage.
+#[derive(Default)]
+pub struct TerminalState(Mutex<Sessions>);
 
 impl TerminalState {
     pub fn close(&self) {
-        if let Ok(mut slot) = self.0.lock() {
-            slot.take();
+        if let Ok(mut sessions) = self.0.lock() {
+            sessions.open.clear();
         }
     }
 }
@@ -71,12 +79,7 @@ pub fn start_terminal(
     cols: u16,
     rows: u16,
     output: Channel<Vec<u8>>,
-) -> Result<(), String> {
-    let mut slot = state.0.lock().map_err(|e| e.to_string())?;
-    // Le webview peut redémarrer (rechargement, double montage StrictMode en dev) :
-    // l'ancienne session est fermée et remplacée au lieu de bloquer le terminal.
-    slot.take();
-
+) -> Result<u32, String> {
     let pair = native_pty_system()
         .openpty(size(cols, rows))
         .map_err(|e| e.to_string())?;
@@ -90,11 +93,23 @@ pub fn start_terminal(
         .or_else(|_| pair.slave.spawn_command(shell_command("powershell.exe")))
         .map_err(|e| e.to_string())?;
     drop(pair.slave);
-    *slot = Some(Session {
-        child,
-        input,
-        master: pair.master,
-    });
+
+    // ponytail: un rechargement du webview laisse ses sessions ouvertes jusqu'à la
+    // fermeture de la fenêtre ; les rattacher demanderait de garder les Channel.
+    let id = {
+        let mut sessions = state.0.lock().map_err(|e| e.to_string())?;
+        sessions.next_id += 1;
+        let id = sessions.next_id;
+        sessions.open.insert(
+            id,
+            Session {
+                child,
+                input,
+                master: pair.master,
+            },
+        );
+        id
+    };
 
     std::thread::spawn(move || {
         let mut buf = [0u8; 8192];
@@ -113,13 +128,17 @@ pub fn start_terminal(
         // Une lecture utile n’est jamais vide : [] signale la fin du flux.
         let _ = output.send(Vec::new());
     });
-    Ok(())
+    Ok(id)
 }
 
 #[tauri::command]
-pub fn write_terminal(state: State<'_, TerminalState>, data: String) -> Result<(), String> {
-    let mut slot = state.0.lock().map_err(|e| e.to_string())?;
-    let s = slot.as_mut().ok_or("Aucune session ouverte")?;
+pub fn write_terminal(
+    state: State<'_, TerminalState>,
+    id: u32,
+    data: String,
+) -> Result<(), String> {
+    let mut sessions = state.0.lock().map_err(|e| e.to_string())?;
+    let s = sessions.open.get_mut(&id).ok_or("Ce terminal est fermé.")?;
     s.input
         .write_all(data.as_bytes())
         .and_then(|_| s.input.flush())
@@ -129,15 +148,24 @@ pub fn write_terminal(state: State<'_, TerminalState>, data: String) -> Result<(
 #[tauri::command]
 pub fn resize_terminal(
     state: State<'_, TerminalState>,
+    id: u32,
     cols: u16,
     rows: u16,
 ) -> Result<(), String> {
-    let slot = state.0.lock().map_err(|e| e.to_string())?;
-    if let Some(s) = slot.as_ref() {
+    let sessions = state.0.lock().map_err(|e| e.to_string())?;
+    if let Some(s) = sessions.open.get(&id) {
         s.master
             .resize(size(cols, rows))
             .map_err(|e| e.to_string())?;
     }
+    Ok(())
+}
+
+#[tauri::command]
+pub fn close_terminal(state: State<'_, TerminalState>, id: u32) -> Result<(), String> {
+    let session = state.0.lock().map_err(|e| e.to_string())?.open.remove(&id);
+    // Arrêt de PowerShell (Drop) hors du verrou : les autres onglets restent fluides.
+    drop(session);
     Ok(())
 }
 
