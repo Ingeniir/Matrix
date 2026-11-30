@@ -126,7 +126,7 @@ export default function FilePreview({ path, onDirtyChange }: FilePreviewProps) {
             theme="dark"
             height="100%"
             // Fond de la sidebar ; `!` car les styles CodeMirror, hors layer, priment sur Tailwind.
-            className="h-full [&_.cm-editor]:bg-[#001B26]! [&_.cm-gutters]:bg-[#001B26]!"
+            className="h-full [&_.cm-editor]:bg-[#001B26]! [&_.cm-gutters]:bg-[#001B26]! [&_.cm-activeLineGutter]:bg-[#6699ff0b]!"
           />
         </div>
       )}
