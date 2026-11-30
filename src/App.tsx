@@ -10,13 +10,12 @@ import { OpenFileContext } from './context/openFileContext';
 import '@xterm/xterm/css/xterm.css';
 import './App.css';
 
-type TerminalPhase = 'prêt' | 'démarrage' | 'actif' | 'terminé';
+type TerminalPhase = 'démarrage' | 'actif' | 'terminé' | 'échec';
 
 export default function App() {
   const host = useRef<HTMLDivElement>(null);
-  const start = useRef<(() => Promise<void>) | null>(null);
 
-  const [phase, setPhase] = useState<TerminalPhase>('prêt');
+  const [phase, setPhase] = useState<TerminalPhase>('démarrage');
   const [cwd, setCwd] = useState<string | null>(null);
   const [revision, setRevision] = useState(0);
   const [openPath, setOpenPath] = useState<string | null>(null);
@@ -58,7 +57,6 @@ export default function App() {
     fit.fit();
 
     let mounted = true;
-    let started = false;
     let finished = false;
     let pending = Promise.resolve();
 
@@ -94,7 +92,7 @@ export default function App() {
 
     // xterm.js → PowerShell. Préserver l’ordre des écritures.
     const input = term.onData(data => {
-      if (!started || finished) return;
+      if (finished) return;
 
       pending = pending
         .then(() => invoke<void>('write_terminal', { data }))
@@ -102,40 +100,35 @@ export default function App() {
     });
 
     const resize = term.onResize(({ cols, rows }) => {
-      if (!started || finished) return;
+      if (finished) return;
       void invoke<void>('resize_terminal', { cols, rows }).catch(report);
     });
 
     const observer = new ResizeObserver(() => fit.fit());
     observer.observe(element);
 
-    start.current = async () => {
-      if (started) return;
-
-      started = true;
-      setPhase('démarrage');
-
-      try {
-        await invoke<void>('start_terminal', {
-          cols: term.cols,
-          rows: term.rows,
-          output,
-        });
-
+    // Démarrage automatique ; les entrées tapées entre-temps attendent dans `pending`.
+    const started = invoke<void>('start_terminal', {
+      cols: term.cols,
+      rows: term.rows,
+      output,
+    }).then(
+      () => {
         if (mounted && !finished) {
           setPhase('actif');
           term.focus();
         }
-      } catch (err) {
-        started = false;
-        if (mounted) setPhase('prêt');
+      },
+      err => {
+        finished = true;
+        if (mounted) setPhase('échec');
         report(err);
-      }
-    };
+      },
+    );
+    pending = started;
 
     return () => {
       mounted = false;
-      start.current = null;
       observer.disconnect();
       resize.dispose();
       input.dispose();
@@ -147,15 +140,6 @@ export default function App() {
   return (
     <main className="flex h-dvh flex-col overflow-hidden bg-[#101418] text-slate-100">
       <header className="flex shrink-0 items-center gap-3 border-b border-slate-700 bg-slate-900 px-3 py-2 text-sm">
-        <button
-          type="button"
-          disabled={phase !== 'prêt'}
-          onClick={() => void start.current?.()}
-          className="shrink-0 rounded bg-slate-700 px-3 py-1 hover:bg-slate-600 disabled:opacity-50"
-        >
-          Démarrer PowerShell
-        </button>
-
         <span aria-live="polite" className="shrink-0 text-slate-300">
           {phase}
         </span>

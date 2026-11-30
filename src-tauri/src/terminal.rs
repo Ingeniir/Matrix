@@ -44,9 +44,9 @@ pub fn start_terminal(
     output: Channel<Vec<u8>>,
 ) -> Result<(), String> {
     let mut slot = state.0.lock().map_err(|e| e.to_string())?;
-    if slot.is_some() {
-        return Err("Une session est déjà ouverte".into());
-    }
+    // Le webview peut redémarrer (rechargement, double montage StrictMode en dev) :
+    // l'ancienne session est fermée et remplacée au lieu de bloquer le terminal.
+    slot.take();
 
     let pair = native_pty_system()
         .openpty(size(cols, rows))
