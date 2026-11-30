@@ -1,8 +1,18 @@
-import { useEffect, useState, useRef, useCallback } from 'react';
+import { useEffect, useState, useRef, useCallback, useMemo } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 
-import CodeMirror from '@uiw/react-codemirror';
+import CodeMirror, { EditorView } from '@uiw/react-codemirror';
 import { extensionsFor } from '../utils/editorLanguages';
+
+// Police du terminal. Posée dans le thème CodeMirror (et non en CSS externe) avec une
+// hauteur de ligne entière : l'éditeur la mesure, numéros et lignes restent alignés.
+const fontTheme = EditorView.theme({
+  '.cm-scroller': {
+    fontFamily: '"JetBrainsMono Nerd Font Mono", "JetBrainsMono Nerd Font", "CaskaydiaMono Nerd Font Mono", Consolas, monospace',
+    fontSize: '14px', // comme le terminal
+    lineHeight: '20px',
+  },
+});
 
 type Preview =
   | { status: 'loading' }
@@ -33,6 +43,9 @@ export default function FilePreview({ path, onDirtyChange }: FilePreviewProps) {
   const [draft, setDraft] = useState<string | null>(null);
   const [saving, setSaving] = useState<boolean>(false);
   const [saveError, setSaveError] = useState<string | null>(null);
+
+  // Référence stable : un nouveau tableau à chaque rendu reconfigurerait l'éditeur à chaque frappe.
+  const extensions = useMemo(() => [...(extensionsFor(path) ?? []), fontTheme], [path]);
 
   const savingRef = useRef(false);
   const latestDraft = useRef<string | null>(null);
@@ -122,7 +135,7 @@ export default function FilePreview({ path, onDirtyChange }: FilePreviewProps) {
               setDraft(value);
               onDirtyChange(path, value !== original);
             }}
-            extensions={extensionsFor(path)}
+            extensions={extensions}
             theme="dark"
             height="100%"
             // Fond de la sidebar ; `!` car les styles CodeMirror, hors layer, priment sur Tailwind.
