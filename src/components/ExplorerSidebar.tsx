@@ -31,7 +31,8 @@ export default function ExplorerSidebar({
       aria-label="Explorateur de fichiers"
       className="m-2 mr-0 min-h-0 min-w-0 overflow-auto rounded-lg border border-slate-700 bg-[#001B26] p-3 text-sm text-slate-200"
     >
-      <div className="mb-3 flex items-center justify-between gap-2 pb-1 border-b border-slate-700">
+      {/* Reste en haut au défilement ; le fond masque les entrées qui passent dessous. */}
+      <div className="sticky top-0 z-10 -mx-3 -mt-3 mb-3 flex items-center justify-between gap-2 border-b border-slate-700 bg-[#001B26] px-3 pt-3 pb-1">
         {/* Nom du dossier courant (après le dernier \) ; « C:\ » donne « C: ». */}
         <h2 className="flex min-w-0 items-center gap-2 font-semibold text-sky-300">
           {folderName && <ExplorerIcon name={folderName} isDir />}
