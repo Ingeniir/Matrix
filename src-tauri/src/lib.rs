@@ -21,6 +21,8 @@ pub fn run() {
             list_project_entries,
             read_project_file,
             save_project_file,
+            create_project_file,
+            create_project_directory,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
@@ -81,4 +83,16 @@ fn read_project_file(path: String) -> Result<String, String> {
 fn save_project_file(path: String, expected: String, replacement: String) -> Result<(), String> {
     let file = resolve_project_path(path)?;
     editor::save_text_file(&file, &expected, &replacement)
+}
+
+#[tauri::command]
+fn create_project_file(parent: String, name: String) -> Result<(), String> {
+    let directory = resolve_project_path(parent)?;
+    explorer::create_file(&directory, &name)
+}
+
+#[tauri::command]
+fn create_project_directory(parent: String, name: String) -> Result<(), String> {
+    let directory = resolve_project_path(parent)?;
+    explorer::create_directory(&directory, &name)
 }

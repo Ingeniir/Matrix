@@ -22,6 +22,9 @@ export default function ExplorerSidebar({
   onRefresh,
 }: ExplorerSidebarProps) {
   const folderName = cwd?.split(/[\\/]/).filter(Boolean).pop();
+  const [creating, setCreating] = useState<NewEntryKind | null>(null);
+
+  const toolButton = 'rounded p-1 text-slate-300 hover:bg-slate-800 disabled:opacity-40';
 
   return (
     <aside
@@ -35,14 +38,40 @@ export default function ExplorerSidebar({
           <span className="truncate">{folderName ?? 'Aucun dossier'}</span>
         </h2>
 
-        <button
-          type="button"
-          disabled={!cwd}
-          onClick={onRefresh}
-          className="rounded p-1 text-xs text-slate-300 hover:bg-slate-800 disabled:opacity-40"
-        >
-          <Icon icon="akar-icons:arrow-counter-clockwise" />
-        </button>
+        <div className="flex shrink-0 items-center">
+          <button
+            type="button"
+            disabled={!cwd}
+            onClick={() => setCreating('file')}
+            aria-label="Nouveau fichier"
+            title="Nouveau fichier"
+            className={toolButton}
+          >
+            <Icon icon="codicon:new-file" />
+          </button>
+
+          <button
+            type="button"
+            disabled={!cwd}
+            onClick={() => setCreating('dir')}
+            aria-label="Nouveau dossier"
+            title="Nouveau dossier"
+            className={toolButton}
+          >
+            <Icon icon="codicon:new-folder" />
+          </button>
+
+          <button
+            type="button"
+            disabled={!cwd}
+            onClick={onRefresh}
+            aria-label="Actualiser"
+            title="Actualiser"
+            className={toolButton}
+          >
+            <Icon icon="akar-icons:arrow-counter-clockwise" />
+          </button>
+        </div>
       </div>
 
       <p
@@ -52,10 +81,102 @@ export default function ExplorerSidebar({
         {cwd ?? 'Aucun dossier local signalé'}
       </p>
 
+      {cwd && creating && (
+        <NewEntryRow
+          key={creating}
+          kind={creating}
+          parent={cwd}
+          onDone={() => setCreating(null)}
+          onCreated={onRefresh}
+        />
+      )}
+
       <RefreshContext.Provider value={revision}>
         {cwd && <DirectoryList key={cwd} path={cwd} />}
       </RefreshContext.Provider>
     </aside>
+  );
+}
+
+type NewEntryKind = 'file' | 'dir';
+
+function joinPath(parent: string, name: string) {
+  return `${parent.replace(/[\\/]+$/, '')}\\${name}`;
+}
+
+// Saisie en ligne façon VS Code : Entrée ou perte du focus crée l'entrée,
+// Échap (ou un nom vide) annule. Un fichier créé s'ouvre dans l'éditeur.
+function NewEntryRow({
+  kind,
+  parent,
+  onDone,
+  onCreated,
+}: {
+  kind: NewEntryKind;
+  parent: string;
+  onDone: () => void;
+  onCreated: () => void;
+}) {
+  const openFile = useContext(OpenFileContext);
+  const [name, setName] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  async function submit() {
+    if (busy) return;
+    if (name.trim() === '') {
+      onDone();
+      return;
+    }
+
+    setBusy(true);
+    try {
+      await invoke<void>(kind === 'file' ? 'create_project_file' : 'create_project_directory', {
+        parent,
+        name,
+      });
+      onCreated();
+      if (kind === 'file') openFile?.(joinPath(parent, name));
+      onDone();
+    } catch (err) {
+      setError(String(err));
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="mb-1">
+      <div className="flex min-w-0 items-center gap-2 rounded bg-slate-800 py-0.5 pl-5 pr-1">
+        <ExplorerIcon name={name || (kind === 'file' ? 'fichier' : 'dossier')} isDir={kind === 'dir'} />
+        <input
+          autoFocus
+          value={name}
+          disabled={busy}
+          onChange={event => {
+            setName(event.target.value);
+            setError(null);
+          }}
+          onKeyDown={event => {
+            if (event.key === 'Enter') void submit();
+            if (event.key === 'Escape') onDone();
+          }}
+          // Une erreur affichée garde la saisie ouverte pour corriger le nom.
+          onBlur={() => {
+            if (error === null) void submit();
+          }}
+          aria-label={kind === 'file' ? 'Nom du nouveau fichier' : 'Nom du nouveau dossier'}
+          aria-invalid={error !== null}
+          spellCheck={false}
+          className="min-w-0 flex-1 border-none bg-transparent text-slate-100 outline-none"
+        />
+      </div>
+
+      {error && (
+        <p role="alert" className="break-words py-1 pl-5 text-xs text-red-300">
+          {error}
+        </p>
+      )}
+    </div>
   );
 }
 
