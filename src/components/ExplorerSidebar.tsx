@@ -4,11 +4,7 @@ import { invoke } from '@tauri-apps/api/core';
 import ExplorerIcon from '../ExplorerIcon';
 import { Icon } from "@iconify/react";
 import { OpenFileContext } from '../context/openFileContext';
-
-type ExplorerEntry = {
-  name: string;
-  isDir: boolean;
-};
+import type { ExplorerEntry } from '../types/explorer';
 
 type ExplorerSidebarProps = {
   cwd: string | null;
