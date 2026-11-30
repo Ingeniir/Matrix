@@ -138,6 +138,20 @@ export default function FilePreview({ path, onDirtyChange }: FilePreviewProps) {
         if (!event.repeat) void save();
       }
     }}>
+      {saveError !== null && (
+        <div role="alert" className="flex items-center gap-3 border-b border-amber-900 bg-amber-950/60 px-3 py-1.5 text-xs text-amber-100">
+          <p className="min-w-0 flex-1">
+            Sauvegarde automatique suspendue : {saveError}
+          </p>
+          <button
+            type="button"
+            onClick={() => void save()}
+            className="shrink-0 rounded border border-amber-400/60 px-2 py-0.5 hover:bg-amber-900"
+          >
+            Réessayer
+          </button>
+        </div>
+      )}
       {preview.status === 'loading' && <p className="p-3">Lecture…</p>}
       {preview.status === 'error' && <p role="alert" className="p-3">{preview.message}</p>}
       {preview.status === 'ready' && (
