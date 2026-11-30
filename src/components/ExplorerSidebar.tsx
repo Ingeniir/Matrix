@@ -16,6 +16,9 @@ type ExplorerSidebarProps = {
 // Un dossier fermé n’a pas de DirectoryList montée.
 const RefreshContext = createContext(0);
 
+// Texte recherché, en minuscules ; vide = aucun filtre.
+const FilterContext = createContext('');
+
 export default function ExplorerSidebar({
   cwd,
   revision,
@@ -23,6 +26,8 @@ export default function ExplorerSidebar({
 }: ExplorerSidebarProps) {
   const folderName = cwd?.split(/[\\/]/).filter(Boolean).pop();
   const [creating, setCreating] = useState<NewEntryKind | null>(null);
+  // null : recherche fermée.
+  const [search, setSearch] = useState<string | null>(null);
 
   const toolButton = 'rounded p-1 text-lg text-slate-300 hover:bg-slate-800 disabled:opacity-40';
 
@@ -33,7 +38,8 @@ export default function ExplorerSidebar({
     >
       {/* Reste en haut au défilement ; le fond masque les entrées qui passent dessous.
           -top-3 compense le p-3 de l'aside, à partir duquel Chromium mesure `top`. */}
-      <div className="sticky -top-3 z-10 -mx-3 -mt-3 mb-3 flex items-center justify-between gap-2 border-b border-slate-700 bg-[#001B26] px-3 pt-3 pb-1">
+      <div className="sticky -top-3 z-10 -mx-3 -mt-3 mb-3 border-b border-slate-700 bg-[#001B26] px-3 pt-3 pb-1">
+      <div className="flex items-center justify-between gap-2">
         {/* Nom du dossier courant (après le dernier \) ; « C:\ » donne « C: ». */}
         <h2 className="flex min-w-0 items-center gap-2 font-semibold text-sky-300">
           {folderName && <ExplorerIcon name={folderName} isDir />}
@@ -41,6 +47,18 @@ export default function ExplorerSidebar({
         </h2>
 
         <div className="flex shrink-0 items-center">
+          <button
+            type="button"
+            disabled={!cwd}
+            onClick={() => setSearch(value => (value === null ? '' : null))}
+            aria-label="Rechercher"
+            aria-pressed={search !== null}
+            title="Rechercher"
+            className={`${toolButton} ${search !== null ? 'bg-slate-800 text-sky-300' : ''}`}
+          >
+            <Icon icon="hugeicons:search-01" />
+          </button>
+
           <button
             type="button"
             disabled={!cwd}
@@ -76,6 +94,26 @@ export default function ExplorerSidebar({
         </div>
       </div>
 
+      {search !== null && (
+        <div className="mt-1 flex items-center gap-2 rounded bg-slate-800 px-2 py-1">
+          <Icon icon="hugeicons:search-01" aria-hidden="true" className="shrink-0 text-slate-400" />
+          <input
+            autoFocus
+            type="search"
+            value={search}
+            onChange={event => setSearch(event.target.value)}
+            onKeyDown={event => {
+              if (event.key === 'Escape') setSearch(null);
+            }}
+            placeholder="Filtrer par nom"
+            aria-label="Filtrer les fichiers et dossiers par nom"
+            spellCheck={false}
+            className="min-w-0 flex-1 border-none bg-transparent text-slate-100 outline-none placeholder:text-slate-500"
+          />
+        </div>
+      )}
+      </div>
+
       {cwd && creating && (
         <NewEntryRow
           key={creating}
@@ -87,7 +125,9 @@ export default function ExplorerSidebar({
       )}
 
       <RefreshContext.Provider value={revision}>
-        {cwd && <DirectoryList key={cwd} path={cwd} />}
+        <FilterContext.Provider value={search?.trim().toLowerCase() ?? ''}>
+          {cwd && <DirectoryList key={cwd} path={cwd} />}
+        </FilterContext.Provider>
       </RefreshContext.Provider>
     </aside>
   );
@@ -235,6 +275,13 @@ function EntryRow({
 }) {
   const [open, setOpen] = useState(false);
   const openFile = useContext(OpenFileContext);
+  const filter = useContext(FilterContext);
+
+  // Filtre : nom qui contient le texte. Un dossier déplié reste visible pour
+  // montrer ses résultats ; masqué, la ligne garde son état (pas de démontage).
+  if (filter && !entry.name.toLowerCase().includes(filter) && !(entry.isDir && open)) {
+    return null;
+  }
 
   const childPath = `${parent.replace(/[\\/]+$/, '')}\\${entry.name}`;
 
