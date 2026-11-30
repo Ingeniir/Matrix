@@ -58,7 +58,7 @@ export default function App() {
   }
 
   return (
-    <main className="flex h-dvh flex-col overflow-hidden bg-[#101418] text-slate-100">
+    <main className="flex h-dvh flex-col overflow-hidden bg-slate-900 text-slate-100">
       <TerminalTabs
         tabs={tabs}
         activeKey={activeKey}
