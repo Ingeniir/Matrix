@@ -4,7 +4,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { indentUnit } from '@codemirror/language';
 import CodeMirror, { EditorState, EditorView, type Extension } from '@uiw/react-codemirror';
 import type { ExplorerEntry } from '../types/explorer';
-import { loadLanguage } from '../utils/editorLanguages';
+import { detectIndent, findLanguage } from '../utils/editorLanguages';
 
 // Police du terminal. Posée dans le thème CodeMirror (et non en CSS externe) avec une
 // hauteur de ligne entière : l'éditeur la mesure, numéros et lignes restent alignés.
@@ -37,8 +37,8 @@ const frenchPhrases = EditorState.phrases.of({
   'go': 'aller',
 });
 
-// Indentation de 4 : largeur d'une tabulation et unité insérée par Tab / l'auto-indentation.
-const baseExtensions = [fontTheme, frenchPhrases, EditorState.tabSize.of(4), indentUnit.of('    ')];
+// Une tabulation s'affiche sur 4 colonnes ; l'unité insérée suit le fichier (detectIndent).
+const baseExtensions = [fontTheme, frenchPhrases, EditorState.tabSize.of(4)];
 
 type Preview =
   | { status: 'loading' }
@@ -82,18 +82,18 @@ export default function FilePreview({ path, active, revision, onDirtyChange }: F
   // Fichier introuvable sur le disque (supprimé ou renommé) : le contenu reste dans l'éditeur.
   const [missing, setMissing] = useState(false);
 
-  // Référence stable : un nouveau tableau à chaque rendu reconfigurerait l'éditeur à chaque frappe.
+  const [cursor, setCursor] = useState({ line: 1, column: 1 });
+  const description = useMemo(() => findLanguage(path), [path]);
   const [language, setLanguage] = useState<Extension | null>(null);
-  const extensions = useMemo(() => (language ? [language, ...baseExtensions] : baseExtensions), [language]);
 
   useEffect(() => {
     let active = true;
     // Échec de chargement : on garde le texte brut, l'édition reste possible.
-    loadLanguage(path)
+    description?.load()
       .then(support => { if (active) setLanguage(support); })
       .catch(() => {});
     return () => { active = false; };
-  }, [path]);
+  }, [description]);
 
   const savingRef = useRef(false);
   const latestDraft = useRef<string | null>(null);
@@ -109,6 +109,14 @@ export default function FilePreview({ path, active, revision, onDirtyChange }: F
     : '';
 
   const dirty = draft !== null && draft !== original;
+
+  // Tab et l'auto-indentation reprennent l'indentation du fichier (2 espaces, tabulation…).
+  const indent = useMemo(() => detectIndent(original), [original]);
+  // Référence stable : un nouveau tableau à chaque rendu reconfigurerait l'éditeur à chaque frappe.
+  const extensions = useMemo(
+    () => [...baseExtensions, indentUnit.of(indent), ...(language ? [language] : [])],
+    [indent, language],
+  );
 
   // Dernier état connu, lu par la vérification du disque sans la relancer à chaque frappe.
   const known = useRef({ text: null as string | null, dirty: false });
@@ -299,12 +307,25 @@ export default function FilePreview({ path, active, revision, onDirtyChange }: F
               onDirtyChange(path, value !== original);
             }}
             extensions={extensions}
+            onUpdate={update => {
+              if (!update.selectionSet && !update.docChanged) return;
+              const head = update.state.selection.main.head;
+              const line = update.state.doc.lineAt(head);
+              setCursor({ line: line.number, column: head - line.from + 1 });
+            }}
             theme="dark"
             height="100%"
             // Fond de la sidebar ; `!` car les styles CodeMirror, hors layer, priment sur Tailwind.
             className="h-full [&_.cm-editor]:bg-[#001B26]! [&_.cm-gutters]:bg-[#001B26]! [&_.cm-activeLineGutter]:bg-[#6699ff0b]!"
           />
         </div>
+      )}
+      {preview.status === 'ready' && (
+        <footer className="flex shrink-0 justify-end gap-4 border-t border-slate-800 px-3 py-1 text-xs text-slate-400">
+          <span>Ligne {cursor.line}, colonne {cursor.column}</span>
+          <span>{indent === '\t' ? 'Tabulations' : `Espaces : ${indent.length}`}</span>
+          <span>{description?.name ?? 'Texte brut'}</span>
+        </footer>
       )}
     </section>
   );

@@ -60,7 +60,7 @@ src/
   components/ExplorerSidebar.tsx  Arborescence repliable, rechargée à chaque révision
   components/FilePreview.tsx      Éditeur CodeMirror, sauvegarde auto (1 s) + Ctrl+S
   context/openFileContext.ts      Contexte pour demander l'ouverture d'un fichier
-  utils/editorLanguages.ts        Nom de fichier → langage CodeMirror, importé dynamiquement (bundle initial léger)
+  utils/editorLanguages.ts        Nom de fichier → langage CodeMirror (importé à la demande), détection de l'indentation
   types/explorer.ts               Type ExplorerEntry (miroir du struct Rust)
   ExplorerIcon.tsx                Icône selon nom/type
 ```
