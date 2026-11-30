@@ -147,6 +147,7 @@ function NewEntryRow({
           autoFocus
           value={name}
           disabled={busy}
+          placeholder={kind === 'file' ? 'Nouveau fichier' : 'Nouveau dossier'}
           onChange={event => {
             setName(event.target.value);
             setError(null);
@@ -271,9 +272,8 @@ function EntryRow({
         {/* Le chevron pivote vers le bas à l'ouverture. */}
         <span
           aria-hidden="true"
-          className={`flex w-3 shrink-0 items-center justify-center transition-transform duration-300 ease-out motion-reduce:transition-none ${
-            open ? 'rotate-90' : ''
-          }`}
+          className={`flex w-3 shrink-0 items-center justify-center transition-transform duration-300 ease-out motion-reduce:transition-none ${open ? 'rotate-90' : ''
+            }`}
         >
           <Icon icon="hugeicons:chevron-right" />
         </span>
