@@ -130,6 +130,29 @@ export default function App() {
     }
   }
 
+  // Raccourcis d'onglets, en capture pour passer avant xterm et CodeMirror.
+  // Ctrl+W seulement sur un fichier : dans PowerShell il efface le mot précédent.
+  useEffect(() => {
+    function onKeyDown(event: KeyboardEvent) {
+      if (!event.ctrlKey || event.altKey) return;
+      const index = tabs.findIndex(tab => tab.key === activeKey);
+
+      if (event.key === 'Tab' && tabs.length > 0) {
+        event.preventDefault();
+        event.stopPropagation();
+        const step = event.shiftKey ? -1 : 1;
+        selectTab(tabs[(index + step + tabs.length) % tabs.length].key);
+      } else if (event.key.toLowerCase() === 'w' && !event.shiftKey && tabs[index]?.kind === 'editor') {
+        event.preventDefault();
+        event.stopPropagation();
+        closeTab(tabs[index].key);
+      }
+    }
+
+    window.addEventListener('keydown', onKeyDown, true);
+    return () => window.removeEventListener('keydown', onKeyDown, true);
+  });
+
   return (
     <main className="flex h-dvh flex-col overflow-hidden bg-slate-900 text-slate-100">
       <WorkspaceTabs

@@ -97,6 +97,9 @@ export default function WorkspaceTabs({ tabs, activeKey, onSelect, onClose, onAd
             {dropIndex === index && marker}
             <div
               data-tab
+              // Clic molette : fermer, comme dans VS Code (mousedown évite le défilement auto).
+              onMouseDown={event => { if (event.button === 1) event.preventDefault(); }}
+              onAuxClick={event => { if (event.button === 1) onClose(tab.key); }}
               className={`group flex shrink-0 items-center gap-1 border-x rounded-md border-slate-700 pl-3 pr-1 mx-0.5 ${active
                 ? 'bg-[#001B26] text-slate-100 shadow-[inset_0_1px_0_#61AFEF]'
                 : 'text-slate-400 hover:bg-slate-800'
