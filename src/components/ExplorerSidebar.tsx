@@ -24,7 +24,7 @@ export default function ExplorerSidebar({
   const folderName = cwd?.split(/[\\/]/).filter(Boolean).pop();
   const [creating, setCreating] = useState<NewEntryKind | null>(null);
 
-  const toolButton = 'rounded p-1 text-slate-300 hover:bg-slate-800 disabled:opacity-40';
+  const toolButton = 'rounded p-1 text-lg text-slate-300 hover:bg-slate-800 disabled:opacity-40';
 
   return (
     <aside
