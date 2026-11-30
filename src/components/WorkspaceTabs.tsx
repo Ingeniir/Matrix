@@ -2,6 +2,7 @@ import { Icon } from "@iconify/react";
 import { Fragment, useState, type DragEvent } from "react";
 
 import ExplorerIcon from "../ExplorerIcon";
+import WindowControls from "./WindowControls";
 import { FILE_DRAG_TYPE } from "../context/openFileContext";
 
 export type WorkspaceTab =
@@ -67,7 +68,8 @@ export default function WorkspaceTabs({ tabs, activeKey, onSelect, onClose, onAd
 
   return (
     <nav
-      className="px-1 flex shrink-0 items-stretch bg-slate-900 text-sm"
+      data-tauri-drag-region
+      className="pl-1 flex shrink-0 items-stretch bg-slate-900 text-sm select-none"
       onDragOver={event => {
         if (!event.dataTransfer.types.includes(FILE_DRAG_TYPE)) return;
         event.preventDefault();
@@ -151,6 +153,10 @@ export default function WorkspaceTabs({ tabs, activeKey, onSelect, onClose, onAd
       >
         +
       </button>
+
+      {/* Zone vide : déplacer la fenêtre, double-clic pour agrandir. */}
+      <div data-tauri-drag-region className="min-w-8 flex-1" />
+      <WindowControls />
 
       <div
         id={MENU_ID}
