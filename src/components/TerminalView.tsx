@@ -33,12 +33,14 @@ type TerminalViewProps = {
   active: boolean;
   onCwd: (cwd: string | null) => void;
   onExit: () => void;
+  /** Reçoit au montage de quoi écrire dans PowerShell comme au clavier, null au démontage. */
+  registerInput: (send: ((data: string) => void) | null) => void;
 };
 
 // Une session PowerShell par instance, démarrée au montage et fermée au démontage.
 // Les rappels ne sont lus qu'au montage : le parent ne passe que des mises à jour
 // fonctionnelles (setState(prev => …)), donc une ancienne référence reste correcte.
-export default function TerminalView({ active, onCwd, onExit }: TerminalViewProps) {
+export default function TerminalView({ active, onCwd, onExit, registerInput }: TerminalViewProps) {
   const host = useRef<HTMLDivElement>(null);
   const terminal = useRef<Terminal | null>(null);
   // Prêt au premier prompt, c'est-à-dire une fois le profil (oh-my-posh…) chargé.
@@ -113,15 +115,17 @@ export default function TerminalView({ active, onCwd, onExit }: TerminalViewProp
       onExit();
     };
 
-    // xterm.js → PowerShell. Préserver l’ordre des écritures.
-    const input = term.onData(data => {
+    // xterm.js (ou la barre du bas) → PowerShell. Préserver l’ordre des écritures.
+    function send(data: string) {
       if (id === null || finished) return;
 
       const session = id;
       pending = pending
         .then(() => invoke<void>('write_terminal', { id: session, data }))
         .catch(report);
-    });
+    }
+    const input = term.onData(send);
+    registerInput(send);
 
     const resize = term.onResize(({ cols, rows }) => {
       if (id === null || finished) return;
@@ -157,6 +161,7 @@ export default function TerminalView({ active, onCwd, onExit }: TerminalViewProp
 
     return () => {
       mounted = false;
+      registerInput(null);
       if (id !== null) void invoke<void>('close_terminal', { id }).catch(() => {});
       terminal.current = null;
       observer.disconnect();
