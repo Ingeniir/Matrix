@@ -1,1 +1,7 @@
 @import "tailwindcss";
+
+/* Barres de défilement fines, piste transparente, dans toute l'application. */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-slate-600) transparent;
+}
