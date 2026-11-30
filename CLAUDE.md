@@ -54,8 +54,8 @@ src-tauri/src/
 src-tauri/tests/powershell_pty.rs   test d'intégration PTY (Windows)
 
 src/
-  App.tsx                         Orchestration : onglets de terminaux, cwd de l'onglet actif, fichier ouvert, garde « modifications non enregistrées »
-  components/TerminalTabs.tsx     Barre d'onglets façon VS Code (×, « + » avec menu popover natif)
+  App.tsx                         Orchestration : onglets (terminaux et fichiers), cwd du dernier terminal affiché, confirmation à la fermeture d'un fichier modifié
+  components/WorkspaceTabs.tsx    Barre d'onglets façon VS Code (terminaux + fichiers ouverts, ×, « + » avec menu popover natif)
   components/TerminalView.tsx     Un xterm + une session PowerShell par onglet (thème, copier/coller, signal CWD)
   components/ExplorerSidebar.tsx  Arborescence repliable, rechargée à chaque révision
   components/FilePreview.tsx      Éditeur CodeMirror, sauvegarde auto (1 s) + Ctrl+S

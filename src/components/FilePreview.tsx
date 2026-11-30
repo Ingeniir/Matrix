@@ -25,7 +25,7 @@ function textForDisk(draft: string, previous: string): string {
 
 type FilePreviewProps = {
   path: string;
-  onDirtyChange: (dirty: boolean) => void;
+  onDirtyChange: (path: string, dirty: boolean) => void;
 }
 
 export default function FilePreview({ path, onDirtyChange }: FilePreviewProps) {
@@ -70,7 +70,7 @@ export default function FilePreview({ path, onDirtyChange }: FilePreviewProps) {
 
       setPreview({ status: 'ready', text: replacement });
 
-      onDirtyChange(latestDraft.current !== submitted);
+      onDirtyChange(path, latestDraft.current !== submitted);
     } catch (err) {
       if (mounted.current) setSaveError(String(err));
     } finally {
@@ -104,7 +104,7 @@ export default function FilePreview({ path, onDirtyChange }: FilePreviewProps) {
   }, [dirty, saving, saveError, save]);
 
   return (
-    <section aria-label="Aperçu du fichier" className="flex min-h-0 flex-col border-b border-slate-700" onKeyDownCapture={event => {
+    <section aria-label="Aperçu du fichier" className="flex min-h-0 flex-col" onKeyDownCapture={event => {
       if (event.ctrlKey && !event.altKey && !event.shiftKey && event.key.toLowerCase() === "s") {
         event.preventDefault();
         event.stopPropagation();
@@ -129,7 +129,7 @@ export default function FilePreview({ path, onDirtyChange }: FilePreviewProps) {
             onChange={value => {
               latestDraft.current = value;
               setDraft(value);
-              onDirtyChange(value !== original);
+              onDirtyChange(path, value !== original);
             }}
             extensions={extensionsFor(path)}
             theme="dark"

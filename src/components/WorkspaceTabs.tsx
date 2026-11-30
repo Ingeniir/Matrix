@@ -1,20 +1,20 @@
 import { Icon } from "@iconify/react";
 
-export type TerminalTab = {
-  key: number;
-  cwd: string | null;
-  exited: boolean;
-};
+import ExplorerIcon from "../ExplorerIcon";
 
-type TerminalTabsProps = {
-  tabs: TerminalTab[];
+export type WorkspaceTab =
+  | { kind: 'terminal'; key: number; cwd: string | null; exited: boolean }
+  | { kind: 'editor'; key: number; path: string; dirty: boolean };
+
+type WorkspaceTabsProps = {
+  tabs: WorkspaceTab[];
   activeKey: number | null;
   onSelect: (key: number) => void;
   onClose: (key: number) => void;
-  onAdd: () => void;
+  onAddTerminal: () => void;
 };
 
-const MENU_ID = 'new-terminal-menu';
+const MENU_ID = 'new-tab-menu';
 
 function TerminalIcon() {
   return (
@@ -34,24 +34,32 @@ function TerminalIcon() {
   );
 }
 
-function labelOf(tab: TerminalTab) {
-  return tab.cwd?.split(/[\\/]/).filter(Boolean).pop() ?? 'pwsh';
+function baseName(path: string) {
+  return path.split(/[\\/]/).filter(Boolean).pop() ?? path;
 }
 
-// Barre d'onglets façon VS Code : un onglet par terminal, une croix pour le
+function labelOf(tab: WorkspaceTab) {
+  if (tab.kind === 'editor') return baseName(tab.path);
+  return tab.cwd ? baseName(tab.cwd) : 'pwsh';
+}
+
+// Barre d'onglets façon VS Code : terminaux et fichiers ouverts, une croix pour
 // fermer, et « + » qui ouvre un menu (popover natif, ancré au bouton).
-export default function TerminalTabs({ tabs, activeKey, onSelect, onClose, onAdd }: TerminalTabsProps) {
+export default function WorkspaceTabs({ tabs, activeKey, onSelect, onClose, onAddTerminal }: WorkspaceTabsProps) {
+  const menuItem = 'flex w-full items-center gap-2 rounded px-3 py-1.5 text-left hover:bg-sky-700';
+
   return (
     <nav className="px-1 flex shrink-0 items-stretch bg-slate-900 text-sm">
-      <div role="tablist" aria-label="Terminaux" className="flex min-w-0 overflow-x-auto">
+      <div role="tablist" aria-label="Onglets" className="flex min-w-0 overflow-x-auto">
         {tabs.map(tab => {
           const active = tab.key === activeKey;
           const label = labelOf(tab);
+          const exited = tab.kind === 'terminal' && tab.exited;
 
           return (
             <div
               key={tab.key}
-              className={`group flex shrink-0 items-center gap-1 border-x rounded-md border-slate-700 pl-3 pr-1 ${active
+              className={`group flex shrink-0 items-center gap-1 border-x rounded-md border-slate-700 pl-3 pr-1 mx-0.5 ${active
                 ? 'bg-[#001B26] text-slate-100 shadow-[inset_0_1px_0_#61AFEF]'
                 : 'text-slate-400 hover:bg-slate-800'
                 }`}
@@ -60,20 +68,25 @@ export default function TerminalTabs({ tabs, activeKey, onSelect, onClose, onAdd
                 type="button"
                 role="tab"
                 aria-selected={active}
-                title={tab.cwd ?? undefined}
+                title={tab.kind === 'editor' ? tab.path : tab.cwd ?? undefined}
                 onClick={() => onSelect(tab.key)}
                 className="flex items-center gap-2 py-1.5"
               >
-                <TerminalIcon />
-                <span className={tab.exited ? 'italic text-slate-500' : undefined}>
+                {tab.kind === 'editor'
+                  ? <ExplorerIcon name={label} isDir={false} className="size-4" />
+                  : <TerminalIcon />}
+                <span className={exited ? 'italic text-slate-500' : undefined}>
                   {label}
-                  {tab.exited && ' (terminé)'}
+                  {exited && ' (terminé)'}
                 </span>
+                {tab.kind === 'editor' && tab.dirty && (
+                  <span aria-label="modifié" className="text-slate-300">●</span>
+                )}
               </button>
 
               <button
                 type="button"
-                aria-label={`Fermer le terminal ${label}`}
+                aria-label={`Fermer ${label}`}
                 onClick={() => onClose(tab.key)}
                 className={`rounded p-1 leading-none hover:bg-slate-700 focus:opacity-100 group-hover:opacity-100 ${active ? '' : 'opacity-0'
                   }`}
@@ -90,8 +103,8 @@ export default function TerminalTabs({ tabs, activeKey, onSelect, onClose, onAdd
         popoverTarget={MENU_ID}
         aria-label="Nouveau…"
         title="Nouveau…"
-        style={{ anchorName: '--new-terminal' }}
-        className="px-3 text-base text-slate-300 hover:bg-slate-800"
+        style={{ anchorName: '--new-tab' }}
+        className="mx-2 px-1 text-base text-slate-300 hover:bg-slate-800 rounded-full"
       >
         +
       </button>
@@ -101,7 +114,7 @@ export default function TerminalTabs({ tabs, activeKey, onSelect, onClose, onAdd
         popover="auto"
         role="menu"
         style={{
-          positionAnchor: '--new-terminal',
+          positionAnchor: '--new-tab',
           inset: 'auto',
           top: 'anchor(bottom)',
           left: 'anchor(left)',
@@ -114,11 +127,23 @@ export default function TerminalTabs({ tabs, activeKey, onSelect, onClose, onAdd
           role="menuitem"
           popoverTarget={MENU_ID}
           popoverTargetAction="hide"
-          onClick={onAdd}
-          className="flex w-full items-center gap-2 rounded px-3 py-1.5 text-left hover:bg-sky-700"
+          onClick={onAddTerminal}
+          className={menuItem}
         >
           <TerminalIcon />
           Terminal
+        </button>
+
+        {/* ponytail: sans action pour l'instant, à brancher sur un éditeur vide. */}
+        <button
+          type="button"
+          role="menuitem"
+          popoverTarget={MENU_ID}
+          popoverTargetAction="hide"
+          className={menuItem}
+        >
+          <Icon icon="hugeicons:source-code" aria-hidden="true" className="size-4 shrink-0" />
+          Éditeur
         </button>
       </div>
     </nav>
