@@ -31,7 +31,7 @@ export default function ExplorerSidebar({
       aria-label="Explorateur de fichiers"
       className="m-2 mr-0 min-h-0 min-w-0 overflow-auto rounded-lg border border-slate-700 bg-[#001B26] p-3 text-sm text-slate-200"
     >
-      <div className="mb-3 flex items-center justify-between gap-2">
+      <div className="mb-3 flex items-center justify-between gap-2 pb-1 border-b border-slate-700">
         {/* Nom du dossier courant (après le dernier \) ; « C:\ » donne « C: ». */}
         <h2 className="flex min-w-0 items-center gap-2 font-semibold text-sky-300">
           {folderName && <ExplorerIcon name={folderName} isDir />}
@@ -47,7 +47,7 @@ export default function ExplorerSidebar({
             title="Nouveau fichier"
             className={toolButton}
           >
-            <Icon icon="codicon:new-file" />
+            <Icon icon="hugeicons:file-add" />
           </button>
 
           <button
@@ -58,7 +58,7 @@ export default function ExplorerSidebar({
             title="Nouveau dossier"
             className={toolButton}
           >
-            <Icon icon="codicon:new-folder" />
+            <Icon icon="hugeicons:folder-add" />
           </button>
 
           <button
@@ -69,17 +69,10 @@ export default function ExplorerSidebar({
             title="Actualiser"
             className={toolButton}
           >
-            <Icon icon="akar-icons:arrow-counter-clockwise" />
+            <Icon icon="hugeicons:refresh-01" />
           </button>
         </div>
       </div>
-
-      <p
-        className="mb-2 truncate text-xs text-slate-400"
-        title={cwd ?? undefined}
-      >
-        {cwd ?? 'Aucun dossier local signalé'}
-      </p>
 
       {cwd && creating && (
         <NewEntryRow
