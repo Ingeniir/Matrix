@@ -24,7 +24,7 @@ export default function ExplorerSidebar({
   return (
     <aside
       aria-label="Explorateur de fichiers"
-      className="min-h-0 min-w-0 overflow-auto border-r border-slate-700 bg-slate-900 p-3 text-sm text-slate-200"
+      className="m-2 mr-0 min-h-0 min-w-0 overflow-auto rounded-lg border border-slate-700 bg-[#001B26] p-3 text-sm text-slate-200"
     >
       <div className="mb-3 flex items-center justify-between gap-2">
         <h2 className="font-semibold text-sky-300">Explorateur</h2>
