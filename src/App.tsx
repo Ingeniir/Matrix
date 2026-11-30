@@ -1,4 +1,5 @@
-import { useCallback, useRef, useState } from 'react';
+import { getCurrentWindow } from '@tauri-apps/api/window';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 import ExplorerSidebar from './components/ExplorerSidebar';
 import FilePreview from './components/FilePreview';
@@ -19,6 +20,38 @@ export default function App() {
   const [activeKey, setActiveKey] = useState<number | null>(1);
   const [lastTerminalKey, setLastTerminalKey] = useState<number | null>(1);
   const [revision, setRevision] = useState(0);
+
+  // Fermer l'application avec un fichier non enregistré (attente d'autosave ou
+  // sauvegarde suspendue) demande confirmation. Les onglets sont lus via une ref
+  // pour n'enregistrer l'écouteur qu'une fois.
+  const tabsRef = useRef(tabs);
+  useEffect(() => {
+    tabsRef.current = tabs;
+  });
+  useEffect(() => {
+    let unlisten: (() => void) | undefined;
+    let cancelled = false;
+
+    getCurrentWindow()
+      .onCloseRequested(event => {
+        const unsaved = tabsRef.current.filter(tab => tab.kind === 'editor' && tab.dirty).length;
+        if (unsaved > 0 && !window.confirm(
+          `${unsaved} fichier${unsaved > 1 ? 's ne sont' : " n'est"} pas enregistré${unsaved > 1 ? 's' : ''}. Quitter quand même ?`,
+        )) {
+          event.preventDefault();
+        }
+      })
+      .then(stop => {
+        if (cancelled) stop();
+        else unlisten = stop;
+      })
+      .catch(() => {});
+
+    return () => {
+      cancelled = true;
+      unlisten?.();
+    };
+  }, []);
 
   // L'explorateur suit le dernier terminal affiché, même quand un fichier est au premier plan.
   const terminals = tabs.filter(tab => tab.kind === 'terminal');
