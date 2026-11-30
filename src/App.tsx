@@ -106,14 +106,14 @@ export default function App() {
           />
         </OpenFileContext.Provider>
 
-        <div className="flex min-h-0 min-w-0 flex-col">
+        <div className="flex min-h-0 min-w-0 flex-col gap-2 p-2">
           <div className={openPath ? 'grid min-h-0 flex-1' : 'hidden'}>
             {openPath && <FilePreview key={openPath} path={openPath} onDirtyChange={setDirty} />}
           </div>
 
           {/* Tous les terminaux restent montés : changer d'onglet ou ouvrir un
               fichier ne recrée pas xterm.js ni PowerShell. */}
-          <div className="grid min-h-0 min-w-0 flex-1 bg-[#001B26]">
+          <div className="grid min-h-0 min-w-0 flex-1 overflow-hidden rounded-lg border border-slate-700 bg-[#001B26]">
             {tabs.map(tab => (
               <TerminalView
                 key={tab.key}
