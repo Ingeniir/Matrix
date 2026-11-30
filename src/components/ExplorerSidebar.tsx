@@ -268,8 +268,14 @@ function EntryRow({
         onClick={() => setOpen(value => !value)}
         className="flex w-full min-w-0 items-center gap-2 rounded px-1 py-0.5 text-left hover:bg-slate-800"
       >
-        <span aria-hidden="true" className="w-3 shrink-0">
-          {open ? '▾' : '▸'}
+        {/* Le chevron pivote vers le bas à l'ouverture. */}
+        <span
+          aria-hidden="true"
+          className={`flex w-3 shrink-0 items-center justify-center transition-transform duration-300 ease-out motion-reduce:transition-none ${
+            open ? 'rotate-90' : ''
+          }`}
+        >
+          <Icon icon="hugeicons:chevron-right" />
         </span>
         {label}
       </button>
