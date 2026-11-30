@@ -49,7 +49,8 @@ export default function TerminalView({ active, onCwd, onExit }: TerminalViewProp
     const term = new Terminal({
       cursorBlink: true,
       cursorStyle: 'bar',
-      fontFamily: '"CaskaydiaMono Nerd Font Mono", "CaskaydiaMono Nerd Font", Consolas, monospace',
+      // Version Nerd Font : garde les icônes d'oh-my-posh/starship et Terminal-Icons.
+      fontFamily: '"JetBrainsMono Nerd Font Mono", "JetBrainsMono Nerd Font", "CaskaydiaMono Nerd Font Mono", Consolas, monospace',
       fontSize: 14,
       theme: TERMINAL_THEME,
     });
