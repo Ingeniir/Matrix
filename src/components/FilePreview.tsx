@@ -1,7 +1,8 @@
 import { useEffect, useState, useRef, useCallback, useMemo } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 
-import CodeMirror, { EditorView, type Extension } from '@uiw/react-codemirror';
+import { indentUnit } from '@codemirror/language';
+import CodeMirror, { EditorState, EditorView, type Extension } from '@uiw/react-codemirror';
 import { loadLanguage } from '../utils/editorLanguages';
 
 // Police du terminal. Posée dans le thème CodeMirror (et non en CSS externe) avec une
@@ -13,6 +14,9 @@ const fontTheme = EditorView.theme({
     lineHeight: '20px',
   },
 });
+
+// Indentation de 4 : largeur d'une tabulation et unité insérée par Tab / l'auto-indentation.
+const baseExtensions = [fontTheme, EditorState.tabSize.of(4), indentUnit.of('    ')];
 
 type Preview =
   | { status: 'loading' }
@@ -46,7 +50,7 @@ export default function FilePreview({ path, onDirtyChange }: FilePreviewProps) {
 
   // Référence stable : un nouveau tableau à chaque rendu reconfigurerait l'éditeur à chaque frappe.
   const [language, setLanguage] = useState<Extension | null>(null);
-  const extensions = useMemo(() => (language ? [language, fontTheme] : [fontTheme]), [language]);
+  const extensions = useMemo(() => (language ? [language, ...baseExtensions] : baseExtensions), [language]);
 
   useEffect(() => {
     let active = true;
