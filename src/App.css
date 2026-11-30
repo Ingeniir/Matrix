@@ -1,7 +1,27 @@
 @import "tailwindcss";
 
-/* Barres de défilement fines, piste transparente, dans toute l'application. */
-* {
-  scrollbar-width: thin;
-  scrollbar-color: var(--color-slate-600) transparent;
+/* Barres de défilement fines, piste transparente et sans flèches (WebView2).
+   Ne pas ajouter scrollbar-width / scrollbar-color : Chromium ignorerait alors
+   ces règles et réafficherait les flèches. */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track,
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  border-radius: 9999px;
+  background: var(--color-slate-600);
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--color-slate-500);
+}
+
+::-webkit-scrollbar-button {
+  display: none;
 }
