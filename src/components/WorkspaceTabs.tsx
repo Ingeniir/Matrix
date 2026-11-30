@@ -87,7 +87,7 @@ export default function WorkspaceTabs({ tabs, activeKey, onSelect, onClose, onAd
         onDropFile(path, dropIndexAt(event));
       }}
     >
-      <div role="tablist" aria-label="Onglets" className="flex min-w-0 overflow-x-auto">
+      <div role="tablist" aria-label="Onglets" className="flex min-w-0 translate-y-1 overflow-x-auto">
         {tabs.map((tab, index) => {
           const active = tab.key === activeKey;
           const label = labelOf(tab);
@@ -96,47 +96,48 @@ export default function WorkspaceTabs({ tabs, activeKey, onSelect, onClose, onAd
 
           return (
             <Fragment key={tab.key}>
-            {dropIndex === index && marker}
-            <div
-              data-tab
-              // Clic molette : fermer, comme dans VS Code (mousedown évite le défilement auto).
-              onMouseDown={event => { if (event.button === 1) event.preventDefault(); }}
-              onAuxClick={event => { if (event.button === 1) onClose(tab.key); }}
-              className={`group flex shrink-0 items-center gap-1 border-x rounded-md border-slate-700 pl-3 pr-1 mx-0.5 ${active
-                ? 'bg-[#001B26] text-slate-100 shadow-[inset_0_1px_0_#61AFEF]'
-                : 'text-slate-400 hover:bg-slate-800'
-                }`}
-            >
-              <button
-                type="button"
-                role="tab"
-                aria-selected={active}
-                title={tab.kind === 'editor' ? tab.path : tab.cwd ?? undefined}
-                onClick={() => onSelect(tab.key)}
-                className="flex items-center gap-2 py-1.5"
-              >
-                {tab.kind === 'editor'
-                  ? <ExplorerIcon name={label} isDir={false} className="size-4" />
-                  : <TerminalIcon />}
-                <span className={exited ? 'italic text-slate-500' : preview ? 'italic' : undefined}>
-                  {label}
-                  {exited && ' (terminé)'}
-                </span>
-                {tab.kind === 'editor' && tab.dirty && (
-                  <span aria-label="modifié" className="text-slate-300">●</span>
-                )}
-              </button>
-
-              <button
-                type="button"
-                aria-label={`Fermer ${label}`}
-                onClick={() => onClose(tab.key)}
-                className={`rounded p-1 leading-none hover:bg-slate-700 focus:opacity-100 group-hover:opacity-100 ${active ? '' : 'opacity-0'
+              {dropIndex === index && marker}
+              <div
+                data-tab
+                // Clic molette : fermer, comme dans VS Code (mousedown évite le défilement auto).
+                onMouseDown={event => { if (event.button === 1) event.preventDefault(); }}
+                onAuxClick={event => { if (event.button === 1) onClose(tab.key); }}
+                className={`group flex shrink-0 items-center gap-1 rounded-md pl-3 pr-1 mx-0.5 ${active
+                  ? 'text-slate-100 bg-slate-700/20'
+                  : 'text-slate-400 hover:bg-slate-800'
                   }`}
               >
-                <Icon icon="ci:close-md" />
-              </button>
-            </div>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  title={tab.kind === 'editor' ? tab.path : tab.cwd ?? undefined}
+                  onClick={() => onSelect(tab.key)}
+                  className="flex items-center gap-2 py-1.5"
+                >
+                  {tab.kind === 'editor'
+                    ? <ExplorerIcon name={label} isDir={false} className="size-4" />
+                    : <TerminalIcon />}
+                  <span className={exited ? 'italic text-slate-500' : preview ? 'italic' : undefined}>
+                    {label}
+                    {exited && ' (terminé)'}
+                  </span>
+                  {tab.kind === 'editor' && tab.dirty && (
+                    <span aria-label="modifié" className="text-slate-300">●</span>
+                  )}
+                </button>
+
+                <button
+                  type="button"
+                  aria-label={`Fermer ${label}`}
+                  onClick={() => onClose(tab.key)}
+                  // Apparaît en fondu et grossit au survol de l'onglet (CSS seul, par onglet) ;
+                  // onglet actif compris ; reste visible au clavier.
+                  className="scale-75 rounded p-1 leading-none opacity-0 transition duration-150 ease-out hover:bg-slate-700 focus-visible:scale-100 focus-visible:opacity-100 group-hover:scale-100 group-hover:opacity-100"
+                >
+                  <Icon icon="ci:close-md" />
+                </button>
+              </div>
             </Fragment>
           );
         })}
