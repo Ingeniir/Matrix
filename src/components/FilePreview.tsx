@@ -3,6 +3,7 @@ import { invoke } from '@tauri-apps/api/core';
 
 import { indentUnit } from '@codemirror/language';
 import CodeMirror, { EditorState, EditorView, type Extension } from '@uiw/react-codemirror';
+import type { ExplorerEntry } from '../types/explorer';
 import { loadLanguage } from '../utils/editorLanguages';
 
 // Police du terminal. Posée dans le thème CodeMirror (et non en CSS externe) avec une
@@ -37,6 +38,10 @@ function textForDisk(draft: string, previous: string): string {
   return draft.replace(/\n/g, separator);
 }
 
+function parentOf(path: string) {
+  return path.slice(0, Math.max(path.lastIndexOf('\\'), path.lastIndexOf('/')));
+}
+
 type FilePreviewProps = {
   path: string;
   /** Onglet affiché : c'est là qu'on vérifie le disque. */
@@ -53,6 +58,8 @@ export default function FilePreview({ path, active, revision, onDirtyChange }: F
   const [saveError, setSaveError] = useState<string | null>(null);
   // Contenu du disque modifié hors de l'éditeur alors qu'un brouillon est en cours.
   const [external, setExternal] = useState<string | null>(null);
+  // Fichier introuvable sur le disque (supprimé ou renommé) : le contenu reste dans l'éditeur.
+  const [missing, setMissing] = useState(false);
 
   // Référence stable : un nouveau tableau à chaque rendu reconfigurerait l'éditeur à chaque frappe.
   const [language, setLanguage] = useState<Extension | null>(null);
@@ -104,6 +111,7 @@ export default function FilePreview({ path, active, revision, onDirtyChange }: F
 
     invoke<string>('read_project_file', { path })
       .then(text => {
+        if (current) setMissing(false);
         const { text: base, dirty: hasDraft } = known.current;
         if (!current || savingRef.current || base === null || text === base) return;
         if (hasDraft) {
@@ -112,7 +120,15 @@ export default function FilePreview({ path, active, revision, onDirtyChange }: F
           reload(text);
         }
       })
-      .catch(() => {});
+      .catch(() => {
+        // Un fichier verrouillé n'est pas « supprimé » : on vérifie son absence du dossier
+        // (noms comparés sans la casse, comme Windows).
+        const name = path.slice(parentOf(path).length + 1).toLowerCase();
+        invoke<ExplorerEntry[]>('list_project_entries', { path: parentOf(path) })
+          .then(entries => !entries.some(entry => entry.name.toLowerCase() === name))
+          .catch(() => true) // dossier parent disparu lui aussi
+          .then(gone => { if (current && gone) setMissing(true); });
+      });
 
     return () => { current = false; };
     // Relancé seulement par ces signaux ; l'état courant est lu dans `known`.
@@ -162,15 +178,32 @@ export default function FilePreview({ path, active, revision, onDirtyChange }: F
     return () => { active = false; };
   }, [path]);
 
+  async function recreate() {
+    const parent = parentOf(path);
+    try {
+      await invoke('create_project_file', { parent, name: path.slice(parent.length + 1) });
+      // Fichier vide : le contenu de l'éditeur devient un brouillon que l'autosave écrit.
+      const content = draft ?? original;
+      latestDraft.current = content;
+      setDraft(content);
+      setPreview({ status: 'ready', text: '' });
+      setMissing(false);
+      setSaveError(null);
+      onDirtyChange(path, content !== '');
+    } catch (err) {
+      setSaveError(String(err));
+    }
+  }
+
   useEffect(() => {
-    if (!dirty || saving || saveError !== null) return;
+    if (!dirty || saving || saveError !== null || missing) return;
 
     const timer = window.setTimeout(() => {
       void save();
     }, 1000);
 
     return () => window.clearTimeout(timer);
-  }, [dirty, saving, saveError, save]);
+  }, [dirty, saving, saveError, missing, save]);
 
   return (
     <section aria-label="Aperçu du fichier" className="flex min-h-0 flex-col" onKeyDownCapture={event => {
@@ -180,7 +213,22 @@ export default function FilePreview({ path, active, revision, onDirtyChange }: F
         if (!event.repeat) void save();
       }
     }}>
-      {external !== null && (
+      {missing && (
+        <div role="alert" className="flex items-center gap-3 border-b border-amber-900 bg-amber-950/60 px-3 py-1.5 text-xs text-amber-100">
+          <p className="min-w-0 flex-1">
+            Ce fichier n'existe plus sur le disque (supprimé ou renommé). Son contenu reste ici ;
+            ferme l'onglet pour l'abandonner.
+          </p>
+          <button
+            type="button"
+            onClick={() => void recreate()}
+            className="shrink-0 rounded border border-amber-400/60 px-2 py-0.5 hover:bg-amber-900"
+          >
+            Recréer avec ce contenu
+          </button>
+        </div>
+      )}
+      {!missing && external !== null && (
         <div role="alert" className="flex items-center gap-3 border-b border-sky-900 bg-sky-950/60 px-3 py-1.5 text-xs text-sky-100">
           <p className="min-w-0 flex-1">Ce fichier a été modifié hors de l'éditeur.</p>
           <button
@@ -204,7 +252,7 @@ export default function FilePreview({ path, active, revision, onDirtyChange }: F
           </button>
         </div>
       )}
-      {saveError !== null && external === null && (
+      {saveError !== null && external === null && !missing && (
         <div role="alert" className="flex items-center gap-3 border-b border-amber-900 bg-amber-950/60 px-3 py-1.5 text-xs text-amber-100">
           <p className="min-w-0 flex-1">
             Sauvegarde automatique suspendue : {saveError}
