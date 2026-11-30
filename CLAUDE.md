@@ -37,6 +37,7 @@ pnpm install
 pnpm tauri dev                 # lance Vite + l'app
 pnpm build                     # tsc + vite build (vérifie les types)
 cd src-tauri && cargo test     # tests unitaires + tests/powershell_pty.rs (Windows)
+cd src-tauri && cargo test -- --ignored   # tests qui chargent le profil PowerShell local (lents)
 cd src-tauri && cargo clippy   # lint Rust
 ```
 
@@ -47,13 +48,15 @@ Avant de déclarer une tâche finie : `pnpm build` et `cargo test` passent.
 ```
 src-tauri/src/
   lib.rs        Builder Tauri, enregistrement des commandes, resolve_project_path (garde-fou des chemins)
-  terminal.rs   Session PTY PowerShell unique : start/write/resize_terminal, fermeture à la destruction de la fenêtre
+  terminal.rs   Sessions PTY PowerShell par id (une par onglet) : start/write/resize/close_terminal, toutes fermées à la destruction de la fenêtre
   explorer.rs   list_directory : dossiers d'abord, puis tri par nom
   editor.rs     read_text_file / save_text_file (limite 2 Mio, UTF-8, sans octet nul, écriture atomique)
 src-tauri/tests/powershell_pty.rs   test d'intégration PTY (Windows)
 
 src/
-  App.tsx                         Orchestration : terminal xterm, cwd, fichier ouvert, garde « modifications non enregistrées »
+  App.tsx                         Orchestration : onglets de terminaux, cwd de l'onglet actif, fichier ouvert, garde « modifications non enregistrées »
+  components/TerminalTabs.tsx     Barre d'onglets façon VS Code (×, « + » avec menu popover natif)
+  components/TerminalView.tsx     Un xterm + une session PowerShell par onglet (thème, copier/coller, signal CWD)
   components/ExplorerSidebar.tsx  Arborescence repliable, rechargée à chaque révision
   components/FilePreview.tsx      Éditeur CodeMirror, sauvegarde auto (1 s) + Ctrl+S
   context/openFileContext.ts      Contexte pour demander l'ouverture d'un fichier
@@ -66,9 +69,10 @@ src/
 
 | Commande | Arguments | Retour |
 |---|---|---|
-| `start_terminal` | `cols, rows, output: Channel<Vec<u8>>` | `()` |
-| `write_terminal` | `data: String` | `()` |
-| `resize_terminal` | `cols, rows` | `()` |
+| `start_terminal` | `cols, rows, output: Channel<Vec<u8>>` | `u32` (id de session) |
+| `write_terminal` | `id, data: String` | `()` |
+| `resize_terminal` | `id, cols, rows` | `()` |
+| `close_terminal` | `id` | `()` |
 | `list_project_entries` | `path` | `ExplorerEntry[]` (`{ name, isDir }`) |
 | `read_project_file` | `path` | `String` |
 | `save_project_file` | `path, expected, replacement` | `()` |
@@ -78,13 +82,17 @@ erreurs `Result<T, String>` avec un **message en français lisible par l'utilisa
 
 ### Flux clés (ne pas casser)
 
-- **Suivi du dossier courant** : `MATRIX_INIT` (dans `terminal.rs`) redéfinit `prompt` pour écrire le titre
+- **Shell** : `pwsh.exe` (repli `powershell.exe`) **avec le profil de l'utilisateur** (oh-my-posh, starship,
+  PSReadLine…). Le terminal xterm reprend la police Nerd Font et le schéma de couleurs de Windows Terminal.
+- **Suivi du dossier courant** : `MATRIX_INIT` (dans `terminal.rs`) s'exécute après le profil et **enveloppe**
+  le `prompt` existant (appelé en premier pour garder `$?`), puis écrit le titre
   `Matrix:CWD:<n°>:<chemin>`. `App.tsx` l'écoute via `term.onTitleChange`, met à jour `cwd` et incrémente
   `revision`, ce qui recharge toutes les `DirectoryList` montées. Le compteur garantit un changement de titre
   même si le chemin ne change pas.
 - **Sortie du terminal** : octets bruts via `Channel` ; un message **vide `[]` signale la fin de session**.
 - **Entrées du terminal** : chaînées dans une promesse (`pending`) pour préserver l'ordre.
-- **xterm reste toujours monté** : ouvrir un fichier ne doit jamais recréer le terminal.
+- **Chaque `TerminalView` reste monté** (caché si inactif) : changer d'onglet ou ouvrir un fichier ne recrée ni xterm
+  ni PowerShell. Démontage = `close_terminal`. Un onglet caché mesure 0 px : ne jamais `fit()` à cette taille.
 - **Sauvegarde** : le frontend envoie le contenu `expected` lu à l'ouverture ; Rust écrit dans un fichier
   temporaire du même dossier, revérifie le disque (**détection de conflit**), puis `persist` (atomique).
   Les **fins de ligne d'origine** sont conservées (`textForDisk`) ; un fichier aux fins mixtes est refusé.
@@ -115,7 +123,7 @@ erreurs `Result<T, String>` avec un **message en français lisible par l'utilisa
 - Effets asynchrones protégés par un drapeau `active`/`mounted` pour ignorer les réponses obsolètes.
 - Nettoyer dans le `return` des effets (listeners xterm, `ResizeObserver`, timers).
 - Types partagés avec Rust dans `src/types/` (réutiliser `ExplorerEntry`, ne pas le redéclarer).
-- Tailwind uniquement en classes utilitaires ; palette sombre `slate`/`sky`, fond `#101418`.
+- Tailwind uniquement en classes utilitaires ; palette sombre `slate`/`sky`, fond `#101418` (terminal : `#001B26`).
 - Accessibilité : `aria-label`, `aria-expanded`, `role="alert"`, `aria-live` comme dans le code existant.
 
 ### Langue
