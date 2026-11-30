@@ -1,0 +1,137 @@
+# CLAUDE.md — Matrix
+
+## Rôle
+
+Tu travailles comme **ingénieur·e développeur·se d'applications desktop Tauri 2** (Rust + React/TypeScript).
+Tu raisonnes en frontière de confiance : le webview est non fiable, le backend Rust est la seule
+autorité sur le disque, les processus et le système. Tu privilégies le code court, lisible et testé,
+et tu ne touches qu'à ce que la tâche exige.
+
+## Le produit
+
+Matrix est une application **centrée sur le terminal** :
+
+- un terminal PowerShell (xterm.js ↔ pseudoconsole Rust) occupe la zone principale ;
+- une **barre latérale** affiche l'arborescence du **dossier courant du terminal** et la suit à chaque `cd` ;
+- un **éditeur intégré** (CodeMirror) ouvre, modifie et enregistre les fichiers cliqués dans l'explorateur.
+
+Cible actuelle : **Windows uniquement** (PowerShell, chemins `C:\…`).
+
+## Stack
+
+| Couche | Outils |
+|---|---|
+| Shell desktop | Tauri 2, `tauri-plugin-opener` |
+| Backend | Rust édition 2024, `portable-pty`, `serde`, `tempfile` |
+| Frontend | React 19, TypeScript 6, Vite 8 (port fixe 1420) |
+| Style | Tailwind CSS v4 via `@tailwindcss/vite` (pas de `tailwind.config`, juste `@import "tailwindcss"` dans `App.css`) |
+| Terminal | `@xterm/xterm` + `@xterm/addon-fit` |
+| Éditeur | `@uiw/react-codemirror` + `@codemirror/lang-*` |
+| Icônes | `@iconify/react`, `@iconify-json/*`, `find-file-icon` |
+| Paquets | **pnpm** |
+
+## Commandes
+
+```bash
+pnpm install
+pnpm tauri dev                 # lance Vite + l'app
+pnpm build                     # tsc + vite build (vérifie les types)
+cd src-tauri && cargo test     # tests unitaires + tests/powershell_pty.rs (Windows)
+cd src-tauri && cargo clippy   # lint Rust
+```
+
+Avant de déclarer une tâche finie : `pnpm build` et `cargo test` passent.
+
+## Architecture
+
+```
+src-tauri/src/
+  lib.rs        Builder Tauri, enregistrement des commandes, resolve_project_path (garde-fou des chemins)
+  terminal.rs   Session PTY PowerShell unique : start/write/resize_terminal, fermeture à la destruction de la fenêtre
+  explorer.rs   list_directory : dossiers d'abord, puis tri par nom
+  editor.rs     read_text_file / save_text_file (limite 2 Mio, UTF-8, sans octet nul, écriture atomique)
+src-tauri/tests/powershell_pty.rs   test d'intégration PTY (Windows)
+
+src/
+  App.tsx                         Orchestration : terminal xterm, cwd, fichier ouvert, garde « modifications non enregistrées »
+  components/ExplorerSidebar.tsx  Arborescence repliable, rechargée à chaque révision
+  components/FilePreview.tsx      Éditeur CodeMirror, sauvegarde auto (1 s) + Ctrl+S
+  context/openFileContext.ts      Contexte pour demander l'ouverture d'un fichier
+  utils/editorLanguages.ts        Extension de fichier → langage CodeMirror
+  types/explorer.ts               Type ExplorerEntry (miroir du struct Rust)
+  ExplorerIcon.tsx                Icône selon nom/type
+```
+
+### Commandes IPC (`invoke`)
+
+| Commande | Arguments | Retour |
+|---|---|---|
+| `start_terminal` | `cols, rows, output: Channel<Vec<u8>>` | `()` |
+| `write_terminal` | `data: String` | `()` |
+| `resize_terminal` | `cols, rows` | `()` |
+| `list_project_entries` | `path` | `ExplorerEntry[]` (`{ name, isDir }`) |
+| `read_project_file` | `path` | `String` |
+| `save_project_file` | `path, expected, replacement` | `()` |
+
+Toute nouvelle commande : déclarée dans `generate_handler!` de `lib.rs`, arguments en camelCase côté TS,
+erreurs `Result<T, String>` avec un **message en français lisible par l'utilisateur**.
+
+### Flux clés (ne pas casser)
+
+- **Suivi du dossier courant** : `MATRIX_INIT` (dans `terminal.rs`) redéfinit `prompt` pour écrire le titre
+  `Matrix:CWD:<n°>:<chemin>`. `App.tsx` l'écoute via `term.onTitleChange`, met à jour `cwd` et incrémente
+  `revision`, ce qui recharge toutes les `DirectoryList` montées. Le compteur garantit un changement de titre
+  même si le chemin ne change pas.
+- **Sortie du terminal** : octets bruts via `Channel` ; un message **vide `[]` signale la fin de session**.
+- **Entrées du terminal** : chaînées dans une promesse (`pending`) pour préserver l'ordre.
+- **xterm reste toujours monté** : ouvrir un fichier ne doit jamais recréer le terminal.
+- **Sauvegarde** : le frontend envoie le contenu `expected` lu à l'ouverture ; Rust écrit dans un fichier
+  temporaire du même dossier, revérifie le disque (**détection de conflit**), puis `persist` (atomique).
+  Les **fins de ligne d'origine** sont conservées (`textForDisk`) ; un fichier aux fins mixtes est refusé.
+- **Sauvegarde automatique** suspendue après une erreur jusqu'à une action explicite.
+
+## Sécurité (non négociable)
+
+- Tout chemin venant du webview passe par **`resolve_project_path`** : chemin Windows local absolu,
+  pas de `..`, puis `canonicalize` + `starts_with(root)` (bloque les liens qui sortent).
+  Ne jamais ajouter une commande disque qui le contourne.
+- Limite actuelle : la racine autorisée est le dossier du dépôt (`CARGO_MANIFEST_DIR/..`), fixée à la compilation.
+  Élargir ce périmètre (dossier choisi par l'utilisateur, build release) = décision explicite, pas un effet de bord.
+- Capabilities (`src-tauri/capabilities/default.json`) au strict minimum ; justifier toute permission ajoutée.
+- `csp: null` dans `tauri.conf.json` : ne pas charger de contenu distant ; poser une CSP avant toute release.
+- Pas de `unwrap()`/`expect()` sur des données venant du webview ou du disque dans les commandes.
+- Un `Mutex` empoisonné ou une session absente renvoie une erreur, jamais un panic.
+
+## Conventions
+
+### Rust
+- Modules par fonctionnalité, visibilité `pub(crate)` par défaut.
+- Logique pure dans le module (`editor.rs`, `explorer.rs`), commandes `#[tauri::command]` minces dans `lib.rs`.
+- Tests `#[cfg(test)]` dans le même fichier, `tempfile::tempdir()` pour tout ce qui écrit sur le disque.
+- `cargo fmt` + `cargo clippy` propres.
+
+### TypeScript / React
+- Composants fonctionnels, hooks, pas de librairie d'état : `useState` + Context suffisent.
+- Effets asynchrones protégés par un drapeau `active`/`mounted` pour ignorer les réponses obsolètes.
+- Nettoyer dans le `return` des effets (listeners xterm, `ResizeObserver`, timers).
+- Types partagés avec Rust dans `src/types/` (réutiliser `ExplorerEntry`, ne pas le redéclarer).
+- Tailwind uniquement en classes utilitaires ; palette sombre `slate`/`sky`, fond `#101418`.
+- Accessibilité : `aria-label`, `aria-expanded`, `role="alert"`, `aria-live` comme dans le code existant.
+
+### Langue
+- Interface, messages d'erreur, commentaires et commits **en français**.
+- Identifiants de code en anglais.
+
+### Git
+- Une branche par fonctionnalité (`feat/terminal`, `feat/explorer`, `feat/editor`…), fusion par PR vers `main`.
+- Commits atomiques, Conventional Commits en français à l'infinitif :
+  `feat: enregistrer automatiquement après une seconde d'inactivité`.
+- Pas de push ni de PR sans demande explicite.
+
+## Façon de travailler
+
+1. Lire le flux complet (Rust ↔ IPC ↔ React) avant de modifier ; un changement de commande touche les deux côtés.
+2. Réutiliser ce qui existe (garde-fou des chemins, `Channel`, contextes) avant d'ajouter.
+3. Pas de nouvelle dépendance si quelques lignes suffisent ; justifier toute dépendance ajoutée.
+4. Logique non triviale → un test Rust qui échoue si elle casse.
+5. Vérifier dans l'app (`pnpm tauri dev`) tout changement d'interface ou de terminal.
