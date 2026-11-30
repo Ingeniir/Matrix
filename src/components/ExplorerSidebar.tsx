@@ -3,7 +3,7 @@ import { invoke } from '@tauri-apps/api/core';
 
 import ExplorerIcon from '../ExplorerIcon';
 import { Icon } from "@iconify/react";
-import { OpenFileContext } from '../context/openFileContext';
+import { OpenFileContext, fileDragProps } from '../context/openFileContext';
 import type { ExplorerEntry, SearchOutcome } from '../types/explorer';
 
 type ExplorerSidebarProps = {
@@ -294,6 +294,7 @@ function EntryRow({
         <button
           type="button"
           onClick={() => openFile?.(childPath)}
+          {...fileDragProps(childPath)}
           className="flex w-full min-w-0 items-center gap-2 rounded py-0.5 pl-5 text-left hover:bg-slate-800"
         >
           {label}
@@ -403,6 +404,7 @@ function SearchResults({ root, query }: { root: string; query: string }) {
                 <button
                   type="button"
                   onClick={() => openFile?.(hit.path)}
+                  {...fileDragProps(hit.path)}
                   className="flex w-full min-w-0 items-center gap-2 rounded py-0.5 pl-1 text-left hover:bg-slate-800"
                 >
                   {row}

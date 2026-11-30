@@ -1,103 +1,171 @@
-import { useRef, useState } from 'react';
+import { getCurrentWindow } from '@tauri-apps/api/window';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 import ExplorerSidebar from './components/ExplorerSidebar';
 import FilePreview from './components/FilePreview';
-import TerminalTabs, { type TerminalTab } from './components/TerminalTabs';
 import TerminalView from './components/TerminalView';
+import WorkspaceTabs, { type WorkspaceTab } from './components/WorkspaceTabs';
 import { OpenFileContext } from './context/openFileContext';
 
 import './App.css';
 
+type TabPatch = Partial<{ cwd: string | null; exited: boolean; dirty: boolean }>;
+
 export default function App() {
   const nextKey = useRef(2);
 
-  const [tabs, setTabs] = useState<TerminalTab[]>([{ key: 1, cwd: null, exited: false }]);
+  const [tabs, setTabs] = useState<WorkspaceTab[]>([
+    { kind: 'terminal', key: 1, cwd: null, exited: false },
+  ]);
   const [activeKey, setActiveKey] = useState<number | null>(1);
+  const [lastTerminalKey, setLastTerminalKey] = useState<number | null>(1);
   const [revision, setRevision] = useState(0);
-  const [openPath, setOpenPath] = useState<string | null>(null);
-  const [dirty, setDirty] = useState<boolean>(false);
-  const [pendingPath, setPendingPath] = useState<string | null>(null);
 
-  // L'explorateur suit le dossier du terminal affiché.
-  const cwd = tabs.find(tab => tab.key === activeKey)?.cwd ?? null;
+  // Fermer l'application avec un fichier non enregistré (attente d'autosave ou
+  // sauvegarde suspendue) demande confirmation. Les onglets sont lus via une ref
+  // pour n'enregistrer l'écouteur qu'une fois.
+  const tabsRef = useRef(tabs);
+  useEffect(() => {
+    tabsRef.current = tabs;
+  });
+  useEffect(() => {
+    let unlisten: (() => void) | undefined;
+    let cancelled = false;
 
-  function requestOpen(path: string) {
-    if (path === openPath) {
-      setPendingPath(null);
-      return;
-    }
+    getCurrentWindow()
+      .onCloseRequested(event => {
+        const unsaved = tabsRef.current.filter(tab => tab.kind === 'editor' && tab.dirty).length;
+        if (unsaved > 0 && !window.confirm(
+          `${unsaved} fichier${unsaved > 1 ? 's ne sont' : " n'est"} pas enregistré${unsaved > 1 ? 's' : ''}. Quitter quand même ?`,
+        )) {
+          event.preventDefault();
+        }
+      })
+      .then(stop => {
+        if (cancelled) stop();
+        else unlisten = stop;
+      })
+      .catch(() => {});
 
-    if (dirty) {
-      setPendingPath(path);
-      return;
-    }
+    return () => {
+      cancelled = true;
+      unlisten?.();
+    };
+  }, []);
 
-    setPendingPath(null)
-    setOpenPath(path);
-  }
+  // L'explorateur suit le dernier terminal affiché, même quand un fichier est au premier plan.
+  const terminals = tabs.filter(tab => tab.kind === 'terminal');
+  const cwd = (terminals.find(tab => tab.key === lastTerminalKey) ?? terminals[0])?.cwd ?? null;
 
-  function updateTab(key: number, patch: Partial<TerminalTab>) {
-    setTabs(current => current.map(tab => (tab.key === key ? { ...tab, ...patch } : tab)));
-  }
-
-  function addTerminal() {
-    const key = nextKey.current++;
-    setTabs(current => [...current, { key, cwd: null, exited: false }]);
+  function selectTab(key: number | null, list = tabs) {
     setActiveKey(key);
+    if (list.find(tab => tab.key === key)?.kind === 'terminal') setLastTerminalKey(key);
   }
 
-  function closeTerminal(key: number) {
+  function addTab(tab: WorkspaceTab) {
+    setTabs(current => [...current, tab]);
+    selectTab(tab.key, [tab]);
+  }
+
+  function updateTab(key: number, patch: TabPatch) {
+    setTabs(current => current.map(tab => (tab.key === key ? { ...tab, ...patch } as WorkspaceTab : tab)));
+  }
+
+  // Stable : FilePreview s'en sert dans ses dépendances de sauvegarde automatique.
+  const markDirty = useCallback((path: string, dirty: boolean) => {
+    setTabs(current => current.map(tab =>
+      // Modifier un fichier le sort de l'aperçu.
+      tab.kind === 'editor' && tab.path === path ? { ...tab, dirty, preview: tab.preview && !dirty } : tab));
+  }, []);
+
+  function openFile(path: string) {
+    const existing = tabs.find(tab => tab.kind === 'editor' && tab.path === path);
+    if (existing) {
+      // Recliquer sur un fichier en aperçu le garde ouvert.
+      setTabs(current => current.map(tab => (tab.key === existing.key ? { ...tab, preview: false } : tab)));
+      selectTab(existing.key);
+      return;
+    }
+
+    // Comme VS Code : un seul aperçu à la fois, le nouveau fichier prend sa place.
+    const tab: WorkspaceTab = { kind: 'editor', key: nextKey.current++, path, dirty: false, preview: true };
+    const previous = tabs.find(other => other.kind === 'editor' && other.preview);
+    if (!previous) {
+      addTab(tab);
+      return;
+    }
+    setTabs(current => current.map(other => (other.key === previous.key ? tab : other)));
+    selectTab(tab.key, [tab]);
+  }
+
+  // Glisser-déposer depuis l'explorateur : ouvre (ou déplace) le fichier à la place
+  // choisie, hors aperçu puisque le geste est délibéré.
+  function dropFile(path: string, index: number) {
+    const existing = tabs.find(tab => tab.kind === 'editor' && tab.path === path);
+    const tab: WorkspaceTab = existing?.kind === 'editor'
+      ? { ...existing, preview: false }
+      : { kind: 'editor', key: nextKey.current++, path, dirty: false, preview: false };
+    const others = (part: WorkspaceTab[]) => part.filter(other => other.key !== tab.key);
+
+    setTabs([...others(tabs.slice(0, index)), tab, ...others(tabs.slice(index))]);
+    selectTab(tab.key, [tab]);
+  }
+
+  function closeTab(key: number) {
+    const closing = tabs.find(tab => tab.key === key);
+    if (
+      closing?.kind === 'editor' && closing.dirty &&
+      !window.confirm(`Fermer ${closing.path.split(/[\\/]/).pop()} et abandonner ses modifications ?`)
+    ) {
+      return;
+    }
+
     const index = tabs.findIndex(tab => tab.key === key);
     const rest = tabs.filter(tab => tab.key !== key);
 
     setTabs(rest);
     if (key === activeKey) {
       // Comme VS Code : l'onglet voisin prend le relais.
-      setActiveKey(rest[Math.min(index, rest.length - 1)]?.key ?? null);
+      selectTab(rest[Math.min(index, rest.length - 1)]?.key ?? null, rest);
     }
   }
 
+  // Raccourcis d'onglets, en capture pour passer avant xterm et CodeMirror.
+  // Ctrl+W seulement sur un fichier : dans PowerShell il efface le mot précédent.
+  useEffect(() => {
+    function onKeyDown(event: KeyboardEvent) {
+      if (!event.ctrlKey || event.altKey) return;
+      const index = tabs.findIndex(tab => tab.key === activeKey);
+
+      if (event.key === 'Tab' && tabs.length > 0) {
+        event.preventDefault();
+        event.stopPropagation();
+        const step = event.shiftKey ? -1 : 1;
+        selectTab(tabs[(index + step + tabs.length) % tabs.length].key);
+      } else if (event.key.toLowerCase() === 'w' && !event.shiftKey && tabs[index]?.kind === 'editor') {
+        event.preventDefault();
+        event.stopPropagation();
+        closeTab(tabs[index].key);
+      }
+    }
+
+    window.addEventListener('keydown', onKeyDown, true);
+    return () => window.removeEventListener('keydown', onKeyDown, true);
+  });
+
   return (
     <main className="flex h-dvh flex-col overflow-hidden bg-slate-900 text-slate-100">
-      <TerminalTabs
+      <WorkspaceTabs
         tabs={tabs}
         activeKey={activeKey}
-        onSelect={setActiveKey}
-        onClose={closeTerminal}
-        onAdd={addTerminal}
+        onSelect={key => selectTab(key)}
+        onClose={closeTab}
+        onAddTerminal={() => addTab({ kind: 'terminal', key: nextKey.current++, cwd: null, exited: false })}
+        onDropFile={dropFile}
       />
 
-      {pendingPath && (
-        <div className="flex flex-wrap items-center gap-3 bg-amber-950 px-3 py-2 text-sm text-amber-100">
-          <p>
-            Ouvrir {pendingPath.split(/[\\/]/).pop()} et abandonner
-            les modifications du fichier actuel ?
-          </p>
-
-          <button
-            type="button"
-            className="rounded bg-slate-700 px-2 py-1"
-            onClick={() => setPendingPath(null)}
-          >
-            Rester sur le fichier
-          </button>
-
-          <button
-            type="button"
-            className="rounded border border-amber-400 px-2 py-1"
-            onClick={() => {
-              setDirty(false);
-              setOpenPath(pendingPath);
-              setPendingPath(null);
-            }}
-          >
-            Abandonner et ouvrir
-          </button>
-        </div>
-      )}
-
       <div className="grid min-h-0 flex-1 grid-cols-[minmax(9rem,22%)_minmax(0,1fr)]">
-        <OpenFileContext.Provider value={requestOpen}>
+        <OpenFileContext.Provider value={openFile}>
           <ExplorerSidebar
             key={cwd ?? ''}
             cwd={cwd}
@@ -106,15 +174,11 @@ export default function App() {
           />
         </OpenFileContext.Provider>
 
-        <div className="flex min-h-0 min-w-0 flex-col gap-2 p-2">
-          <div className={openPath ? 'grid min-h-0 flex-1' : 'hidden'}>
-            {openPath && <FilePreview key={openPath} path={openPath} onDirtyChange={setDirty} />}
-          </div>
-
-          {/* Tous les terminaux restent montés : changer d'onglet ou ouvrir un
-              fichier ne recrée pas xterm.js ni PowerShell. */}
+        <div className="flex min-h-0 min-w-0 flex-col p-2">
+          {/* Tous les onglets restent montés : changer d'onglet ne recrée ni
+              xterm.js ni PowerShell, et ne perd pas un brouillon non enregistré. */}
           <div className="grid min-h-0 min-w-0 flex-1 grid-rows-[minmax(0,1fr)] overflow-hidden rounded-lg border border-slate-700 bg-[#001B26]">
-            {tabs.map(tab => (
+            {tabs.map(tab => tab.kind === 'terminal' ? (
               <TerminalView
                 key={tab.key}
                 active={tab.key === activeKey}
@@ -124,11 +188,15 @@ export default function App() {
                 }}
                 onExit={() => updateTab(tab.key, { exited: true })}
               />
+            ) : (
+              <div key={tab.key} className={tab.key === activeKey ? 'grid min-h-0 min-w-0' : 'hidden'}>
+                <FilePreview path={tab.path} active={tab.key === activeKey} revision={revision} onDirtyChange={markDirty} />
+              </div>
             ))}
 
             {tabs.length === 0 && (
               <p className="place-self-center text-sm text-slate-400">
-                Aucun terminal ouvert. Utilise « + » pour en créer un.
+                Aucun onglet ouvert. Utilise « + » pour créer un terminal.
               </p>
             )}
           </div>

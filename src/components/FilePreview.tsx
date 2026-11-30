@@ -1,8 +1,44 @@
-import { useEffect, useState, useRef, useCallback } from 'react';
+import { useEffect, useState, useRef, useCallback, useMemo } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 
-import CodeMirror from '@uiw/react-codemirror';
-import { extensionsFor } from '../utils/editorLanguages';
+import { indentUnit } from '@codemirror/language';
+import CodeMirror, { EditorState, EditorView, type Extension } from '@uiw/react-codemirror';
+import type { ExplorerEntry } from '../types/explorer';
+import { detectIndent, findLanguage } from '../utils/editorLanguages';
+
+// Police du terminal. Posée dans le thème CodeMirror (et non en CSS externe) avec une
+// hauteur de ligne entière : l'éditeur la mesure, numéros et lignes restent alignés.
+const fontTheme = EditorView.theme({
+  '.cm-scroller': {
+    fontFamily: '"JetBrainsMono Nerd Font Mono", "JetBrainsMono Nerd Font", "CaskaydiaMono Nerd Font Mono", Consolas, monospace',
+    fontSize: '14px', // comme le terminal
+    lineHeight: '20px',
+  },
+});
+
+// Panneau Rechercher/Remplacer (Ctrl+F, fourni par la config de base) en français.
+const frenchPhrases = EditorState.phrases.of({
+  'Find': 'Rechercher',
+  'Replace': 'Remplacer',
+  'next': 'suivant',
+  'previous': 'précédent',
+  'all': 'tout',
+  'match case': 'respecter la casse',
+  'regexp': 'regex',
+  'by word': 'mot entier',
+  'replace': 'remplacer',
+  'replace all': 'tout remplacer',
+  'close': 'fermer',
+  'current match': 'occurrence actuelle',
+  'replaced $ matches': '$ occurrences remplacées',
+  'replaced match on line $': 'occurrence remplacée ligne $',
+  'on line': 'ligne',
+  'Go to line': 'Aller à la ligne',
+  'go': 'aller',
+});
+
+// Une tabulation s'affiche sur 4 colonnes ; l'unité insérée suit le fichier (detectIndent).
+const baseExtensions = [fontTheme, frenchPhrases, EditorState.tabSize.of(4)];
 
 type Preview =
   | { status: 'loading' }
@@ -23,16 +59,41 @@ function textForDisk(draft: string, previous: string): string {
   return draft.replace(/\n/g, separator);
 }
 
-type FilePreviewProps = {
-  path: string;
-  onDirtyChange: (dirty: boolean) => void;
+function parentOf(path: string) {
+  return path.slice(0, Math.max(path.lastIndexOf('\\'), path.lastIndexOf('/')));
 }
 
-export default function FilePreview({ path, onDirtyChange }: FilePreviewProps) {
+type FilePreviewProps = {
+  path: string;
+  /** Onglet affiché : c'est là qu'on vérifie le disque. */
+  active: boolean;
+  /** Change à chaque prompt du terminal ou actualisation : relire le disque. */
+  revision: number;
+  onDirtyChange: (path: string, dirty: boolean) => void;
+}
+
+export default function FilePreview({ path, active, revision, onDirtyChange }: FilePreviewProps) {
   const [preview, setPreview] = useState<Preview>({ status: 'loading' });
   const [draft, setDraft] = useState<string | null>(null);
   const [saving, setSaving] = useState<boolean>(false);
   const [saveError, setSaveError] = useState<string | null>(null);
+  // Contenu du disque modifié hors de l'éditeur alors qu'un brouillon est en cours.
+  const [external, setExternal] = useState<string | null>(null);
+  // Fichier introuvable sur le disque (supprimé ou renommé) : le contenu reste dans l'éditeur.
+  const [missing, setMissing] = useState(false);
+
+  const [cursor, setCursor] = useState({ line: 1, column: 1 });
+  const description = useMemo(() => findLanguage(path), [path]);
+  const [language, setLanguage] = useState<Extension | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    // Échec de chargement : on garde le texte brut, l'édition reste possible.
+    description?.load()
+      .then(support => { if (active) setLanguage(support); })
+      .catch(() => {});
+    return () => { active = false; };
+  }, [description]);
 
   const savingRef = useRef(false);
   const latestDraft = useRef<string | null>(null);
@@ -48,6 +109,59 @@ export default function FilePreview({ path, onDirtyChange }: FilePreviewProps) {
     : '';
 
   const dirty = draft !== null && draft !== original;
+
+  // Tab et l'auto-indentation reprennent l'indentation du fichier (2 espaces, tabulation…).
+  const indent = useMemo(() => detectIndent(original), [original]);
+  // Référence stable : un nouveau tableau à chaque rendu reconfigurerait l'éditeur à chaque frappe.
+  const extensions = useMemo(
+    () => [...baseExtensions, indentUnit.of(indent), ...(language ? [language] : [])],
+    [indent, language],
+  );
+
+  // Dernier état connu, lu par la vérification du disque sans la relancer à chaque frappe.
+  const known = useRef({ text: null as string | null, dirty: false });
+  useEffect(() => {
+    known.current = { text: preview.status === 'ready' ? preview.text : null, dirty };
+  });
+
+  function reload(text: string) {
+    latestDraft.current = null;
+    setDraft(null);
+    setPreview({ status: 'ready', text });
+    setExternal(null);
+    setSaveError(null);
+    onDirtyChange(path, false);
+  }
+
+  // Un git checkout, un formateur… : sans brouillon on recharge, sinon on demande.
+  useEffect(() => {
+    if (!active) return;
+    let current = true;
+
+    invoke<string>('read_project_file', { path })
+      .then(text => {
+        if (current) setMissing(false);
+        const { text: base, dirty: hasDraft } = known.current;
+        if (!current || savingRef.current || base === null || text === base) return;
+        if (hasDraft) {
+          setExternal(text);
+        } else {
+          reload(text);
+        }
+      })
+      .catch(() => {
+        // Un fichier verrouillé n'est pas « supprimé » : on vérifie son absence du dossier
+        // (noms comparés sans la casse, comme Windows).
+        const name = path.slice(parentOf(path).length + 1).toLowerCase();
+        invoke<ExplorerEntry[]>('list_project_entries', { path: parentOf(path) })
+          .then(entries => !entries.some(entry => entry.name.toLowerCase() === name))
+          .catch(() => true) // dossier parent disparu lui aussi
+          .then(gone => { if (current && gone) setMissing(true); });
+      });
+
+    return () => { current = false; };
+    // Relancé seulement par ces signaux ; l'état courant est lu dans `known`.
+  }, [active, revision, path]);
 
   const save = useCallback(async () => {
     if (preview.status !== 'ready' || !dirty || draft === null || savingRef.current) {
@@ -70,7 +184,7 @@ export default function FilePreview({ path, onDirtyChange }: FilePreviewProps) {
 
       setPreview({ status: 'ready', text: replacement });
 
-      onDirtyChange(latestDraft.current !== submitted);
+      onDirtyChange(path, latestDraft.current !== submitted);
     } catch (err) {
       if (mounted.current) setSaveError(String(err));
     } finally {
@@ -93,50 +207,125 @@ export default function FilePreview({ path, onDirtyChange }: FilePreviewProps) {
     return () => { active = false; };
   }, [path]);
 
+  async function recreate() {
+    const parent = parentOf(path);
+    try {
+      await invoke('create_project_file', { parent, name: path.slice(parent.length + 1) });
+      // Fichier vide : le contenu de l'éditeur devient un brouillon que l'autosave écrit.
+      const content = draft ?? original;
+      latestDraft.current = content;
+      setDraft(content);
+      setPreview({ status: 'ready', text: '' });
+      setMissing(false);
+      setSaveError(null);
+      onDirtyChange(path, content !== '');
+    } catch (err) {
+      setSaveError(String(err));
+    }
+  }
+
   useEffect(() => {
-    if (!dirty || saving || saveError !== null) return;
+    if (!dirty || saving || saveError !== null || missing) return;
 
     const timer = window.setTimeout(() => {
       void save();
     }, 1000);
 
     return () => window.clearTimeout(timer);
-  }, [dirty, saving, saveError, save]);
+  }, [dirty, saving, saveError, missing, save]);
 
   return (
-    <section aria-label="Aperçu du fichier" className="flex min-h-0 flex-col border-b border-slate-700" onKeyDownCapture={event => {
+    <section aria-label="Aperçu du fichier" className="flex min-h-0 flex-col" onKeyDownCapture={event => {
       if (event.ctrlKey && !event.altKey && !event.shiftKey && event.key.toLowerCase() === "s") {
         event.preventDefault();
         event.stopPropagation();
         if (!event.repeat) void save();
       }
     }}>
-      <h2 className="truncate bg-slate-900 px-3 py-1 text-xs text-slate-300" title={path}>
-        {path} — {saving
-          ? 'Enregistrement…'
-          : saveError !== null
-            ? 'Sauvegarde automatique suspendue'
-            : dirty
-              ? '● Modifié · sauvegarde en attente'
-              : 'Non modifié'}
-      </h2>
+      {missing && (
+        <div role="alert" className="flex items-center gap-3 border-b border-amber-900 bg-amber-950/60 px-3 py-1.5 text-xs text-amber-100">
+          <p className="min-w-0 flex-1">
+            Ce fichier n'existe plus sur le disque (supprimé ou renommé). Son contenu reste ici ;
+            ferme l'onglet pour l'abandonner.
+          </p>
+          <button
+            type="button"
+            onClick={() => void recreate()}
+            className="shrink-0 rounded border border-amber-400/60 px-2 py-0.5 hover:bg-amber-900"
+          >
+            Recréer avec ce contenu
+          </button>
+        </div>
+      )}
+      {!missing && external !== null && (
+        <div role="alert" className="flex items-center gap-3 border-b border-sky-900 bg-sky-950/60 px-3 py-1.5 text-xs text-sky-100">
+          <p className="min-w-0 flex-1">Ce fichier a été modifié hors de l'éditeur.</p>
+          <button
+            type="button"
+            onClick={() => reload(external)}
+            className="shrink-0 rounded border border-sky-400/60 px-2 py-0.5 hover:bg-sky-900"
+          >
+            Recharger (perdre mes modifications)
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              // Le disque devient la base : la prochaine sauvegarde y écrit ma version.
+              setPreview({ status: 'ready', text: external });
+              setExternal(null);
+              setSaveError(null);
+            }}
+            className="shrink-0 rounded border border-sky-400/60 px-2 py-0.5 hover:bg-sky-900"
+          >
+            Garder ma version
+          </button>
+        </div>
+      )}
+      {saveError !== null && external === null && !missing && (
+        <div role="alert" className="flex items-center gap-3 border-b border-amber-900 bg-amber-950/60 px-3 py-1.5 text-xs text-amber-100">
+          <p className="min-w-0 flex-1">
+            Sauvegarde automatique suspendue : {saveError}
+          </p>
+          <button
+            type="button"
+            onClick={() => void save()}
+            className="shrink-0 rounded border border-amber-400/60 px-2 py-0.5 hover:bg-amber-900"
+          >
+            Réessayer
+          </button>
+        </div>
+      )}
       {preview.status === 'loading' && <p className="p-3">Lecture…</p>}
       {preview.status === 'error' && <p role="alert" className="p-3">{preview.message}</p>}
       {preview.status === 'ready' && (
-        <div className="min-h-0 min-w-0 flex-1 overflow-hidden">
+        <div className="min-h-0 min-w-0 flex-1 overflow-hidden p-3">
           <CodeMirror
             value={draft ?? original}
             onChange={value => {
               latestDraft.current = value;
               setDraft(value);
-              onDirtyChange(value !== original);
+              onDirtyChange(path, value !== original);
             }}
-            extensions={extensionsFor(path)}
+            extensions={extensions}
+            onUpdate={update => {
+              if (!update.selectionSet && !update.docChanged) return;
+              const head = update.state.selection.main.head;
+              const line = update.state.doc.lineAt(head);
+              setCursor({ line: line.number, column: head - line.from + 1 });
+            }}
             theme="dark"
             height="100%"
-            className="h-full"
+            // Fond de la sidebar ; `!` car les styles CodeMirror, hors layer, priment sur Tailwind.
+            className="h-full [&_.cm-editor]:bg-[#001B26]! [&_.cm-gutters]:bg-[#001B26]! [&_.cm-activeLineGutter]:bg-[#6699ff0b]!"
           />
         </div>
+      )}
+      {preview.status === 'ready' && (
+        <footer className="flex shrink-0 justify-end gap-4 border-t border-slate-800 px-3 py-1 text-xs text-slate-400">
+          <span>Ligne {cursor.line}, colonne {cursor.column}</span>
+          <span>{indent === '\t' ? 'Tabulations' : `Espaces : ${indent.length}`}</span>
+          <span>{description?.name ?? 'Texte brut'}</span>
+        </footer>
       )}
     </section>
   );

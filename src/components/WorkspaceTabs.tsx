@@ -1,0 +1,194 @@
+import { Icon } from "@iconify/react";
+import { Fragment, useState, type DragEvent } from "react";
+
+import ExplorerIcon from "../ExplorerIcon";
+import { FILE_DRAG_TYPE } from "../context/openFileContext";
+
+export type WorkspaceTab =
+  | { kind: 'terminal'; key: number; cwd: string | null; exited: boolean }
+  | { kind: 'editor'; key: number; path: string; dirty: boolean; preview: boolean };
+
+type WorkspaceTabsProps = {
+  tabs: WorkspaceTab[];
+  activeKey: number | null;
+  onSelect: (key: number) => void;
+  onClose: (key: number) => void;
+  onAddTerminal: () => void;
+  /** Fichier glissé depuis l'explorateur, à insérer avant l'onglet n° `index`. */
+  onDropFile: (path: string, index: number) => void;
+};
+
+const MENU_ID = 'new-tab-menu';
+
+function TerminalIcon() {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      aria-hidden="true"
+      className="size-4 shrink-0"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <polyline points="4 17 10 11 4 5" />
+      <line x1="12" y1="19" x2="20" y2="19" />
+    </svg>
+  );
+}
+
+function baseName(path: string) {
+  return path.split(/[\\/]/).filter(Boolean).pop() ?? path;
+}
+
+function labelOf(tab: WorkspaceTab) {
+  if (tab.kind === 'editor') return baseName(tab.path);
+  return tab.cwd ? baseName(tab.cwd) : 'pwsh';
+}
+
+// Barre d'onglets façon VS Code : terminaux et fichiers ouverts, une croix pour
+// fermer, et « + » qui ouvre un menu (popover natif, ancré au bouton).
+export default function WorkspaceTabs({ tabs, activeKey, onSelect, onClose, onAddTerminal, onDropFile }: WorkspaceTabsProps) {
+  // Position d'insertion affichée pendant un glisser-déposer, null sinon.
+  const [dropIndex, setDropIndex] = useState<number | null>(null);
+
+  // Avant le premier onglet dont le milieu est à droite du pointeur, sinon à la fin.
+  function dropIndexAt(event: DragEvent<HTMLElement>) {
+    const index = [...event.currentTarget.querySelectorAll('[data-tab]')].findIndex(element => {
+      const rect = element.getBoundingClientRect();
+      return event.clientX < rect.left + rect.width / 2;
+    });
+    return index === -1 ? tabs.length : index;
+  }
+
+  const marker = <div aria-hidden="true" className="my-1 w-0.5 shrink-0 rounded bg-sky-400" />;
+  const menuItem = 'flex w-full items-center gap-2 rounded px-3 py-1.5 text-left hover:bg-sky-700';
+
+  return (
+    <nav
+      className="px-1 flex shrink-0 items-stretch bg-slate-900 text-sm"
+      onDragOver={event => {
+        if (!event.dataTransfer.types.includes(FILE_DRAG_TYPE)) return;
+        event.preventDefault();
+        event.dataTransfer.dropEffect = 'copy';
+        setDropIndex(dropIndexAt(event));
+      }}
+      onDragLeave={event => {
+        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDropIndex(null);
+      }}
+      onDrop={event => {
+        const path = event.dataTransfer.getData(FILE_DRAG_TYPE);
+        setDropIndex(null);
+        if (!path) return;
+        event.preventDefault();
+        onDropFile(path, dropIndexAt(event));
+      }}
+    >
+      <div role="tablist" aria-label="Onglets" className="flex min-w-0 overflow-x-auto">
+        {tabs.map((tab, index) => {
+          const active = tab.key === activeKey;
+          const label = labelOf(tab);
+          const exited = tab.kind === 'terminal' && tab.exited;
+          const preview = tab.kind === 'editor' && tab.preview;
+
+          return (
+            <Fragment key={tab.key}>
+            {dropIndex === index && marker}
+            <div
+              data-tab
+              // Clic molette : fermer, comme dans VS Code (mousedown évite le défilement auto).
+              onMouseDown={event => { if (event.button === 1) event.preventDefault(); }}
+              onAuxClick={event => { if (event.button === 1) onClose(tab.key); }}
+              className={`group flex shrink-0 items-center gap-1 border-x rounded-md border-slate-700 pl-3 pr-1 mx-0.5 ${active
+                ? 'bg-[#001B26] text-slate-100 shadow-[inset_0_1px_0_#61AFEF]'
+                : 'text-slate-400 hover:bg-slate-800'
+                }`}
+            >
+              <button
+                type="button"
+                role="tab"
+                aria-selected={active}
+                title={tab.kind === 'editor' ? tab.path : tab.cwd ?? undefined}
+                onClick={() => onSelect(tab.key)}
+                className="flex items-center gap-2 py-1.5"
+              >
+                {tab.kind === 'editor'
+                  ? <ExplorerIcon name={label} isDir={false} className="size-4" />
+                  : <TerminalIcon />}
+                <span className={exited ? 'italic text-slate-500' : preview ? 'italic' : undefined}>
+                  {label}
+                  {exited && ' (terminé)'}
+                </span>
+                {tab.kind === 'editor' && tab.dirty && (
+                  <span aria-label="modifié" className="text-slate-300">●</span>
+                )}
+              </button>
+
+              <button
+                type="button"
+                aria-label={`Fermer ${label}`}
+                onClick={() => onClose(tab.key)}
+                className={`rounded p-1 leading-none hover:bg-slate-700 focus:opacity-100 group-hover:opacity-100 ${active ? '' : 'opacity-0'
+                  }`}
+              >
+                <Icon icon="ci:close-md" />
+              </button>
+            </div>
+            </Fragment>
+          );
+        })}
+        {dropIndex === tabs.length && marker}
+      </div>
+
+      <button
+        type="button"
+        popoverTarget={MENU_ID}
+        aria-label="Nouveau…"
+        title="Nouveau…"
+        style={{ anchorName: '--new-tab' }}
+        className="mx-2 px-1 text-base text-slate-300 hover:bg-slate-800 rounded-full"
+      >
+        +
+      </button>
+
+      <div
+        id={MENU_ID}
+        popover="auto"
+        role="menu"
+        style={{
+          positionAnchor: '--new-tab',
+          inset: 'auto',
+          top: 'anchor(bottom)',
+          left: 'anchor(left)',
+          margin: '2px 0 0',
+        }}
+        className="min-w-40 rounded border border-slate-700 bg-slate-800 p-1 text-sm text-slate-100 shadow-lg"
+      >
+        <button
+          type="button"
+          role="menuitem"
+          popoverTarget={MENU_ID}
+          popoverTargetAction="hide"
+          onClick={onAddTerminal}
+          className={menuItem}
+        >
+          <TerminalIcon />
+          Terminal
+        </button>
+
+        {/* ponytail: sans action pour l'instant, à brancher sur un éditeur vide. */}
+        <button
+          type="button"
+          role="menuitem"
+          popoverTarget={MENU_ID}
+          popoverTargetAction="hide"
+          className={menuItem}
+        >
+          <Icon icon="hugeicons:source-code" aria-hidden="true" className="size-4 shrink-0" />
+          Éditeur
+        </button>
+      </div>
+    </nav>
+  );
+}

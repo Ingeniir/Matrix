@@ -26,7 +26,7 @@ Cible actuelle : **Windows uniquement** (PowerShell, chemins `C:\…`).
 | Frontend | React 19, TypeScript 6, Vite 8 (port fixe 1420) |
 | Style | Tailwind CSS v4 via `@tailwindcss/vite` (pas de `tailwind.config`, juste `@import "tailwindcss"` dans `App.css`) |
 | Terminal | `@xterm/xterm` + `@xterm/addon-fit` |
-| Éditeur | `@uiw/react-codemirror` + `@codemirror/lang-*` |
+| Éditeur | `@uiw/react-codemirror` + `@codemirror/language-data` (~140 langages chargés à la demande) |
 | Icônes | `@iconify/react`, `@iconify-json/*`, `find-file-icon` |
 | Paquets | **pnpm** |
 
@@ -54,13 +54,13 @@ src-tauri/src/
 src-tauri/tests/powershell_pty.rs   test d'intégration PTY (Windows)
 
 src/
-  App.tsx                         Orchestration : onglets de terminaux, cwd de l'onglet actif, fichier ouvert, garde « modifications non enregistrées »
-  components/TerminalTabs.tsx     Barre d'onglets façon VS Code (×, « + » avec menu popover natif)
+  App.tsx                         Orchestration : onglets (terminaux et fichiers), cwd du dernier terminal affiché, confirmation à la fermeture d'un fichier modifié
+  components/WorkspaceTabs.tsx    Barre d'onglets façon VS Code (terminaux + fichiers ouverts, ×, « + » avec menu popover natif)
   components/TerminalView.tsx     Un xterm + une session PowerShell par onglet (thème, copier/coller, signal CWD)
   components/ExplorerSidebar.tsx  Arborescence repliable, rechargée à chaque révision
   components/FilePreview.tsx      Éditeur CodeMirror, sauvegarde auto (1 s) + Ctrl+S
   context/openFileContext.ts      Contexte pour demander l'ouverture d'un fichier
-  utils/editorLanguages.ts        Extension de fichier → langage CodeMirror
+  utils/editorLanguages.ts        Nom de fichier → langage CodeMirror (importé à la demande), détection de l'indentation
   types/explorer.ts               Type ExplorerEntry (miroir du struct Rust)
   ExplorerIcon.tsx                Icône selon nom/type
 ```
