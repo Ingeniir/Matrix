@@ -39,14 +39,20 @@ function textForDisk(draft: string, previous: string): string {
 
 type FilePreviewProps = {
   path: string;
+  /** Onglet affiché : c'est là qu'on vérifie le disque. */
+  active: boolean;
+  /** Change à chaque prompt du terminal ou actualisation : relire le disque. */
+  revision: number;
   onDirtyChange: (path: string, dirty: boolean) => void;
 }
 
-export default function FilePreview({ path, onDirtyChange }: FilePreviewProps) {
+export default function FilePreview({ path, active, revision, onDirtyChange }: FilePreviewProps) {
   const [preview, setPreview] = useState<Preview>({ status: 'loading' });
   const [draft, setDraft] = useState<string | null>(null);
   const [saving, setSaving] = useState<boolean>(false);
   const [saveError, setSaveError] = useState<string | null>(null);
+  // Contenu du disque modifié hors de l'éditeur alors qu'un brouillon est en cours.
+  const [external, setExternal] = useState<string | null>(null);
 
   // Référence stable : un nouveau tableau à chaque rendu reconfigurerait l'éditeur à chaque frappe.
   const [language, setLanguage] = useState<Extension | null>(null);
@@ -75,6 +81,42 @@ export default function FilePreview({ path, onDirtyChange }: FilePreviewProps) {
     : '';
 
   const dirty = draft !== null && draft !== original;
+
+  // Dernier état connu, lu par la vérification du disque sans la relancer à chaque frappe.
+  const known = useRef({ text: null as string | null, dirty: false });
+  useEffect(() => {
+    known.current = { text: preview.status === 'ready' ? preview.text : null, dirty };
+  });
+
+  function reload(text: string) {
+    latestDraft.current = null;
+    setDraft(null);
+    setPreview({ status: 'ready', text });
+    setExternal(null);
+    setSaveError(null);
+    onDirtyChange(path, false);
+  }
+
+  // Un git checkout, un formateur… : sans brouillon on recharge, sinon on demande.
+  useEffect(() => {
+    if (!active) return;
+    let current = true;
+
+    invoke<string>('read_project_file', { path })
+      .then(text => {
+        const { text: base, dirty: hasDraft } = known.current;
+        if (!current || savingRef.current || base === null || text === base) return;
+        if (hasDraft) {
+          setExternal(text);
+        } else {
+          reload(text);
+        }
+      })
+      .catch(() => {});
+
+    return () => { current = false; };
+    // Relancé seulement par ces signaux ; l'état courant est lu dans `known`.
+  }, [active, revision, path]);
 
   const save = useCallback(async () => {
     if (preview.status !== 'ready' || !dirty || draft === null || savingRef.current) {
@@ -138,7 +180,31 @@ export default function FilePreview({ path, onDirtyChange }: FilePreviewProps) {
         if (!event.repeat) void save();
       }
     }}>
-      {saveError !== null && (
+      {external !== null && (
+        <div role="alert" className="flex items-center gap-3 border-b border-sky-900 bg-sky-950/60 px-3 py-1.5 text-xs text-sky-100">
+          <p className="min-w-0 flex-1">Ce fichier a été modifié hors de l'éditeur.</p>
+          <button
+            type="button"
+            onClick={() => reload(external)}
+            className="shrink-0 rounded border border-sky-400/60 px-2 py-0.5 hover:bg-sky-900"
+          >
+            Recharger (perdre mes modifications)
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              // Le disque devient la base : la prochaine sauvegarde y écrit ma version.
+              setPreview({ status: 'ready', text: external });
+              setExternal(null);
+              setSaveError(null);
+            }}
+            className="shrink-0 rounded border border-sky-400/60 px-2 py-0.5 hover:bg-sky-900"
+          >
+            Garder ma version
+          </button>
+        </div>
+      )}
+      {saveError !== null && external === null && (
         <div role="alert" className="flex items-center gap-3 border-b border-amber-900 bg-amber-950/60 px-3 py-1.5 text-xs text-amber-100">
           <p className="min-w-0 flex-1">
             Sauvegarde automatique suspendue : {saveError}

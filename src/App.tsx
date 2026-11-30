@@ -134,7 +134,7 @@ export default function App() {
               />
             ) : (
               <div key={tab.key} className={tab.key === activeKey ? 'grid min-h-0 min-w-0' : 'hidden'}>
-                <FilePreview path={tab.path} onDirtyChange={markDirty} />
+                <FilePreview path={tab.path} active={tab.key === activeKey} revision={revision} onDirtyChange={markDirty} />
               </div>
             ))}
 
