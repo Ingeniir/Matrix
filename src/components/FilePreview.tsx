@@ -16,8 +16,29 @@ const fontTheme = EditorView.theme({
   },
 });
 
+// Panneau Rechercher/Remplacer (Ctrl+F, fourni par la config de base) en français.
+const frenchPhrases = EditorState.phrases.of({
+  'Find': 'Rechercher',
+  'Replace': 'Remplacer',
+  'next': 'suivant',
+  'previous': 'précédent',
+  'all': 'tout',
+  'match case': 'respecter la casse',
+  'regexp': 'regex',
+  'by word': 'mot entier',
+  'replace': 'remplacer',
+  'replace all': 'tout remplacer',
+  'close': 'fermer',
+  'current match': 'occurrence actuelle',
+  'replaced $ matches': '$ occurrences remplacées',
+  'replaced match on line $': 'occurrence remplacée ligne $',
+  'on line': 'ligne',
+  'Go to line': 'Aller à la ligne',
+  'go': 'aller',
+});
+
 // Indentation de 4 : largeur d'une tabulation et unité insérée par Tab / l'auto-indentation.
-const baseExtensions = [fontTheme, EditorState.tabSize.of(4), indentUnit.of('    ')];
+const baseExtensions = [fontTheme, frenchPhrases, EditorState.tabSize.of(4), indentUnit.of('    ')];
 
 type Preview =
   | { status: 'loading' }
