@@ -21,64 +21,105 @@ pub fn run() {
             list_project_entries,
             read_project_file,
             save_project_file,
+            create_project_file,
+            create_project_directory,
+            search_project_entries,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
 }
 
-fn resolve_project_path(path: String) -> Result<std::path::PathBuf, String> {
-    use std::path::Path;
-
-    // CARGO_MANIFEST_DIR désigne matrix/src-tauri ; on autorise son parent, matrix.
-    let root = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .parent()
-        .ok_or("Racine de Matrix introuvable")?
-        .canonicalize()
-        .map_err(|err| err.to_string())?;
+/// Valide un chemin venu du webview : chemin Windows local absolu, sans `..`,
+/// puis résolu (liens compris). Tout le disque local est accessible, comme
+/// depuis le PowerShell de l'utilisateur ; les chemins réseau restent refusés.
+fn resolve_local_path(path: String) -> Result<std::path::PathBuf, String> {
+    use std::path::{Component, Path, Prefix};
 
     let requested = Path::new(&path);
 
     // Refuser les chemins relatifs, réseau ou spéciaux avant tout accès disque.
-    use std::path::{Component, Prefix};
     let local_drive = matches!(
         requested.components().next(),
         Some(Component::Prefix(prefix)) if matches!(prefix.kind(), Prefix::Disk(_))
     );
     if !local_drive || !requested.is_absolute() {
-        return Err("Le suivi attend un chemin local Windows absolu.".into());
+        return Err("Matrix attend un chemin local Windows absolu.".into());
     }
-
-    // Contrôle lexical, puis contrôle du chemin réel (y compris les liens).
-    if !requested.starts_with(Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap())
-        || requested
-            .components()
-            .any(|part| part == Component::ParentDir)
+    if requested
+        .components()
+        .any(|part| part == Component::ParentDir)
     {
-        return Err("Ce dossier est en dehors du projet Matrix.".into());
+        return Err("Un chemin ne peut pas contenir « .. ».".into());
     }
 
-    let directory = requested.canonicalize().map_err(|err| err.to_string())?;
-    if !directory.starts_with(&root) {
-        return Err("Ce dossier pointe en dehors du projet Matrix.".into());
-    }
-
-    Ok(directory)
+    requested.canonicalize().map_err(|err| err.to_string())
 }
 
 #[tauri::command]
 fn list_project_entries(path: String) -> Result<Vec<explorer::ExplorerEntry>, String> {
-    let directory = resolve_project_path(path)?;
+    let directory = resolve_local_path(path)?;
     explorer::list_directory(&directory).map_err(|err| err.to_string())
 }
 
 #[tauri::command]
 fn read_project_file(path: String) -> Result<String, String> {
-    let file = resolve_project_path(path)?;
+    let file = resolve_local_path(path)?;
     editor::read_text_file(&file)
 }
 
 #[tauri::command]
 fn save_project_file(path: String, expected: String, replacement: String) -> Result<(), String> {
-    let file = resolve_project_path(path)?;
+    let file = resolve_local_path(path)?;
     editor::save_text_file(&file, &expected, &replacement)
+}
+
+#[tauri::command]
+fn create_project_file(parent: String, name: String) -> Result<(), String> {
+    let directory = resolve_local_path(parent)?;
+    explorer::create_file(&directory, &name)
+}
+
+#[tauri::command]
+fn create_project_directory(parent: String, name: String) -> Result<(), String> {
+    let directory = resolve_local_path(parent)?;
+    explorer::create_directory(&directory, &name)
+}
+
+#[tauri::command]
+async fn search_project_entries(
+    root: String,
+    query: String,
+) -> Result<explorer::SearchOutcome, String> {
+    resolve_local_path(root.clone())?;
+    // Parcours depuis le chemin validé tel quel (pas sa forme \?\ canonique),
+    // pour renvoyer des chemins que les autres commandes acceptent.
+    // Thread dédié : un long parcours ne fige pas l'interface.
+    tauri::async_runtime::spawn_blocking(move || {
+        explorer::search(std::path::Path::new(&root), &query)
+    })
+    .await
+    .map_err(|err| err.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn accepts_any_local_folder_outside_the_project() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().to_string_lossy().into_owned();
+
+        assert!(resolve_local_path(path).unwrap().is_dir());
+    }
+
+    #[test]
+    fn rejects_relative_network_and_parent_paths() {
+        for path in ["src", r"\serveur\partage", r"C:\Windows\..\Users", "C:"] {
+            assert!(
+                resolve_local_path(path.into()).is_err(),
+                "{path} devrait être refusé"
+            );
+        }
+    }
 }

@@ -14,5 +14,5 @@ export default function ExplorerIcon({ name, isDir }: ExplorerIconProps) {
   const { name: candidate } = findFileIcon(name, type);
   const icon = iconLoaded(candidate) ? candidate : `catppuccin:${type}`;
 
-  return <Icon icon={icon} className="size-4 shrink-0" aria-hidden="true" />;
+  return <Icon icon={icon} className="size-5 shrink-0" aria-hidden="true" />;
 }
