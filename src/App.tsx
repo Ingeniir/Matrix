@@ -113,7 +113,7 @@ export default function App() {
 
           {/* Tous les terminaux restent montés : changer d'onglet ou ouvrir un
               fichier ne recrée pas xterm.js ni PowerShell. */}
-          <div className="grid min-h-0 min-w-0 flex-1 overflow-hidden rounded-lg border border-slate-700 bg-[#001B26]">
+          <div className="grid min-h-0 min-w-0 flex-1 grid-rows-[minmax(0,1fr)] overflow-hidden rounded-lg border border-slate-700 bg-[#001B26]">
             {tabs.map(tab => (
               <TerminalView
                 key={tab.key}

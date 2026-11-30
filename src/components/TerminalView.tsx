@@ -174,9 +174,11 @@ export default function TerminalView({ active, onCwd, onExit }: TerminalViewProp
       role="tabpanel"
       aria-label="Terminal"
       aria-busy={!ready}
-      className={active ? 'relative grid min-h-0 min-w-0' : 'hidden'}
+      className={active ? 'relative grid min-h-0 min-w-0 grid-rows-[minmax(0,1fr)] bg-[#001B26] p-3' : 'hidden'}
     >
-      <div ref={host} className="min-h-0 min-w-0 overflow-hidden bg-[#001B26] p-3" />
+      {/* Pas de padding ici : FitAddon mesure ce div sans retirer son padding,
+          ce qui donnait des lignes en trop, coupées en bas. */}
+      <div ref={host} className="min-h-0 min-w-0 overflow-hidden" />
 
       {!ready && (
         <div
