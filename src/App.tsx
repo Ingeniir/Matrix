@@ -41,16 +41,28 @@ export default function App() {
   // Stable : FilePreview s'en sert dans ses dépendances de sauvegarde automatique.
   const markDirty = useCallback((path: string, dirty: boolean) => {
     setTabs(current => current.map(tab =>
-      tab.kind === 'editor' && tab.path === path ? { ...tab, dirty } : tab));
+      // Modifier un fichier le sort de l'aperçu.
+      tab.kind === 'editor' && tab.path === path ? { ...tab, dirty, preview: tab.preview && !dirty } : tab));
   }, []);
 
   function openFile(path: string) {
     const existing = tabs.find(tab => tab.kind === 'editor' && tab.path === path);
     if (existing) {
+      // Recliquer sur un fichier en aperçu le garde ouvert.
+      setTabs(current => current.map(tab => (tab.key === existing.key ? { ...tab, preview: false } : tab)));
       selectTab(existing.key);
       return;
     }
-    addTab({ kind: 'editor', key: nextKey.current++, path, dirty: false });
+
+    // Comme VS Code : un seul aperçu à la fois, le nouveau fichier prend sa place.
+    const tab: WorkspaceTab = { kind: 'editor', key: nextKey.current++, path, dirty: false, preview: true };
+    const previous = tabs.find(other => other.kind === 'editor' && other.preview);
+    if (!previous) {
+      addTab(tab);
+      return;
+    }
+    setTabs(current => current.map(other => (other.key === previous.key ? tab : other)));
+    selectTab(tab.key, [tab]);
   }
 
   function closeTab(key: number) {

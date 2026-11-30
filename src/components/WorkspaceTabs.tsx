@@ -4,7 +4,7 @@ import ExplorerIcon from "../ExplorerIcon";
 
 export type WorkspaceTab =
   | { kind: 'terminal'; key: number; cwd: string | null; exited: boolean }
-  | { kind: 'editor'; key: number; path: string; dirty: boolean };
+  | { kind: 'editor'; key: number; path: string; dirty: boolean; preview: boolean };
 
 type WorkspaceTabsProps = {
   tabs: WorkspaceTab[];
@@ -55,6 +55,7 @@ export default function WorkspaceTabs({ tabs, activeKey, onSelect, onClose, onAd
           const active = tab.key === activeKey;
           const label = labelOf(tab);
           const exited = tab.kind === 'terminal' && tab.exited;
+          const preview = tab.kind === 'editor' && tab.preview;
 
           return (
             <div
@@ -75,7 +76,7 @@ export default function WorkspaceTabs({ tabs, activeKey, onSelect, onClose, onAd
                 {tab.kind === 'editor'
                   ? <ExplorerIcon name={label} isDir={false} className="size-4" />
                   : <TerminalIcon />}
-                <span className={exited ? 'italic text-slate-500' : undefined}>
+                <span className={exited ? 'italic text-slate-500' : preview ? 'italic' : undefined}>
                   {label}
                   {exited && ' (terminé)'}
                 </span>
