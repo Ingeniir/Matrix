@@ -1,3 +1,16 @@
-import { createContext } from "react";
+import { createContext, type DragEvent } from "react";
 
 export const OpenFileContext = createContext<((path: string) => void) | null>(null);
+
+// Type MIME privé : la barre d'onglets n'accepte que les fichiers glissés depuis l'explorateur.
+export const FILE_DRAG_TYPE = 'application/x-matrix-path';
+
+export function fileDragProps(path: string) {
+  return {
+    draggable: true,
+    onDragStart: (event: DragEvent) => {
+      event.dataTransfer.setData(FILE_DRAG_TYPE, path);
+      event.dataTransfer.effectAllowed = 'copy';
+    },
+  };
+}

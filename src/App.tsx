@@ -65,6 +65,19 @@ export default function App() {
     selectTab(tab.key, [tab]);
   }
 
+  // Glisser-déposer depuis l'explorateur : ouvre (ou déplace) le fichier à la place
+  // choisie, hors aperçu puisque le geste est délibéré.
+  function dropFile(path: string, index: number) {
+    const existing = tabs.find(tab => tab.kind === 'editor' && tab.path === path);
+    const tab: WorkspaceTab = existing?.kind === 'editor'
+      ? { ...existing, preview: false }
+      : { kind: 'editor', key: nextKey.current++, path, dirty: false, preview: false };
+    const others = (part: WorkspaceTab[]) => part.filter(other => other.key !== tab.key);
+
+    setTabs([...others(tabs.slice(0, index)), tab, ...others(tabs.slice(index))]);
+    selectTab(tab.key, [tab]);
+  }
+
   function closeTab(key: number) {
     const closing = tabs.find(tab => tab.key === key);
     if (
@@ -92,6 +105,7 @@ export default function App() {
         onSelect={key => selectTab(key)}
         onClose={closeTab}
         onAddTerminal={() => addTab({ kind: 'terminal', key: nextKey.current++, cwd: null, exited: false })}
+        onDropFile={dropFile}
       />
 
       <div className="grid min-h-0 flex-1 grid-cols-[minmax(9rem,22%)_minmax(0,1fr)]">
