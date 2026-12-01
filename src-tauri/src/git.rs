@@ -3,6 +3,15 @@ use std::path::Path;
 use git2::{ErrorCode, Repository};
 use serde::Serialize;
 
+/// Vrai si `path` est dans un dépôt Git, y compris dans un de ses sous-dossiers.
+pub(crate) fn is_git_repository(path: &Path) -> Result<bool, String> {
+    match Repository::discover(path) {
+        Ok(_) => Ok(true),
+        Err(e) if e.code() == ErrorCode::NotFound => Ok(false),
+        Err(e) => Err(format!("Erreur Git : {e}")),
+    }
+}
+
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct GitBranch {
@@ -67,6 +76,7 @@ mod tests {
 
         let result = current_branch(&sub).unwrap();
 
+        assert!(is_git_repository(&sub).unwrap());
         assert!(result.is_unborn);
         assert_eq!(result.branch.as_deref(), Some("essai"));
     }
@@ -102,6 +112,7 @@ mod tests {
         // Un dossier temporaire peut se trouver dans un dépôt parent : ne tester que s'il n'y en a pas.
         if Repository::discover(dir.path()).is_err() {
             assert!(current_branch(dir.path()).is_err());
+            assert!(!is_git_repository(dir.path()).unwrap());
         }
     }
 }

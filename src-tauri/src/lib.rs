@@ -20,6 +20,7 @@ pub fn run() {
             terminal::resize_terminal,
             terminal::close_terminal,
             get_current_git_branch,
+            get_is_git_repository,
             list_project_entries,
             read_project_file,
             save_project_file,
@@ -87,11 +88,19 @@ fn create_project_directory(parent: String, name: String) -> Result<(), String> 
     explorer::create_directory(&directory, &name)
 }
 
+/* Git Command */
+
 #[tauri::command]
 fn get_current_git_branch(path: String) -> Result<git::GitBranch, String> {
     resolve_local_path(path.clone())?;
     // Chemin validé tel quel : libgit2 gère mal la forme \\?\ canonique.
     git::current_branch(std::path::Path::new(&path))
+}
+
+#[tauri::command]
+fn get_is_git_repository(path: String) -> Result<bool, String> {
+    resolve_local_path(path.clone())?;
+    git::is_git_repository(std::path::Path::new(&path))
 }
 
 #[tauri::command]
