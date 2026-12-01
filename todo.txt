@@ -1,5 +1,5 @@
 x 2026-12-01 2026-12-01 Faire la branche feat/git-base +matrix @git
-(A) 2026-12-01 Utiliser CLI git par action (push/pull/fetch via git.exe pour réutiliser le gestionnaire d'identifiants Windows) +matrix @git
+x 2026-12-02 2026-12-01 Utiliser CLI git par action (push/pull/fetch via git.exe pour réutiliser le gestionnaire d'identifiants Windows) +matrix @git
 (A) 2026-12-01 Commande git_status : fichiers indexés, modifiés, non suivis, en conflit + branche, ahead/behind +matrix @git
 (A) 2026-12-01 Commandes stage_file / unstage_file / stage_all / unstage_all (chemins via resolve_local_path) +matrix @git
 (A) 2026-12-01 Commande git_commit avec message, refus si message vide ou rien d'indexé +matrix @git
