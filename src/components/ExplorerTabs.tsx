@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Icon } from "@iconify/react";
 
+import ExplorerGit from "./ExplorerGit";
 import ExplorerSidebar from "./ExplorerSidebar";
 import { getIsGitRepository } from "../api/git";
 
@@ -47,14 +48,7 @@ export default function ExplorerTabs({ cwd, revision, onRefresh }: ExplorerTabsP
       {shown === "files" ? (
         <ExplorerSidebar key={cwd ?? ""} cwd={cwd} revision={revision} onRefresh={onRefresh} className={attached} />
       ) : (
-        <section
-          id="sidebar-panel-git"
-          role="tabpanel"
-          aria-label="Git"
-          className={`m-2 mr-0 min-h-0 flex-1 overflow-auto rounded-lg border border-slate-700 bg-[#001B26] p-3 text-[13px] text-slate-400 ${attached}`}
-        >
-          Zone Git à venir.
-        </section>
+        <ExplorerGit path={cwd} revision={revision} className={attached} />
       )}
 
       {isRepo && (
@@ -71,9 +65,8 @@ export default function ExplorerTabs({ cwd, revision, onRefresh }: ExplorerTabsP
               aria-selected={shown === id}
               aria-controls={`sidebar-panel-${id}`}
               onClick={() => setPanel(id)}
-              className={`flex flex-1 items-center justify-center gap-1.5 rounded-md px-2 py-1 font-semibold transition-colors ${
-                shown === id ? "bg-slate-800 text-sky-300" : "text-slate-400 hover:bg-slate-800/60 hover:text-slate-200"
-              }`}
+              className={`flex flex-1 items-center justify-center gap-1.5 rounded-md px-2 py-1 font-semibold transition-colors ${shown === id ? "bg-slate-800 text-sky-300" : "text-slate-400 hover:bg-slate-800/60 hover:text-slate-200"
+                }`}
             >
               <Icon icon={icon} className="size-4 shrink-0" />
               <span className="truncate">{label}</span>
