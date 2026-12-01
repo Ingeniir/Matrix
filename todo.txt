@@ -1,0 +1,31 @@
+x 2026-12-01 2026-12-01 Faire la branche feat/git-base +matrix @git
+(A) 2026-12-01 Utiliser CLI git par action (push/pull/fetch via git.exe pour réutiliser le gestionnaire d'identifiants Windows) +matrix @git
+(A) 2026-12-01 Commande git_status : fichiers indexés, modifiés, non suivis, en conflit + branche, ahead/behind +matrix @git
+(A) 2026-12-01 Commandes stage_file / unstage_file / stage_all / unstage_all (chemins via resolve_local_path) +matrix @git
+(A) 2026-12-01 Commande git_commit avec message, refus si message vide ou rien d'indexé +matrix @git
+(A) 2026-12-01 Commande git_init quand le dossier n'est pas un dépôt +matrix @git
+(A) 2026-12-01 Tests Rust tempdir pour status, stage, unstage, commit, init +matrix @test
+(B) 2026-12-01 Afficher la zone git à la place de la zone explorer +matrix @show
+(B) 2026-12-01 Barre d'activité à gauche pour basculer Explorateur / Git, badge du nombre de changements +matrix @show
+(B) 2026-12-01 Sections repliables « Indexés » et « Modifications » avec compteur, lettre d'état colorée (M jaune, A vert, D rouge, U gris, C orange) +matrix @show
+(B) 2026-12-01 Boutons + / − au survol de chaque fichier et sur l'en-tête de section pour tout indexer / désindexer +matrix @show
+(B) 2026-12-01 Zone de message de commit en haut, Ctrl+Entrée pour committer, bouton désactivé si rien d'indexé +matrix @show
+(B) 2026-12-01 Rafraîchir le statut git à chaque révision du prompt et après chaque action +matrix @show
+(B) 2026-12-01 Écran « Pas de dépôt Git » avec bouton Initialiser +matrix @show
+(B) 2026-12-01 Commande git_diff d'un fichier (indexé ou non) + vue diff côte à côte en onglet (CodeMirror merge) +matrix @git
+(B) 2026-12-01 Commande discard_changes d'un fichier avec confirmation avant suppression +matrix @git
+(B) 2026-12-01 Commandes list_branches / checkout_branch / create_branch / delete_branch (refus si changements non commités) +matrix @git
+(B) 2026-12-01 Sélecteur de branche au clic sur la branche de la barre du bas (recherche, création) +matrix @show
+(B) 2026-12-01 Commandes git_fetch / git_pull / git_push avec erreurs lisibles (pas de remote, rejet, authentification) +matrix @git
+(B) 2026-12-01 Indicateur ahead/behind ↑2 ↓1 et bouton synchroniser dans la zone git et la barre du bas +matrix @show
+(B) 2026-12-01 Commande git_log paginée + liste de l'historique (auteur, date relative, message, hash court) +matrix @git
+(C) 2026-12-01 Stash : sauvegarder, lister, appliquer, supprimer +matrix @git
+(C) 2026-12-01 Modifier le dernier commit (amend) et annuler le dernier commit en gardant les changements (reset --soft) +matrix @git
+(C) 2026-12-01 Indexer un bloc (hunk) depuis la vue diff +matrix @show
+(C) 2026-12-01 Résolution de conflits : liste des fichiers en conflit, garder la mienne / la leur, marquer résolu +matrix @git
+(C) 2026-12-01 Graphe des branches dans l'historique + détail d'un commit (fichiers modifiés, diff) +matrix @show
+(C) 2026-12-01 Revert et cherry-pick d'un commit depuis l'historique +matrix @git
+(C) 2026-12-01 Tags : lister, créer, pousser +matrix @git
+(C) 2026-12-01 Ajouter un fichier ou un dossier au .gitignore depuis l'explorateur ou la zone git +matrix @git
+(C) 2026-12-01 Blame de la ligne courante dans l'éditeur +matrix @show
+(C) 2026-12-01 Nettoyer les branches locales déjà fusionnées +matrix @git
