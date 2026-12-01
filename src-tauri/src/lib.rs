@@ -21,6 +21,7 @@ pub fn run() {
             terminal::close_terminal,
             get_current_git_branch,
             get_is_git_repository,
+            get_unstaged_git_files,
             list_project_entries,
             read_project_file,
             save_project_file,
@@ -101,6 +102,12 @@ fn get_current_git_branch(path: String) -> Result<git::GitBranch, String> {
 fn get_is_git_repository(path: String) -> Result<bool, String> {
     resolve_local_path(path.clone())?;
     git::is_git_repository(std::path::Path::new(&path))
+}
+
+#[tauri::command]
+fn get_unstaged_git_files(path: String) -> Result<Vec<git::UnstagedFile>, String> {
+    resolve_local_path(path.clone())?;
+    git::unstaged_files(std::path::Path::new(&path))
 }
 
 #[tauri::command]

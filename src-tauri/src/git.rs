@@ -1,7 +1,6 @@
-use std::path::Path;
-
-use git2::{ErrorCode, Repository};
+use git2::{ErrorCode, Repository, Status, StatusOptions};
 use serde::Serialize;
+use std::path::Path;
 
 /// Vrai si `path` est dans un dépôt Git, y compris dans un de ses sous-dossiers.
 pub(crate) fn is_git_repository(path: &Path) -> Result<bool, String> {
@@ -19,6 +18,23 @@ pub(crate) struct GitBranch {
     pub branch: Option<String>,
     pub is_detached: bool,
     pub is_unborn: bool,
+}
+
+#[derive(Serialize, Debug, Clone, Copy)]
+#[serde(rename_all = "camelCase")]
+pub(crate) enum UnstagedKind {
+    Untracked,
+    Modified,
+    Deleted,
+    Renamed,
+    TypeChanged,
+}
+
+#[derive(Serialize, Debug)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct UnstagedFile {
+    pub path: String,
+    pub kind: UnstagedKind,
 }
 
 /// Branche du dépôt qui contient `path` (dossier ou fichier), en remontant les parents.
@@ -60,6 +76,54 @@ pub(crate) fn current_branch(path: &Path) -> Result<GitBranch, String> {
 
         Err(error) => Err(format!("Erreur Git : {error}")),
     }
+}
+
+fn unstaged_kind(status: Status) -> Option<UnstagedKind> {
+    if status.intersects(Status::WT_NEW) {
+        Some(UnstagedKind::Untracked)
+    } else if status.intersects(Status::WT_MODIFIED) {
+        Some(UnstagedKind::Modified)
+    } else if status.intersects(Status::WT_DELETED) {
+        Some(UnstagedKind::Deleted)
+    } else if status.intersects(Status::WT_RENAMED) {
+        Some(UnstagedKind::Renamed)
+    } else if status.intersects(Status::WT_TYPECHANGE) {
+        Some(UnstagedKind::TypeChanged)
+    } else {
+        // Le fichier n'a aucun changement dans le répertoire de travail
+        // (il est peut-être seulement indexé, ou ignoré)
+        None
+    }
+}
+
+/// Fichiers modifiés ou non suivis du répertoire de travail (pas encore indexés),
+/// chemins relatifs à la racine du dépôt, séparés par `/`, triés.
+pub(crate) fn unstaged_files(path: &Path) -> Result<Vec<UnstagedFile>, String> {
+    let repo = Repository::discover(path)
+        .map_err(|e| format!("Impossible d'ouvrir le dépôt Git : {e}"))?;
+
+    let mut options = StatusOptions::new();
+    options
+        .include_untracked(true) // fichiers jamais ajoutés
+        .recurse_untracked_dirs(true) // détaille le contenu des nouveaux dossiers
+        .include_ignored(false)
+        .exclude_submodules(true);
+
+    let statuses = repo
+        .statuses(Some(&mut options))
+        .map_err(|e| format!("Impossible de lire l'état du dépôt : {e}"))?;
+
+    let mut files: Vec<UnstagedFile> = statuses
+        .iter()
+        .filter_map(|entry| {
+            let kind = unstaged_kind(entry.status())?;
+            let path = entry.path().ok()?.to_string();
+            Some(UnstagedFile { path, kind })
+        })
+        .collect();
+
+    files.sort_by(|a, b| a.path.cmp(&b.path));
+    Ok(files)
 }
 
 #[cfg(test)]
@@ -104,6 +168,38 @@ mod tests {
         let result = current_branch(&file).unwrap();
         assert!(result.is_detached);
         assert_eq!(result.branch, Some(oid.to_string()[..7].to_string()));
+    }
+
+    #[test]
+    fn lists_unstaged_files_from_a_subfolder() {
+        let dir = tempfile::tempdir().unwrap();
+        let repo = Repository::init(dir.path()).unwrap();
+        std::fs::write(dir.path().join("suivi.txt"), "a").unwrap();
+        let mut index = repo.index().unwrap();
+        index.add_path(Path::new("suivi.txt")).unwrap();
+        index.write().unwrap();
+        let tree = repo.find_tree(index.write_tree().unwrap()).unwrap();
+        let sig = git2::Signature::now("test", "test@example.com").unwrap();
+        repo.commit(Some("HEAD"), &sig, &sig, "init", &tree, &[])
+            .unwrap();
+
+        std::fs::write(dir.path().join("suivi.txt"), "b").unwrap();
+        let sub = dir.path().join("src").join("neuf");
+        std::fs::create_dir_all(&sub).unwrap();
+        std::fs::write(sub.join("a.rs"), "").unwrap();
+
+        let files = unstaged_files(&sub).unwrap();
+        let summary: Vec<_> = files
+            .iter()
+            .map(|f| (f.path.as_str(), format!("{:?}", f.kind)))
+            .collect();
+        assert_eq!(
+            summary,
+            [
+                ("src/neuf/a.rs", "Untracked".to_string()),
+                ("suivi.txt", "Modified".to_string()),
+            ]
+        );
     }
 
     #[test]

@@ -3,3 +3,15 @@ export type GitBranch = {
   isDetached: boolean;
   isUnborn: boolean;
 };
+
+export type GitUnstagedKind =
+  | "untracked"
+  | "modified"
+  | "deleted"
+  | "renamed"
+  | "typeChanged";
+
+export interface GitUnstagedFile {
+  path: string;
+  kind: GitUnstagedKind;
+}
