@@ -1,5 +1,6 @@
 mod editor;
 mod explorer;
+mod git;
 mod terminal;
 use tauri::Manager;
 
@@ -18,6 +19,7 @@ pub fn run() {
             terminal::write_terminal,
             terminal::resize_terminal,
             terminal::close_terminal,
+            get_current_git_branch,
             list_project_entries,
             read_project_file,
             save_project_file,
@@ -83,6 +85,13 @@ fn create_project_file(parent: String, name: String) -> Result<(), String> {
 fn create_project_directory(parent: String, name: String) -> Result<(), String> {
     let directory = resolve_local_path(parent)?;
     explorer::create_directory(&directory, &name)
+}
+
+#[tauri::command]
+fn get_current_git_branch(path: String) -> Result<git::GitBranch, String> {
+    resolve_local_path(path.clone())?;
+    // Chemin validé tel quel : libgit2 gère mal la forme \\?\ canonique.
+    git::current_branch(std::path::Path::new(&path))
 }
 
 #[tauri::command]

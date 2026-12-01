@@ -1,6 +1,7 @@
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
+import BottomBar from './components/BottomBar';
 import ExplorerSidebar from './components/ExplorerSidebar';
 import FilePreview from './components/FilePreview';
 import TerminalView from './components/TerminalView';
@@ -55,7 +56,22 @@ export default function App() {
 
   // L'explorateur suit le dernier terminal affiché, même quand un fichier est au premier plan.
   const terminals = tabs.filter(tab => tab.kind === 'terminal');
-  const cwd = (terminals.find(tab => tab.key === lastTerminalKey) ?? terminals[0])?.cwd ?? null;
+  const followed = terminals.find(tab => tab.key === lastTerminalKey) ?? terminals[0];
+  const cwd = followed?.cwd ?? null;
+  const activeTab = tabs.find(tab => tab.key === activeKey);
+
+  // Écriture vers le PowerShell de chaque onglet terminal, enregistrée par TerminalView.
+  const terminalInputs = useRef(new Map<number, (data: string) => void>());
+
+  // Fil d'Ariane : envoie un Set-Location au terminal suivi et l'affiche.
+  // Échap vide la ligne en cours (PSReadLine) ; les apostrophes, droites ou
+  // typographiques, sont doublées pour rester dans la chaîne littérale.
+  function navigateTo(path: string) {
+    if (!followed || followed.exited) return;
+    const literal = path.replace(/['‘’‚‛]/g, '$&$&');
+    terminalInputs.current.get(followed.key)?.(`\x1bSet-Location -LiteralPath '${literal}'\r`);
+    selectTab(followed.key);
+  }
 
   function selectTab(key: number | null, list = tabs) {
     setActiveKey(key);
@@ -187,6 +203,10 @@ export default function App() {
                   setRevision(value => value + 1);
                 }}
                 onExit={() => updateTab(tab.key, { exited: true })}
+                registerInput={send => {
+                  if (send) terminalInputs.current.set(tab.key, send);
+                  else terminalInputs.current.delete(tab.key);
+                }}
               />
             ) : (
               <div key={tab.key} className={tab.key === activeKey ? 'grid min-h-0 min-w-0' : 'hidden'}>
@@ -202,6 +222,8 @@ export default function App() {
           </div>
         </div>
       </div>
+
+      <BottomBar path={activeTab?.kind === 'editor' ? activeTab.path : followed?.exited ? null : cwd} revision={revision} onNavigate={navigateTo} />
     </main>
   );
 }
