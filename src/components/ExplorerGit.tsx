@@ -1,9 +1,9 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type DragEvent } from "react";
 import { Icon } from "@iconify/react";
 
 import ExplorerIcon from "../ExplorerIcon";
-import { getCurrentGitBranch, getUnstagedFiles } from "../api/git";
-import { GitBranch, GitUnstagedFile, GitUnstagedKind } from "../types/git";
+import { getCurrentGitBranch, getGitChanges, stageGitPaths, unstageGitPaths } from "../api/git";
+import { GitBranch, GitChangedFile, GitChangeKind, GitChanges } from "../types/git";
 
 type ExplorerGitProps = {
   /** Dossier courant du terminal suivi, dans un dépôt Git. */
@@ -15,16 +15,28 @@ type ExplorerGitProps = {
   className?: string;
 };
 
+// Types MIME privés, un par zone d'origine : chaque zone n'accepte que les chemins de l'autre.
+const STAGED_DRAG_TYPE = "application/x-matrix-git-staged";
+const UNSTAGED_DRAG_TYPE = "application/x-matrix-git-unstaged";
+
+/** Action d'une ligne : bouton à droite, et aussi exécutée au dépôt dans l'autre zone. */
+type RowAction = {
+  icon: string;
+  label: string;
+  run: (path: string) => void;
+};
+
 // Panneau Git de la barre latérale : statut, indexation et commit du dépôt courant.
 export default function ExplorerGit({ path, revision, onRefresh, className = "" }: ExplorerGitProps) {
   const [git, setGit] = useState<GitBranch | null>(null);
-  const [files, setFiles] = useState<GitUnstagedFile[] | null>(null);
+  const [changes, setChanges] = useState<GitChanges | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [stageError, setStageError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!path) {
       setGit(null);
-      setFiles(null);
+      setChanges(null);
       return;
     }
     let active = true;
@@ -32,11 +44,11 @@ export default function ExplorerGit({ path, revision, onRefresh, className = "" 
       result => active && setGit(result),
       () => active && setGit(null),
     );
-    getUnstagedFiles(path).then(
+    getGitChanges(path).then(
       result => {
         if (!active) return;
         setError(null);
-        setFiles(result);
+        setChanges(result);
       },
       err => active && setError(String(err)),
     );
@@ -45,15 +57,26 @@ export default function ExplorerGit({ path, revision, onRefresh, className = "" 
     };
   }, [path, revision]);
 
+  // Fichier ou dossier entier ; la révision suivante relit les deux listes.
+  function apply(command: typeof stageGitPaths, target: string) {
+    if (!path) return;
+    command(path, [target]).then(
+      () => {
+        setStageError(null);
+        onRefresh();
+      },
+      err => setStageError(String(err)),
+    );
+  }
+
   return (
     <section
       id="sidebar-panel-git"
       role="tabpanel"
       aria-label="Git"
-      className={`m-2 mr-0 min-h-0 flex-1 overflow-auto rounded-lg border border-slate-700 bg-[#001B26] text-[13px] text-slate-400 ${className}`}
+      className={`m-2 mr-0 flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg border border-slate-700 bg-[#001B26] text-[13px] text-slate-400 ${className}`}
     >
-      {/* Reste en haut au défilement, comme l'en-tête de l'explorateur. */}
-      <header className="sticky top-0 z-10 flex items-center gap-2 border-b border-slate-700 bg-[#001B26] px-3 py-2">
+      <header className="flex shrink-0 items-center gap-2 border-b border-slate-700 px-3 py-2">
         <Icon
           icon={git?.isDetached ? "hugeicons:git-commit" : "hugeicons:git-branch"}
           className="size-4 shrink-0 text-sky-400"
@@ -77,24 +100,94 @@ export default function ExplorerGit({ path, revision, onRefresh, className = "" 
         </button>
       </header>
 
-      <div className="p-2 text-slate-200">
-        <h3 className="mb-1 px-1 text-xs font-semibold uppercase tracking-wide text-slate-400">
-          Modifications{files && files.length > 0 ? ` (${files.length})` : ""}
-        </h3>
+      {(error ?? stageError) !== null && (
+        <p role="alert" className="shrink-0 break-words border-b border-slate-700 px-3 py-1 text-red-300">
+          {error !== null ? `Lecture impossible : ${error}` : stageError}
+        </p>
+      )}
 
-        {error !== null ? (
-          <p role="alert" className="break-words px-1 py-1 text-red-300">
-            Lecture impossible : {error}
-          </p>
-        ) : files === null ? (
-          <p className="px-1 py-1 text-slate-400">Chargement…</p>
-        ) : files.length === 0 ? (
-          <p className="px-1 py-1 text-slate-400">Aucune modification.</p>
-        ) : (
-          <GitTreeList nodes={buildTree(files)} />
-        )}
-      </div>
+      {/* Deux moitiés qui défilent chacune : indexés en haut, modifications en bas. */}
+      <ChangesZone
+        title="Indexés"
+        files={changes?.staged ?? null}
+        empty="Glisse un fichier ou un dossier ici pour l'indexer."
+        dragType={STAGED_DRAG_TYPE}
+        acceptType={UNSTAGED_DRAG_TYPE}
+        onDropPath={target => apply(stageGitPaths, target)}
+        action={{ icon: "hugeicons:minus-sign", label: "Retirer de l'index", run: target => apply(unstageGitPaths, target) }}
+        className="border-b border-slate-700"
+      />
+      <ChangesZone
+        title="Modifications"
+        files={changes?.unstaged ?? null}
+        empty="Aucune modification."
+        dragType={UNSTAGED_DRAG_TYPE}
+        acceptType={STAGED_DRAG_TYPE}
+        onDropPath={target => apply(unstageGitPaths, target)}
+        action={{ icon: "hugeicons:add-01", label: "Indexer", run: target => apply(stageGitPaths, target) }}
+      />
     </section>
+  );
+}
+
+function ChangesZone({
+  title,
+  files,
+  empty,
+  dragType,
+  acceptType,
+  onDropPath,
+  action,
+  className = "",
+}: {
+  title: string;
+  files: GitChangedFile[] | null;
+  empty: string;
+  /** Type posé sur les lignes glissées depuis cette zone. */
+  dragType: string;
+  /** Type accepté au dépôt : celui de l'autre zone. */
+  acceptType: string;
+  onDropPath: (path: string) => void;
+  action: RowAction;
+  className?: string;
+}) {
+  const [dragOver, setDragOver] = useState(false);
+
+  return (
+    <div
+      onDragOver={event => {
+        if (!event.dataTransfer.types.includes(acceptType)) return;
+        event.preventDefault();
+        event.dataTransfer.dropEffect = "move";
+        setDragOver(true);
+      }}
+      // Ignorer les sorties vers un enfant de la zone.
+      onDragLeave={event => {
+        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDragOver(false);
+      }}
+      onDrop={event => {
+        setDragOver(false);
+        const dropped = event.dataTransfer.getData(acceptType);
+        if (!dropped) return;
+        event.preventDefault();
+        onDropPath(dropped);
+      }}
+      aria-label={title}
+      className={`min-h-0 flex-1 overflow-auto p-2 text-slate-200 transition-colors ${dragOver ? "bg-sky-950/40 outline outline-1 -outline-offset-2 outline-sky-500" : ""} ${className}`}
+    >
+      <h3 className="mb-1 px-1 text-xs font-semibold uppercase tracking-wide text-slate-400">
+        {title}
+        {files && files.length > 0 ? ` (${files.length})` : ""}
+      </h3>
+
+      {files === null ? (
+        <p className="px-1 py-1 text-slate-400">Chargement…</p>
+      ) : files.length === 0 ? (
+        <p className="px-1 py-1 text-slate-500">{empty}</p>
+      ) : (
+        <GitTreeList nodes={buildTree(files)} dragType={dragType} action={action} />
+      )}
+    </div>
   );
 }
 
@@ -103,12 +196,12 @@ type GitTreeNode = {
   /** Chemin relatif à la racine du dépôt : clé stable entre deux rechargements. */
   path: string;
   /** Présent pour un fichier, absent pour un dossier. */
-  file?: GitUnstagedFile;
+  file?: GitChangedFile;
   children: GitTreeNode[];
 };
 
 // Chemins « a/b/c.ts » → arbre de dossiers ; dossiers d'abord, puis tri par nom.
-function buildTree(files: GitUnstagedFile[]): GitTreeNode[] {
+function buildTree(files: GitChangedFile[]): GitTreeNode[] {
   const root: GitTreeNode = { name: "", path: "", children: [] };
   for (const file of files) {
     let node = root;
@@ -132,7 +225,8 @@ function buildTree(files: GitUnstagedFile[]): GitTreeNode[] {
 }
 
 // Lettre et couleur façon VS Code pour chaque état.
-const KIND_BADGE: Record<GitUnstagedKind, { letter: string; label: string; color: string }> = {
+const KIND_BADGE: Record<GitChangeKind, { letter: string; label: string; color: string }> = {
+  added: { letter: "A", label: "Ajouté", color: "text-emerald-400" },
   untracked: { letter: "U", label: "Non suivi", color: "text-emerald-400" },
   modified: { letter: "M", label: "Modifié", color: "text-amber-300" },
   deleted: { letter: "D", label: "Supprimé", color: "text-red-400" },
@@ -140,17 +234,29 @@ const KIND_BADGE: Record<GitUnstagedKind, { letter: string; label: string; color
   typeChanged: { letter: "T", label: "Type modifié", color: "text-violet-300" },
 };
 
-function GitTreeList({ nodes }: { nodes: GitTreeNode[] }) {
+function dragProps(path: string, dragType: string) {
+  return {
+    draggable: true,
+    onDragStart: (event: DragEvent) => {
+      event.dataTransfer.setData(dragType, path);
+      event.dataTransfer.effectAllowed = "move";
+    },
+  };
+}
+
+type GitTreeProps = { dragType: string; action: RowAction };
+
+function GitTreeList({ nodes, ...props }: GitTreeProps & { nodes: GitTreeNode[] }) {
   return (
     <ul>
       {nodes.map(node => (
-        <GitTreeRow key={node.path} node={node} />
+        <GitTreeRow key={node.path} node={node} {...props} />
       ))}
     </ul>
   );
 }
 
-function GitTreeRow({ node }: { node: GitTreeNode }) {
+function GitTreeRow({ node, dragType, action }: GitTreeProps & { node: GitTreeNode }) {
   // Dossiers dépliés par défaut : on veut voir les fichiers modifiés d'emblée.
   const [open, setOpen] = useState(true);
 
@@ -158,8 +264,9 @@ function GitTreeRow({ node }: { node: GitTreeNode }) {
     const badge = KIND_BADGE[node.file.kind];
     return (
       <li
+        {...dragProps(node.path, dragType)}
         title={`${node.file.path} — ${badge.label}`}
-        className="flex min-w-0 items-center gap-2 rounded py-0.5 pl-5 pr-1 hover:bg-slate-800"
+        className="group flex min-w-0 items-center gap-2 rounded py-0.5 pl-5 pr-1 hover:bg-slate-800"
       >
         <ExplorerIcon name={node.name} isDir={false} />
         <span
@@ -167,16 +274,18 @@ function GitTreeRow({ node }: { node: GitTreeNode }) {
         >
           {node.name}
         </span>
-        <div className="flex items-center gap-1">
-          <span aria-label={badge.label} className={`shrink-0 text-xs font-semibold ${badge.color}`}>
+        <div className="flex shrink-0 items-center gap-1">
+          <span aria-label={badge.label} className={`text-xs font-semibold ${badge.color}`}>
             {badge.letter}
           </span>
           <button
             type="button"
-            title="Indexé le fichier"
-            className="opacity-50 hover:opacity-100 transition-all cursor-pointer"
+            onClick={() => action.run(node.path)}
+            aria-label={`${action.label} : ${node.path}`}
+            title={action.label}
+            className="cursor-pointer opacity-50 transition-all hover:opacity-100"
           >
-            <Icon icon="hugeicons:add-01" />
+            <Icon icon={action.icon} />
           </button>
         </div>
       </li>
@@ -187,6 +296,7 @@ function GitTreeRow({ node }: { node: GitTreeNode }) {
     <li>
       <button
         type="button"
+        {...dragProps(node.path, dragType)}
         aria-expanded={open}
         onClick={() => setOpen(value => !value)}
         className="flex w-full min-w-0 items-center gap-2 rounded px-1 py-0.5 text-left hover:bg-slate-800"
@@ -205,7 +315,7 @@ function GitTreeRow({ node }: { node: GitTreeNode }) {
 
       {open && (
         <div className="ml-2 border-l border-slate-700 pl-3">
-          <GitTreeList nodes={node.children} />
+          <GitTreeList nodes={node.children} dragType={dragType} action={action} />
         </div>
       )}
     </li>

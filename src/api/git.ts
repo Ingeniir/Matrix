@@ -1,5 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
-import { GitBranch, GitUnstagedFile } from "../types/git";
+import { GitBranch, GitChanges } from "../types/git";
 
 export async function getIsGitRepository(path: string): Promise<boolean> {
   return invoke<boolean>("get_is_git_repository", { path });
@@ -9,7 +9,17 @@ export async function getCurrentGitBranch(path: string): Promise<GitBranch> {
   return invoke<GitBranch>("get_current_git_branch", { path });
 }
 
-/** Chemins relatifs à la racine du dépôt qui contient `path`, séparés par `/`. */
-export async function getUnstagedFiles(path: string): Promise<GitUnstagedFile[]> {
-  return invoke<GitUnstagedFile[]>("get_unstaged_git_files", { path });
+/** Fichiers indexés et non indexés du dépôt qui contient `path`. */
+export async function getGitChanges(path: string): Promise<GitChanges> {
+  return invoke<GitChanges>("get_git_changes", { path });
+}
+
+/** Indexe des fichiers ou dossiers, `paths` relatifs à la racine du dépôt. */
+export async function stageGitPaths(path: string, paths: string[]): Promise<void> {
+  return invoke<void>("stage_git_paths", { path, paths });
+}
+
+/** Retire de l'index des fichiers ou dossiers, sans toucher au disque. */
+export async function unstageGitPaths(path: string, paths: string[]): Promise<void> {
+  return invoke<void>("unstage_git_paths", { path, paths });
 }

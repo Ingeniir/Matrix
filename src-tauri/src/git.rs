@@ -1,6 +1,6 @@
-use git2::{ErrorCode, Repository, Status, StatusOptions};
+use git2::{ErrorCode, IndexAddOption, ObjectType, Repository, Status, StatusOptions};
 use serde::Serialize;
-use std::path::Path;
+use std::path::{Component, Path};
 
 /// Vrai si `path` est dans un dépôt Git, y compris dans un de ses sous-dossiers.
 pub(crate) fn is_git_repository(path: &Path) -> Result<bool, String> {
@@ -20,9 +20,10 @@ pub(crate) struct GitBranch {
     pub is_unborn: bool,
 }
 
-#[derive(Serialize, Debug, Clone, Copy)]
+#[derive(Serialize, Debug, Clone, Copy, PartialEq)]
 #[serde(rename_all = "camelCase")]
-pub(crate) enum UnstagedKind {
+pub(crate) enum ChangeKind {
+    Added,
     Untracked,
     Modified,
     Deleted,
@@ -32,9 +33,17 @@ pub(crate) enum UnstagedKind {
 
 #[derive(Serialize, Debug)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct UnstagedFile {
+pub(crate) struct ChangedFile {
     pub path: String,
-    pub kind: UnstagedKind,
+    pub kind: ChangeKind,
+}
+
+/// Un fichier modifié après son indexation apparaît dans les deux listes.
+#[derive(Serialize, Debug)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct GitChanges {
+    pub staged: Vec<ChangedFile>,
+    pub unstaged: Vec<ChangedFile>,
 }
 
 /// Branche du dépôt qui contient `path` (dossier ou fichier), en remontant les parents.
@@ -78,29 +87,46 @@ pub(crate) fn current_branch(path: &Path) -> Result<GitBranch, String> {
     }
 }
 
-fn unstaged_kind(status: Status) -> Option<UnstagedKind> {
-    if status.intersects(Status::WT_NEW) {
-        Some(UnstagedKind::Untracked)
-    } else if status.intersects(Status::WT_MODIFIED) {
-        Some(UnstagedKind::Modified)
-    } else if status.intersects(Status::WT_DELETED) {
-        Some(UnstagedKind::Deleted)
-    } else if status.intersects(Status::WT_RENAMED) {
-        Some(UnstagedKind::Renamed)
-    } else if status.intersects(Status::WT_TYPECHANGE) {
-        Some(UnstagedKind::TypeChanged)
+fn staged_kind(status: Status) -> Option<ChangeKind> {
+    if status.intersects(Status::INDEX_NEW) {
+        Some(ChangeKind::Added)
+    } else if status.intersects(Status::INDEX_MODIFIED) {
+        Some(ChangeKind::Modified)
+    } else if status.intersects(Status::INDEX_DELETED) {
+        Some(ChangeKind::Deleted)
+    } else if status.intersects(Status::INDEX_RENAMED) {
+        Some(ChangeKind::Renamed)
+    } else if status.intersects(Status::INDEX_TYPECHANGE) {
+        Some(ChangeKind::TypeChanged)
     } else {
-        // Le fichier n'a aucun changement dans le répertoire de travail
-        // (il est peut-être seulement indexé, ou ignoré)
         None
     }
 }
 
-/// Fichiers modifiés ou non suivis du répertoire de travail (pas encore indexés),
-/// chemins relatifs à la racine du dépôt, séparés par `/`, triés.
-pub(crate) fn unstaged_files(path: &Path) -> Result<Vec<UnstagedFile>, String> {
-    let repo = Repository::discover(path)
-        .map_err(|e| format!("Impossible d'ouvrir le dépôt Git : {e}"))?;
+fn unstaged_kind(status: Status) -> Option<ChangeKind> {
+    if status.intersects(Status::WT_NEW) {
+        Some(ChangeKind::Untracked)
+    } else if status.intersects(Status::WT_MODIFIED) {
+        Some(ChangeKind::Modified)
+    } else if status.intersects(Status::WT_DELETED) {
+        Some(ChangeKind::Deleted)
+    } else if status.intersects(Status::WT_RENAMED) {
+        Some(ChangeKind::Renamed)
+    } else if status.intersects(Status::WT_TYPECHANGE) {
+        Some(ChangeKind::TypeChanged)
+    } else {
+        None
+    }
+}
+
+fn open_repository(path: &Path) -> Result<Repository, String> {
+    Repository::discover(path).map_err(|e| format!("Impossible d'ouvrir le dépôt Git : {e}"))
+}
+
+/// Fichiers indexés et non indexés du dépôt qui contient `path`,
+/// chemins relatifs à sa racine, séparés par `/`, triés.
+pub(crate) fn changes(path: &Path) -> Result<GitChanges, String> {
+    let repo = open_repository(path)?;
 
     let mut options = StatusOptions::new();
     options
@@ -113,17 +139,78 @@ pub(crate) fn unstaged_files(path: &Path) -> Result<Vec<UnstagedFile>, String> {
         .statuses(Some(&mut options))
         .map_err(|e| format!("Impossible de lire l'état du dépôt : {e}"))?;
 
-    let mut files: Vec<UnstagedFile> = statuses
-        .iter()
-        .filter_map(|entry| {
-            let kind = unstaged_kind(entry.status())?;
-            let path = entry.path().ok()?.to_string();
-            Some(UnstagedFile { path, kind })
-        })
-        .collect();
+    let mut changes = GitChanges {
+        staged: Vec::new(),
+        unstaged: Vec::new(),
+    };
+    for entry in statuses.iter() {
+        let Ok(path) = entry.path() else { continue };
+        let status = entry.status();
+        if let Some(kind) = staged_kind(status) {
+            changes.staged.push(ChangedFile {
+                path: path.to_string(),
+                kind,
+            });
+        }
+        if let Some(kind) = unstaged_kind(status) {
+            changes.unstaged.push(ChangedFile {
+                path: path.to_string(),
+                kind,
+            });
+        }
+    }
+    changes.staged.sort_by(|a, b| a.path.cmp(&b.path));
+    changes.unstaged.sort_by(|a, b| a.path.cmp(&b.path));
+    Ok(changes)
+}
 
-    files.sort_by(|a, b| a.path.cmp(&b.path));
-    Ok(files)
+/// Chemin relatif sous la racine du dépôt : ni absolu, ni `..`, ni vide.
+fn is_repo_relative(path: &str) -> bool {
+    !path.is_empty()
+        && Path::new(path)
+            .components()
+            .all(|part| matches!(part, Component::Normal(_)))
+}
+
+/// Indexe des fichiers ou dossiers entiers (chemins relatifs à la racine du dépôt),
+/// suppressions comprises, comme `git add -- <chemins>`.
+pub(crate) fn stage(path: &Path, paths: &[String]) -> Result<(), String> {
+    check_paths(paths)?;
+    let repo = open_repository(path)?;
+    let error = |e: git2::Error| format!("Impossible d'indexer : {e}");
+
+    let mut index = repo.index().map_err(error)?;
+    // Nouveaux fichiers et modifications ; chemins pris à la lettre, sans motif glob.
+    index
+        .add_all(paths, IndexAddOption::DISABLE_PATHSPEC_MATCH, None)
+        .map_err(error)?;
+    // Fichiers suivis supprimés du disque.
+    // ponytail: update_all interprète les motifs glob ; un nom avec `*` ou `[` peut en indexer d'autres.
+    index.update_all(paths, None).map_err(error)?;
+    index.write().map_err(error)
+}
+
+/// Retire de l'index des fichiers ou dossiers, comme `git reset -- <chemins>` :
+/// le répertoire de travail n'est pas touché.
+pub(crate) fn unstage(path: &Path, paths: &[String]) -> Result<(), String> {
+    check_paths(paths)?;
+    let repo = open_repository(path)?;
+    let error = |e: git2::Error| format!("Impossible de retirer de l'index : {e}");
+
+    // Sans commit, il n'y a pas de HEAD : les chemins redeviennent « non suivis ».
+    let head = match repo.head() {
+        Ok(head) => Some(head.peel(ObjectType::Commit).map_err(error)?),
+        Err(e) if e.code() == ErrorCode::UnbornBranch => None,
+        Err(e) => return Err(error(e)),
+    };
+    repo.reset_default(head.as_ref(), paths).map_err(error)
+}
+
+fn check_paths(paths: &[String]) -> Result<(), String> {
+    if paths.is_empty() || !paths.iter().all(|p| is_repo_relative(p)) {
+        return Err("Chemin invalide dans le dépôt.".into());
+    }
+    Ok(())
 }
 
 #[cfg(test)]
@@ -170,13 +257,19 @@ mod tests {
         assert_eq!(result.branch, Some(oid.to_string()[..7].to_string()));
     }
 
+    fn summary(files: &[ChangedFile]) -> Vec<(&str, ChangeKind)> {
+        files.iter().map(|f| (f.path.as_str(), f.kind)).collect()
+    }
+
     #[test]
-    fn lists_unstaged_files_from_a_subfolder() {
+    fn stages_a_folder_and_a_deletion_from_a_subfolder() {
         let dir = tempfile::tempdir().unwrap();
         let repo = Repository::init(dir.path()).unwrap();
         std::fs::write(dir.path().join("suivi.txt"), "a").unwrap();
+        std::fs::write(dir.path().join("supprime.txt"), "a").unwrap();
         let mut index = repo.index().unwrap();
         index.add_path(Path::new("suivi.txt")).unwrap();
+        index.add_path(Path::new("supprime.txt")).unwrap();
         index.write().unwrap();
         let tree = repo.find_tree(index.write_tree().unwrap()).unwrap();
         let sig = git2::Signature::now("test", "test@example.com").unwrap();
@@ -184,22 +277,76 @@ mod tests {
             .unwrap();
 
         std::fs::write(dir.path().join("suivi.txt"), "b").unwrap();
+        std::fs::remove_file(dir.path().join("supprime.txt")).unwrap();
         let sub = dir.path().join("src").join("neuf");
         std::fs::create_dir_all(&sub).unwrap();
         std::fs::write(sub.join("a.rs"), "").unwrap();
 
-        let files = unstaged_files(&sub).unwrap();
-        let summary: Vec<_> = files
-            .iter()
-            .map(|f| (f.path.as_str(), format!("{:?}", f.kind)))
-            .collect();
+        let before = changes(&sub).unwrap();
+        assert!(before.staged.is_empty());
         assert_eq!(
-            summary,
+            summary(&before.unstaged),
             [
-                ("src/neuf/a.rs", "Untracked".to_string()),
-                ("suivi.txt", "Modified".to_string()),
+                ("src/neuf/a.rs", ChangeKind::Untracked),
+                ("suivi.txt", ChangeKind::Modified),
+                ("supprime.txt", ChangeKind::Deleted),
             ]
         );
+
+        stage(&sub, &["src/neuf".into(), "supprime.txt".into()]).unwrap();
+
+        let after = changes(&sub).unwrap();
+        assert_eq!(
+            summary(&after.staged),
+            [
+                ("src/neuf/a.rs", ChangeKind::Added),
+                ("supprime.txt", ChangeKind::Deleted),
+            ]
+        );
+        assert_eq!(
+            summary(&after.unstaged),
+            [("suivi.txt", ChangeKind::Modified)]
+        );
+
+        // Retour arrière : le dossier et la suppression repartent dans « Modifications ».
+        unstage(&sub, &["src/neuf".into(), "supprime.txt".into()]).unwrap();
+        let reverted = changes(&sub).unwrap();
+        assert!(reverted.staged.is_empty());
+        assert_eq!(summary(&reverted.unstaged), summary(&before.unstaged));
+    }
+
+    #[test]
+    fn unstages_a_file_in_a_repository_without_commit() {
+        let dir = tempfile::tempdir().unwrap();
+        Repository::init(dir.path()).unwrap();
+        std::fs::write(dir.path().join("a.txt"), "a").unwrap();
+
+        stage(dir.path(), &["a.txt".into()]).unwrap();
+        assert_eq!(
+            summary(&changes(dir.path()).unwrap().staged),
+            [("a.txt", ChangeKind::Added)]
+        );
+
+        unstage(dir.path(), &["a.txt".into()]).unwrap();
+        let after = changes(dir.path()).unwrap();
+        assert!(after.staged.is_empty());
+        assert_eq!(summary(&after.unstaged), [("a.txt", ChangeKind::Untracked)]);
+    }
+
+    #[test]
+    fn refuses_paths_outside_the_repository() {
+        let dir = tempfile::tempdir().unwrap();
+        Repository::init(dir.path()).unwrap();
+        for bad in ["", "../x", r"C:\x", "/x"] {
+            assert!(
+                stage(dir.path(), &[bad.into()]).is_err(),
+                "{bad} devrait être refusé"
+            );
+            assert!(
+                unstage(dir.path(), &[bad.into()]).is_err(),
+                "{bad} devrait être refusé"
+            );
+        }
     }
 
     #[test]

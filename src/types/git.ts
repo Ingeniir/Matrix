@@ -4,14 +4,22 @@ export type GitBranch = {
   isUnborn: boolean;
 };
 
-export type GitUnstagedKind =
+export type GitChangeKind =
+  | "added"
   | "untracked"
   | "modified"
   | "deleted"
   | "renamed"
   | "typeChanged";
 
-export interface GitUnstagedFile {
+export interface GitChangedFile {
+  /** Relatif à la racine du dépôt, séparé par `/`. */
   path: string;
-  kind: GitUnstagedKind;
+  kind: GitChangeKind;
+}
+
+/** Un fichier modifié après son indexation apparaît dans les deux listes. */
+export interface GitChanges {
+  staged: GitChangedFile[];
+  unstaged: GitChangedFile[];
 }

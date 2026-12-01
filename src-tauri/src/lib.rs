@@ -21,7 +21,9 @@ pub fn run() {
             terminal::close_terminal,
             get_current_git_branch,
             get_is_git_repository,
-            get_unstaged_git_files,
+            get_git_changes,
+            stage_git_paths,
+            unstage_git_paths,
             list_project_entries,
             read_project_file,
             save_project_file,
@@ -105,9 +107,23 @@ fn get_is_git_repository(path: String) -> Result<bool, String> {
 }
 
 #[tauri::command]
-fn get_unstaged_git_files(path: String) -> Result<Vec<git::UnstagedFile>, String> {
+fn get_git_changes(path: String) -> Result<git::GitChanges, String> {
     resolve_local_path(path.clone())?;
-    git::unstaged_files(std::path::Path::new(&path))
+    git::changes(std::path::Path::new(&path))
+}
+
+/// `paths` : relatifs à la racine du dépôt, revalidés par `git::stage`.
+#[tauri::command]
+fn stage_git_paths(path: String, paths: Vec<String>) -> Result<(), String> {
+    resolve_local_path(path.clone())?;
+    git::stage(std::path::Path::new(&path), &paths)
+}
+
+/// `paths` : relatifs à la racine du dépôt, revalidés par `git::unstage`.
+#[tauri::command]
+fn unstage_git_paths(path: String, paths: Vec<String>) -> Result<(), String> {
+    resolve_local_path(path.clone())?;
+    git::unstage(std::path::Path::new(&path), &paths)
 }
 
 #[tauri::command]
