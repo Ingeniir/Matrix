@@ -9,12 +9,13 @@ type ExplorerGitProps = {
   path: string | null;
   /** Change à chaque prompt : relit la branche après un `git checkout` dans le terminal. */
   revision: number;
+  onRefresh: () => void;
   /** Classes ajoutées au conteneur, pour le coller aux onglets du dessous. */
   className?: string;
 };
 
 // Panneau Git de la barre latérale : statut, indexation et commit du dépôt courant.
-export default function ExplorerGit({ path, revision, className = "" }: ExplorerGitProps) {
+export default function ExplorerGit({ path, revision, onRefresh, className = "" }: ExplorerGitProps) {
   const [git, setGit] = useState<GitBranch | null>(null);
 
   useEffect(() => {
@@ -52,6 +53,16 @@ export default function ExplorerGit({ path, revision, className = "" }: Explorer
           {git?.branch ?? "…"}
         </h2>
         {git?.isUnborn && <span className="shrink-0 text-xs text-slate-500">aucun commit</span>}
+        <button
+          type="button"
+          disabled={!path}
+          onClick={onRefresh}
+          aria-label="Actualiser"
+          title="Actualiser"
+          className="ml-auto shrink-0 rounded p-1 text-lg text-slate-300 hover:bg-slate-800 disabled:opacity-40"
+        >
+          <Icon icon="hugeicons:refresh-01" />
+        </button>
       </header>
     </section>
   );

@@ -48,7 +48,7 @@ export default function ExplorerTabs({ cwd, revision, onRefresh }: ExplorerTabsP
       {shown === "files" ? (
         <ExplorerSidebar key={cwd ?? ""} cwd={cwd} revision={revision} onRefresh={onRefresh} className={attached} />
       ) : (
-        <ExplorerGit path={cwd} revision={revision} className={attached} />
+        <ExplorerGit path={cwd} revision={revision} onRefresh={onRefresh} className={attached} />
       )}
 
       {isRepo && (
