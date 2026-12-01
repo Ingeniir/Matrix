@@ -2,9 +2,14 @@ import { homeDir } from '@tauri-apps/api/path';
 import { Fragment, useEffect, useState } from 'react';
 import { Icon } from "@iconify/react";
 
+import { getCurrentGitBranch } from "../api/git";
+import { GitBranch } from "../types/git";
+
 type BottomBarProps = {
   /** Fichier affiché dans l'éditeur, sinon dossier courant du terminal suivi ; null si inconnu ou terminé. */
   path: string | null;
+  /** Change à chaque prompt : relit la branche après un `git checkout` dans le terminal. */
+  revision: number;
   onNavigate: (path: string) => void;
 };
 
@@ -32,8 +37,9 @@ export function crumbsOf(cwd: string, home: string): Crumb[] {
 }
 
 // Barre du bas : fil d'Ariane du fichier ouvert ou du dossier courant, chaque dossier parent ramène le terminal à cet endroit.
-export default function BottomBar({ path, onNavigate }: BottomBarProps) {
+export default function BottomBar({ path, revision, onNavigate }: BottomBarProps) {
   const [home, setHome] = useState<string | null>(null);
+  const [git, setGit] = useState<GitBranch | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -57,11 +63,27 @@ export default function BottomBar({ path, onNavigate }: BottomBarProps) {
     return () => clearTimeout(timer);
   }, [path, shown]);
 
+  // Hors dépôt (ou chemin inconnu), rien n'est affiché : ce n'est pas une erreur.
+  useEffect(() => {
+    if (!path) {
+      setGit(null);
+      return;
+    }
+    let active = true;
+    getCurrentGitBranch(path).then(
+      result => active && setGit(result),
+      () => active && setGit(null),
+    );
+    return () => {
+      active = false;
+    };
+  }, [path, revision]);
+
   const crumbs = shown && home ? crumbsOf(shown, home) : [];
   const button = 'flex items-center gap-1 rounded-xl border border-slate-700 h-5 px-2 leading-none hover:text-slate-300 transition-colors font-semibold cursor-pointer';
 
   return (
-    <footer className="flex h-7 shrink-0 items-center bg-slate-900 px-2 pb-1 text-xs text-slate-400 select-none">
+    <footer className="flex h-7 shrink-0 items-center gap-4 bg-slate-900 pl-2 pr-4 pb-1 text-xs text-slate-400 select-none">
       {home && shown && (
         <nav
           aria-label="Chemin du dossier courant"
@@ -86,6 +108,16 @@ export default function BottomBar({ path, onNavigate }: BottomBarProps) {
             </Fragment>
           ))}
         </nav>
+      )}
+      {git?.branch && (
+        <div
+          className="ml-auto flex max-w-60 shrink-0 items-center gap-1.5 text-slate-300"
+          title={git.isDetached ? `HEAD détaché sur ${git.branch}` : git.isUnborn ? `Branche ${git.branch} (aucun commit)` : `Branche ${git.branch}`}
+          aria-label={git.isDetached ? `HEAD détaché sur ${git.branch}` : `Branche Git ${git.branch}`}
+        >
+          <Icon icon={git.isDetached ? 'hugeicons:git-commit' : 'hugeicons:git-branch'} className="size-3.5 shrink-0 text-sky-400" />
+          <span className="truncate font-semibold">{git.branch}</span>
+        </div>
       )}
     </footer>
   );

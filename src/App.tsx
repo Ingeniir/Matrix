@@ -223,7 +223,7 @@ export default function App() {
         </div>
       </div>
 
-      <BottomBar path={activeTab?.kind === 'editor' ? activeTab.path : followed?.exited ? null : cwd} onNavigate={navigateTo} />
+      <BottomBar path={activeTab?.kind === 'editor' ? activeTab.path : followed?.exited ? null : cwd} revision={revision} onNavigate={navigateTo} />
     </main>
   );
 }
