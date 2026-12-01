@@ -23,7 +23,10 @@ const UNSTAGED_DRAG_TYPE = "application/x-matrix-git-unstaged";
 type RowAction = {
   icon: string;
   label: string;
-  run: (path: string) => void;
+  /** Bouton à droite du titre de la zone : même action sur toute la liste. */
+  allIcon: string;
+  allLabel: string;
+  run: (paths: string[]) => void;
 };
 
 // Panneau Git de la barre latérale : statut, indexation et commit du dépôt courant.
@@ -58,9 +61,9 @@ export default function ExplorerGit({ path, revision, onRefresh, className = "" 
   }, [path, revision]);
 
   // Fichier ou dossier entier ; la révision suivante relit les deux listes.
-  function apply(command: typeof stageGitPaths, target: string) {
-    if (!path) return;
-    command(path, [target]).then(
+  function apply(command: typeof stageGitPaths, targets: string[]) {
+    if (!path || targets.length === 0) return;
+    command(path, targets).then(
       () => {
         setStageError(null);
         onRefresh();
@@ -113,8 +116,14 @@ export default function ExplorerGit({ path, revision, onRefresh, className = "" 
         empty="Glisse un fichier ou un dossier ici pour l'indexer."
         dragType={STAGED_DRAG_TYPE}
         acceptType={UNSTAGED_DRAG_TYPE}
-        onDropPath={target => apply(stageGitPaths, target)}
-        action={{ icon: "hugeicons:minus-sign", label: "Retirer de l'index", run: target => apply(unstageGitPaths, target) }}
+        onDropPath={target => apply(stageGitPaths, [target])}
+        action={{
+          icon: "hugeicons:minus-sign",
+          label: "Retirer de l'index",
+          allIcon: "hugeicons:minus-sign-square",
+          allLabel: "Tout retirer de l'index",
+          run: targets => apply(unstageGitPaths, targets),
+        }}
         className="border-b border-slate-700"
       />
       <ChangesZone
@@ -123,8 +132,14 @@ export default function ExplorerGit({ path, revision, onRefresh, className = "" 
         empty="Aucune modification."
         dragType={UNSTAGED_DRAG_TYPE}
         acceptType={STAGED_DRAG_TYPE}
-        onDropPath={target => apply(unstageGitPaths, target)}
-        action={{ icon: "hugeicons:add-01", label: "Indexer", run: target => apply(stageGitPaths, target) }}
+        onDropPath={target => apply(unstageGitPaths, [target])}
+        action={{
+          icon: "hugeicons:add-01",
+          label: "Indexer",
+          allIcon: "hugeicons:add-square",
+          allLabel: "Tout indexer",
+          run: targets => apply(stageGitPaths, targets),
+        }}
       />
     </section>
   );
@@ -175,10 +190,22 @@ function ChangesZone({
       aria-label={title}
       className={`min-h-0 flex-1 overflow-auto p-2 text-slate-200 transition-colors ${dragOver ? "bg-sky-950/40 outline outline-1 -outline-offset-2 outline-sky-500" : ""} ${className}`}
     >
-      <h3 className="mb-1 px-1 text-xs font-semibold uppercase tracking-wide text-slate-400">
-        {title}
-        {files && files.length > 0 ? ` (${files.length})` : ""}
-      </h3>
+      <div className="mb-1 flex items-center gap-2 px-1">
+        <h3 className="min-w-0 flex-1 truncate text-xs font-semibold uppercase tracking-wide text-slate-400">
+          {title}
+          {files && files.length > 0 ? ` (${files.length})` : ""}
+        </h3>
+        <button
+          type="button"
+          disabled={!files || files.length === 0}
+          onClick={() => files && action.run(files.map(file => file.path))}
+          aria-label={action.allLabel}
+          title={action.allLabel}
+          className="shrink-0 cursor-pointer rounded p-0.5 text-base text-slate-300 opacity-60 transition-all hover:bg-slate-800 hover:opacity-100 disabled:cursor-default disabled:opacity-20 disabled:hover:bg-transparent"
+        >
+          <Icon icon={action.allIcon} />
+        </button>
+      </div>
 
       {files === null ? (
         <p className="px-1 py-1 text-slate-400">Chargement…</p>
@@ -280,7 +307,7 @@ function GitTreeRow({ node, dragType, action }: GitTreeProps & { node: GitTreeNo
           </span>
           <button
             type="button"
-            onClick={() => action.run(node.path)}
+            onClick={() => action.run([node.path])}
             aria-label={`${action.label} : ${node.path}`}
             title={action.label}
             className="cursor-pointer opacity-50 transition-all hover:opacity-100"
