@@ -10,6 +10,8 @@ type ExplorerSidebarProps = {
   cwd: string | null;
   revision: number;
   onRefresh: () => void;
+  /** Classes ajoutées au conteneur, pour le coller aux onglets du dessous. */
+  className?: string;
 };
 
 // Chaque liste montée se recharge quand la révision change.
@@ -20,6 +22,7 @@ export default function ExplorerSidebar({
   cwd,
   revision,
   onRefresh,
+  className = "",
 }: ExplorerSidebarProps) {
   const folderName = cwd?.split(/[\\/]/).filter(Boolean).pop();
   const [creating, setCreating] = useState<NewEntryKind | null>(null);
@@ -31,8 +34,9 @@ export default function ExplorerSidebar({
 
   return (
     <aside
+      id="sidebar-panel-files"
       aria-label="Explorateur de fichiers"
-      className="m-2 mr-0 min-h-0 min-w-0 overflow-auto rounded-lg border border-slate-700 bg-[#001B26] p-3 font-['Segoe_UI_Variable_Text','Segoe_UI',system-ui,sans-serif] text-[13px] text-slate-200"
+      className={`m-2 mr-0 min-h-0 min-w-0 flex-1 overflow-auto rounded-lg border border-slate-700 bg-[#001B26] p-3 font-['Segoe_UI_Variable_Text','Segoe_UI',system-ui,sans-serif] text-[13px] text-slate-200 ${className}`}
     >
       {/* Reste en haut au défilement ; le fond masque les entrées qui passent dessous.
           -top-3 compense le p-3 de l'aside, à partir duquel Chromium mesure `top`. */}
