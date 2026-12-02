@@ -1,4 +1,7 @@
-use git2::{ErrorCode, IndexAddOption, ObjectType, Repository, Status, StatusOptions};
+use git2::{
+    Commit, ErrorCode, IndexAddOption, ObjectType, Repository, RepositoryState, Status,
+    StatusOptions,
+};
 use serde::Serialize;
 use std::path::{Component, Path};
 
@@ -206,6 +209,55 @@ pub(crate) fn unstage(path: &Path, paths: &[String]) -> Result<(), String> {
     repo.reset_default(head.as_ref(), paths).map_err(error)
 }
 
+/// Committe l'index sur HEAD, comme `git commit -m <message>`.
+/// Refus si le message est vide, si rien n'est indexé ou si une fusion/un rebase est en cours.
+// ponytail: via libgit2, les hooks (pre-commit, commit-msg) et la signature GPG ne s'exécutent pas ; passer par git.exe s'ils deviennent nécessaires.
+pub(crate) fn commit(path: &Path, message: &str) -> Result<(), String> {
+    // Supprime espaces de fin et lignes vides superflues, ajoute le saut de ligne final.
+    let message = git2::message_prettify(message, None).unwrap_or_default();
+    if message.trim().is_empty() {
+        return Err("Le message de commit est vide.".into());
+    }
+    let repo = open_repository(path)?;
+    if repo.state() != RepositoryState::Clean {
+        return Err(
+            "Opération Git en cours (fusion, rebase…) : termine-la dans le terminal.".into(),
+        );
+    }
+    let error = |e: git2::Error| format!("Impossible de committer : {e}");
+
+    let parent: Option<Commit> = match repo.head() {
+        Ok(head) => Some(head.peel_to_commit().map_err(error)?),
+        Err(e) if e.code() == ErrorCode::UnbornBranch => None,
+        Err(e) => return Err(error(e)),
+    };
+    let mut index = repo.index().map_err(error)?;
+    let tree_id = index.write_tree().map_err(error)?;
+    let nothing_staged = match &parent {
+        Some(parent) => parent.tree_id() == tree_id,
+        None => index.is_empty(),
+    };
+    if nothing_staged {
+        return Err("Aucun fichier indexé à committer.".into());
+    }
+
+    let tree = repo.find_tree(tree_id).map_err(error)?;
+    let signature = repo
+        .signature()
+        .map_err(|_| "Identité Git manquante : configure user.name et user.email.".to_string())?;
+    let parents: Vec<&Commit> = parent.iter().collect();
+    repo.commit(
+        Some("HEAD"),
+        &signature,
+        &signature,
+        &message,
+        &tree,
+        &parents,
+    )
+    .map_err(error)?;
+    Ok(())
+}
+
 fn check_paths(paths: &[String]) -> Result<(), String> {
     if paths.is_empty() || !paths.iter().all(|p| is_repo_relative(p)) {
         return Err("Chemin invalide dans le dépôt.".into());
@@ -331,6 +383,30 @@ mod tests {
         let after = changes(dir.path()).unwrap();
         assert!(after.staged.is_empty());
         assert_eq!(summary(&after.unstaged), [("a.txt", ChangeKind::Untracked)]);
+    }
+
+    #[test]
+    fn commits_staged_files_and_refuses_empty_commits() {
+        let dir = tempfile::tempdir().unwrap();
+        let repo = Repository::init(dir.path()).unwrap();
+        let mut config = repo.config().unwrap();
+        config.set_str("user.name", "test").unwrap();
+        config.set_str("user.email", "test@example.com").unwrap();
+        std::fs::write(dir.path().join("a.txt"), "a").unwrap();
+
+        // Dépôt sans commit et index vide.
+        assert!(commit(dir.path(), "init").is_err());
+
+        stage(dir.path(), &["a.txt".into()]).unwrap();
+        assert!(commit(dir.path(), "  \n\n ").is_err());
+        commit(dir.path(), "init\n\ndescription").unwrap();
+
+        let head = repo.head().unwrap().peel_to_commit().unwrap();
+        assert_eq!(head.message().unwrap(), "init\n\ndescription\n");
+        assert!(changes(dir.path()).unwrap().staged.is_empty());
+
+        // Rien de neuf dans l'index depuis HEAD.
+        assert!(commit(dir.path(), "vide").is_err());
     }
 
     #[test]

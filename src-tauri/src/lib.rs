@@ -24,6 +24,7 @@ pub fn run() {
             get_git_changes,
             stage_git_paths,
             unstage_git_paths,
+            commit_git,
             list_project_entries,
             read_project_file,
             save_project_file,
@@ -124,6 +125,12 @@ fn stage_git_paths(path: String, paths: Vec<String>) -> Result<(), String> {
 fn unstage_git_paths(path: String, paths: Vec<String>) -> Result<(), String> {
     resolve_local_path(path.clone())?;
     git::unstage(std::path::Path::new(&path), &paths)
+}
+
+#[tauri::command]
+fn commit_git(path: String, message: String) -> Result<(), String> {
+    resolve_local_path(path.clone())?;
+    git::commit(std::path::Path::new(&path), &message)
 }
 
 #[tauri::command]
