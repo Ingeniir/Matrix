@@ -23,3 +23,8 @@ export async function stageGitPaths(path: string, paths: string[]): Promise<void
 export async function unstageGitPaths(path: string, paths: string[]): Promise<void> {
   return invoke<void>("unstage_git_paths", { path, paths });
 }
+
+/** Committe l'index ; `message` = résumé, ligne vide, description. */
+export async function commitGit(path: string, message: string): Promise<void> {
+  return invoke<void>("commit_git", { path, message });
+}

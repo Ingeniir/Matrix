@@ -2,7 +2,7 @@ import { useEffect, useState, type DragEvent } from "react";
 import { Icon } from "@iconify/react";
 
 import ExplorerIcon from "../ExplorerIcon";
-import { getCurrentGitBranch, getGitChanges, stageGitPaths, unstageGitPaths } from "../api/git";
+import { commitGit, getCurrentGitBranch, getGitChanges, stageGitPaths, unstageGitPaths } from "../api/git";
 import { GitBranch, GitChangedFile, GitChangeKind, GitChanges } from "../types/git";
 
 type ExplorerGitProps = {
@@ -72,6 +72,9 @@ export default function ExplorerGit({ path, revision, onRefresh, className = "" 
     );
   }
 
+  // Le formulaire de commit n'apparaît que s'il y a quelque chose à committer.
+  const hasStaged = (changes?.staged.length ?? 0) > 0;
+
   return (
     <section
       id="sidebar-panel-git"
@@ -126,22 +129,116 @@ export default function ExplorerGit({ path, revision, onRefresh, className = "" 
         }}
         className="border-b border-slate-700"
       />
-      <ChangesZone
-        title="Modifications"
-        files={changes?.unstaged ?? null}
-        empty="Aucune modification."
-        dragType={UNSTAGED_DRAG_TYPE}
-        acceptType={STAGED_DRAG_TYPE}
-        onDropPath={target => apply(unstageGitPaths, [target])}
-        action={{
-          icon: "hugeicons:add-01",
-          label: "Indexer",
-          allIcon: "hugeicons:add-square",
-          allLabel: "Tout indexer",
-          run: targets => apply(stageGitPaths, targets),
-        }}
-      />
+      {/* Moitié du bas coupée en deux : modifications, puis formulaire de commit. */}
+      <div className="flex min-h-0 flex-1 flex-col">
+        <ChangesZone
+          title="Modifications"
+          files={changes?.unstaged ?? null}
+          empty="Aucune modification."
+          dragType={UNSTAGED_DRAG_TYPE}
+          acceptType={STAGED_DRAG_TYPE}
+          onDropPath={target => apply(unstageGitPaths, [target])}
+          action={{
+            icon: "hugeicons:add-01",
+            label: "Indexer",
+            allIcon: "hugeicons:add-square",
+            allLabel: "Tout indexer",
+            run: targets => apply(stageGitPaths, targets),
+          }}
+          className={hasStaged ? "border-b border-slate-700" : ""}
+        />
+        {hasStaged && (
+          <CommitForm
+            path={path}
+            onCommitted={() => {
+              setStageError(null);
+              onRefresh();
+            }}
+            onError={setStageError}
+          />
+        )}
+      </div>
     </section>
+  );
+}
+
+// Message (résumé) + description, comme `git commit -m <résumé> -m <description>`.
+function CommitForm({
+  path,
+  onCommitted,
+  onError,
+}: {
+  path: string | null;
+  onCommitted: () => void;
+  onError: (error: string) => void;
+}) {
+  const [message, setMessage] = useState("");
+  const [description, setDescription] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  const ready = !!path && message.trim() !== "" && !busy;
+
+  function reset() {
+    setMessage("");
+    setDescription("");
+  }
+
+  function commit() {
+    if (!ready || !path) return;
+    setBusy(true);
+    const body = description.trim();
+    commitGit(path, body ? `${message.trim()}\n\n${body}` : message.trim())
+      .then(
+        () => {
+          reset();
+          onCommitted();
+        },
+        err => onError(String(err)),
+      )
+      .finally(() => setBusy(false));
+  }
+
+  return (
+    <form
+      aria-label="Commit"
+      onSubmit={event => {
+        event.preventDefault();
+        commit();
+      }}
+      className="flex min-h-0 flex-1 flex-col gap-2 p-2"
+    >
+      <input
+        type="text"
+        value={message}
+        onChange={event => setMessage(event.target.value)}
+        placeholder="Message du commit"
+        aria-label="Message du commit"
+        className="shrink-0 rounded border border-slate-700 bg-[#101418] px-2 py-1 text-slate-200 placeholder:text-slate-500 focus:border-sky-500 focus:outline-none bg-transparent"
+      />
+      <textarea
+        value={description}
+        onChange={event => setDescription(event.target.value)}
+        placeholder="Description (facultative)"
+        aria-label="Description du commit"
+        className="min-h-0 flex-1 resize-none rounded border border-slate-700 bg-[#101418] px-2 py-1 text-slate-200 placeholder:text-slate-500 focus:border-sky-500 focus:outline-none bg-transparent"
+      />
+      <div className="flex shrink-0 justify-end gap-2">
+        <button
+          type="button"
+          onClick={reset}
+          disabled={busy || (message === "" && description === "")}
+          className="cursor-pointer rounded px-3 py-1 text-slate-300 hover:bg-slate-800 disabled:cursor-default disabled:opacity-40 disabled:hover:bg-transparent"
+        >
+          Annuler
+        </button>
+        <button
+          type="submit"
+          disabled={!ready}          className="cursor-pointer rounded bg-sky-600 px-3 py-1 font-semibold text-white hover:bg-sky-500 disabled:cursor-default disabled:opacity-40 disabled:hover:bg-sky-600"
+        >
+          {busy ? "Commit…" : "Commiter"}
+        </button>
+      </div>
+    </form>
   );
 }
 
