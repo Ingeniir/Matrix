@@ -20,6 +20,11 @@ pub fn run() {
             terminal::resize_terminal,
             terminal::close_terminal,
             get_current_git_branch,
+            get_is_git_repository,
+            get_git_changes,
+            stage_git_paths,
+            unstage_git_paths,
+            commit_git,
             list_project_entries,
             read_project_file,
             save_project_file,
@@ -87,11 +92,45 @@ fn create_project_directory(parent: String, name: String) -> Result<(), String> 
     explorer::create_directory(&directory, &name)
 }
 
+/* Git Command */
+
 #[tauri::command]
 fn get_current_git_branch(path: String) -> Result<git::GitBranch, String> {
     resolve_local_path(path.clone())?;
     // Chemin validé tel quel : libgit2 gère mal la forme \\?\ canonique.
     git::current_branch(std::path::Path::new(&path))
+}
+
+#[tauri::command]
+fn get_is_git_repository(path: String) -> Result<bool, String> {
+    resolve_local_path(path.clone())?;
+    git::is_git_repository(std::path::Path::new(&path))
+}
+
+#[tauri::command]
+fn get_git_changes(path: String) -> Result<git::GitChanges, String> {
+    resolve_local_path(path.clone())?;
+    git::changes(std::path::Path::new(&path))
+}
+
+/// `paths` : relatifs à la racine du dépôt, revalidés par `git::stage`.
+#[tauri::command]
+fn stage_git_paths(path: String, paths: Vec<String>) -> Result<(), String> {
+    resolve_local_path(path.clone())?;
+    git::stage(std::path::Path::new(&path), &paths)
+}
+
+/// `paths` : relatifs à la racine du dépôt, revalidés par `git::unstage`.
+#[tauri::command]
+fn unstage_git_paths(path: String, paths: Vec<String>) -> Result<(), String> {
+    resolve_local_path(path.clone())?;
+    git::unstage(std::path::Path::new(&path), &paths)
+}
+
+#[tauri::command]
+fn commit_git(path: String, message: String) -> Result<(), String> {
+    resolve_local_path(path.clone())?;
+    git::commit(std::path::Path::new(&path), &message)
 }
 
 #[tauri::command]

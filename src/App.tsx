@@ -2,7 +2,7 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import BottomBar from './components/BottomBar';
-import ExplorerSidebar from './components/ExplorerSidebar';
+import ExplorerTabs from './components/ExplorerTabs';
 import FilePreview from './components/FilePreview';
 import TerminalView from './components/TerminalView';
 import WorkspaceTabs, { type WorkspaceTab } from './components/WorkspaceTabs';
@@ -182,8 +182,7 @@ export default function App() {
 
       <div className="grid min-h-0 flex-1 grid-cols-[minmax(9rem,22%)_minmax(0,1fr)]">
         <OpenFileContext.Provider value={openFile}>
-          <ExplorerSidebar
-            key={cwd ?? ''}
+          <ExplorerTabs
             cwd={cwd}
             revision={revision}
             onRefresh={() => setRevision(value => value + 1)}
