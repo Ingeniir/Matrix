@@ -360,6 +360,16 @@ function EntryRow({
         revealItemInDir(childPath).catch(err => setActionError(`Affichage impossible : ${err}`));
       },
     },
+    {
+      type: 'item',
+      label: 'Copier le chemin',
+      onSelect: () => {
+        setActionError(null);
+        navigator.clipboard
+          .writeText(childPath)
+          .catch(err => setActionError(`Copie impossible : ${err}`));
+      },
+    },
     { type: 'separator' },
     { type: 'item', label: 'Renommer', shortcut: 'F2', onSelect: () => setRenaming(true) },
     { type: 'separator' },
