@@ -31,6 +31,7 @@ pub fn run() {
             create_project_file,
             create_project_directory,
             rename_project_entry,
+            delete_project_entry,
             search_project_entries,
         ])
         .run(tauri::generate_context!())
@@ -97,6 +98,13 @@ fn create_project_directory(parent: String, name: String) -> Result<(), String> 
 fn rename_project_entry(parent: String, from: String, to: String) -> Result<(), String> {
     let directory = resolve_local_path(parent)?;
     explorer::rename_entry(&directory, &from, &to)
+}
+
+#[tauri::command]
+fn delete_project_entry(path: String) -> Result<(), String> {
+    resolve_local_path(path.clone())?;
+    // Chemin validé tel quel : la corbeille Windows gère mal la forme \\?\ canonique.
+    explorer::delete_entry(std::path::Path::new(&path))
 }
 
 /* Git Command */

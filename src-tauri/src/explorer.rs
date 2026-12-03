@@ -87,6 +87,14 @@ pub(crate) fn rename_entry(parent: &Path, from: &str, to: &str) -> Result<(), St
     fs::rename(parent.join(from), target).map_err(|err| format!("Renommage impossible : {err}"))
 }
 
+/// Envoie un fichier ou un dossier à la corbeille (récupérable), jamais une racine de lecteur.
+pub(crate) fn delete_entry(path: &Path) -> Result<(), String> {
+    if path.parent().is_none() {
+        return Err("Impossible de supprimer la racine d'un lecteur.".into());
+    }
+    trash::delete(path).map_err(|err| format!("Suppression impossible : {err}"))
+}
+
 // Dossiers lourds et rarement cherchés : jamais parcourus par la recherche.
 const SKIPPED_DIRS: [&str; 3] = [".git", "node_modules", "target"];
 const MAX_HITS: usize = 200;
@@ -235,6 +243,15 @@ mod tests {
             .map(|e| e.name)
             .collect();
         assert!(names.contains(&"C.txt".to_string()));
+    }
+
+    #[test]
+    fn never_deletes_a_drive_root() {
+        assert!(
+            delete_entry(Path::new(r"C:\"))
+                .unwrap_err()
+                .contains("racine")
+        );
     }
 
     #[test]
