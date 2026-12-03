@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useState, type KeyboardEvent } from 'react';
 import { invoke } from '@tauri-apps/api/core';
+import { revealItemInDir } from '@tauri-apps/plugin-opener';
 
 import ExplorerIcon from '../ExplorerIcon';
 import { Icon } from "@iconify/react";
@@ -311,6 +312,7 @@ function EntryRow({
 }) {
   const [open, setOpen] = useState(false);
   const [renaming, setRenaming] = useState(false);
+  const [revealError, setRevealError] = useState<string | null>(null);
   const openFile = useContext(OpenFileContext);
   const { refresh } = useContext(RefreshContext);
 
@@ -335,8 +337,24 @@ function EntryRow({
   }
 
   const actions: MenuAction[] = [
+    // « Ouvrir » vise l'éditeur : réservé aux fichiers.
+    ...(entry.isDir ? [] : [{ type: 'item', label: 'Ouvrir', onSelect: () => openFile?.(childPath) } as const]),
+    {
+      type: 'item',
+      label: "Afficher dans l'explorateur",
+      onSelect: () => {
+        setRevealError(null);
+        revealItemInDir(childPath).catch(err => setRevealError(String(err)));
+      },
+    },
+    { type: 'separator' },
     { type: 'item', label: 'Renommer', shortcut: 'F2', onSelect: () => setRenaming(true) },
   ];
+  const revealAlert = revealError && (
+    <p role="alert" className="break-words py-1 pl-5 text-xs text-red-300">
+      Affichage impossible : {revealError}
+    </p>
+  );
   // F2 comme dans VS Code, quand la ligne a le focus.
   const onKeyDown = (event: KeyboardEvent<HTMLButtonElement>) => {
     if (event.key === 'F2') setRenaming(true);
@@ -367,6 +385,7 @@ function EntryRow({
             {label}
           </button>
         </ButtonContextMenu>
+        {revealAlert}
       </li>
     );
   }
@@ -392,6 +411,7 @@ function EntryRow({
           {label}
         </button>
       </ButtonContextMenu>
+      {revealAlert}
 
       {open && (
         <div className="ml-2 border-l border-slate-700 pl-3">
