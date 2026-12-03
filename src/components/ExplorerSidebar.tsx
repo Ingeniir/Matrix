@@ -312,7 +312,7 @@ function EntryRow({
 }) {
   const [open, setOpen] = useState(false);
   const [renaming, setRenaming] = useState(false);
-  const [revealError, setRevealError] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
   const openFile = useContext(OpenFileContext);
   const { refresh } = useContext(RefreshContext);
 
@@ -343,16 +343,30 @@ function EntryRow({
       type: 'item',
       label: "Afficher dans l'explorateur",
       onSelect: () => {
-        setRevealError(null);
-        revealItemInDir(childPath).catch(err => setRevealError(String(err)));
+        setActionError(null);
+        revealItemInDir(childPath).catch(err => setActionError(`Affichage impossible : ${err}`));
       },
     },
     { type: 'separator' },
     { type: 'item', label: 'Renommer', shortcut: 'F2', onSelect: () => setRenaming(true) },
+    { type: 'separator' },
+    {
+      type: 'item',
+      label: 'Supprimer',
+      danger: true,
+      onSelect: () => {
+        const what = entry.isDir ? 'le dossier' : 'le fichier';
+        if (!window.confirm(`Mettre ${what} « ${entry.name} » à la corbeille ?`)) return;
+        setActionError(null);
+        invoke<void>('delete_project_entry', { path: childPath })
+          .then(refresh)
+          .catch(err => setActionError(String(err)));
+      },
+    },
   ];
-  const revealAlert = revealError && (
+  const actionAlert = actionError && (
     <p role="alert" className="break-words py-1 pl-5 text-xs text-red-300">
-      Affichage impossible : {revealError}
+      {actionError}
     </p>
   );
   // F2 comme dans VS Code, quand la ligne a le focus.
@@ -385,7 +399,7 @@ function EntryRow({
             {label}
           </button>
         </ButtonContextMenu>
-        {revealAlert}
+        {actionAlert}
       </li>
     );
   }
@@ -411,7 +425,7 @@ function EntryRow({
           {label}
         </button>
       </ButtonContextMenu>
-      {revealAlert}
+      {actionAlert}
 
       {open && (
         <div className="ml-2 border-l border-slate-700 pl-3">
