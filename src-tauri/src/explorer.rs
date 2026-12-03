@@ -70,6 +70,23 @@ pub(crate) fn create_directory(parent: &Path, name: &str) -> Result<(), String> 
     fs::create_dir(parent.join(name)).map_err(creation_error)
 }
 
+/// Renomme `from` en `to` dans `parent`, sans jamais écraser une entrée existante.
+pub(crate) fn rename_entry(parent: &Path, from: &str, to: &str) -> Result<(), String> {
+    validate_name(from)?;
+    validate_name(to)?;
+    if from == to {
+        return Ok(());
+    }
+
+    let target = parent.join(to);
+    // Windows ignore la casse : « a.txt » → « A.txt » vise la même entrée.
+    // ponytail: vérification puis renommage, pas atomique ; une course reste possible.
+    if !from.eq_ignore_ascii_case(to) && target.symlink_metadata().is_ok() {
+        return Err("Un fichier ou dossier porte déjà ce nom.".into());
+    }
+    fs::rename(parent.join(from), target).map_err(|err| format!("Renommage impossible : {err}"))
+}
+
 // Dossiers lourds et rarement cherchés : jamais parcourus par la recherche.
 const SKIPPED_DIRS: [&str; 3] = [".git", "node_modules", "target"];
 const MAX_HITS: usize = 200;
@@ -190,6 +207,34 @@ mod tests {
                 .contains("déjà")
         );
         assert!(create_directory(dir.path(), "notes.md").is_err());
+    }
+
+    #[test]
+    fn renames_without_overwriting() {
+        let dir = tempfile::tempdir().unwrap();
+        fs::write(dir.path().join("a.txt"), "a").unwrap();
+        fs::write(dir.path().join("b.txt"), "b").unwrap();
+
+        assert!(
+            rename_entry(dir.path(), "a.txt", "b.txt")
+                .unwrap_err()
+                .contains("déjà")
+        );
+        assert_eq!(fs::read_to_string(dir.path().join("b.txt")).unwrap(), "b");
+        assert!(rename_entry(dir.path(), "a.txt", "../x").is_err());
+
+        rename_entry(dir.path(), "a.txt", "c.txt").unwrap();
+        assert!(dir.path().join("c.txt").is_file());
+        assert!(!dir.path().join("a.txt").exists());
+
+        // Changement de casse seul : autorisé.
+        rename_entry(dir.path(), "c.txt", "C.txt").unwrap();
+        let names: Vec<_> = list_directory(dir.path())
+            .unwrap()
+            .into_iter()
+            .map(|e| e.name)
+            .collect();
+        assert!(names.contains(&"C.txt".to_string()));
     }
 
     #[test]

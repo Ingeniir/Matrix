@@ -30,6 +30,7 @@ pub fn run() {
             save_project_file,
             create_project_file,
             create_project_directory,
+            rename_project_entry,
             search_project_entries,
         ])
         .run(tauri::generate_context!())
@@ -90,6 +91,12 @@ fn create_project_file(parent: String, name: String) -> Result<(), String> {
 fn create_project_directory(parent: String, name: String) -> Result<(), String> {
     let directory = resolve_local_path(parent)?;
     explorer::create_directory(&directory, &name)
+}
+
+#[tauri::command]
+fn rename_project_entry(parent: String, from: String, to: String) -> Result<(), String> {
+    let directory = resolve_local_path(parent)?;
+    explorer::rename_entry(&directory, &from, &to)
 }
 
 /* Git Command */
