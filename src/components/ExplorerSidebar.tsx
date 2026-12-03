@@ -312,6 +312,7 @@ function EntryRow({
 }) {
   const [open, setOpen] = useState(false);
   const [renaming, setRenaming] = useState(false);
+  const [creating, setCreating] = useState<NewEntryKind | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const openFile = useContext(OpenFileContext);
   const { refresh } = useContext(RefreshContext);
@@ -336,9 +337,21 @@ function EntryRow({
     );
   }
 
+  // Créer dans un dossier le déplie pour afficher la saisie à l'intérieur.
+  const create = (kind: NewEntryKind) => {
+    setOpen(true);
+    setCreating(kind);
+  };
+
   const actions: MenuAction[] = [
-    // « Ouvrir » vise l'éditeur : réservé aux fichiers.
-    ...(entry.isDir ? [] : [{ type: 'item', label: 'Ouvrir', onSelect: () => openFile?.(childPath) } as const]),
+    ...(entry.isDir
+      ? ([
+          { type: 'item', label: 'Nouveau fichier', onSelect: () => create('file') },
+          { type: 'item', label: 'Nouveau dossier', onSelect: () => create('dir') },
+          { type: 'separator' },
+        ] as const)
+      : // « Ouvrir » vise l'éditeur : réservé aux fichiers.
+        ([{ type: 'item', label: 'Ouvrir', onSelect: () => openFile?.(childPath) }] as const)),
     {
       type: 'item',
       label: "Afficher dans l'explorateur",
@@ -429,6 +442,15 @@ function EntryRow({
 
       {open && (
         <div className="ml-2 border-l border-slate-700 pl-3">
+          {creating && (
+            <NewEntryRow
+              key={creating}
+              kind={creating}
+              parent={childPath}
+              onDone={() => setCreating(null)}
+              onCreated={refresh}
+            />
+          )}
           <DirectoryList path={childPath} />
         </div>
       )}
