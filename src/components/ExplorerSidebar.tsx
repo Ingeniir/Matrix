@@ -1,10 +1,12 @@
-import { createContext, useContext, useEffect, useState } from 'react';
+import { createContext, useContext, useEffect, useState, type KeyboardEvent } from 'react';
 import { invoke } from '@tauri-apps/api/core';
+import { revealItemInDir } from '@tauri-apps/plugin-opener';
 
 import ExplorerIcon from '../ExplorerIcon';
 import { Icon } from "@iconify/react";
 import { OpenFileContext, fileDragProps } from '../context/openFileContext';
 import type { ExplorerEntry, SearchOutcome } from '../types/explorer';
+import { ButtonContextMenu, type MenuAction } from '../ui/ButtonContextMenu';
 
 type ExplorerSidebarProps = {
   cwd: string | null;
@@ -14,9 +16,9 @@ type ExplorerSidebarProps = {
   className?: string;
 };
 
-// Chaque liste montée se recharge quand la révision change.
+// Chaque liste montée se recharge quand la révision change ; `refresh` la fait avancer.
 // Un dossier fermé n’a pas de DirectoryList montée.
-const RefreshContext = createContext(0);
+const RefreshContext = createContext({ revision: 0, refresh: () => { } });
 
 export default function ExplorerSidebar({
   cwd,
@@ -41,79 +43,79 @@ export default function ExplorerSidebar({
       {/* Reste en haut au défilement ; le fond masque les entrées qui passent dessous.
           -top-3 compense le p-3 de l'aside, à partir duquel Chromium mesure `top`. */}
       <div className="sticky -top-3 z-10 -mx-3 -mt-3 mb-3 border-b border-slate-700 bg-[#001B26] px-3 pt-3 pb-1">
-      <div className="flex items-center justify-between gap-2">
-        {/* Nom du dossier courant (après le dernier \) ; « C:\ » donne « C: ». */}
-        <h2 className="flex min-w-0 items-center gap-2 font-semibold text-sky-300">
-          {folderName && <ExplorerIcon name={folderName} isDir />}
-          <span className="truncate">{folderName ?? 'Aucun dossier'}</span>
-        </h2>
+        <div className="flex items-center justify-between gap-2">
+          {/* Nom du dossier courant (après le dernier \) ; « C:\ » donne « C: ». */}
+          <h2 className="flex min-w-0 items-center gap-2 font-semibold text-sky-300">
+            {folderName && <ExplorerIcon name={folderName} isDir />}
+            <span className="truncate">{folderName ?? 'Aucun dossier'}</span>
+          </h2>
 
-        <div className="flex shrink-0 items-center">
-          <button
-            type="button"
-            disabled={!cwd}
-            onClick={() => setSearch(value => (value === null ? '' : null))}
-            aria-label="Rechercher"
-            aria-pressed={search !== null}
-            title="Rechercher"
-            className={`${toolButton} ${search !== null ? 'bg-slate-800 text-sky-300' : ''}`}
-          >
-            <Icon icon="hugeicons:search-01" />
-          </button>
+          <div className="flex shrink-0 items-center">
+            <button
+              type="button"
+              disabled={!cwd}
+              onClick={() => setSearch(value => (value === null ? '' : null))}
+              aria-label="Rechercher"
+              aria-pressed={search !== null}
+              title="Rechercher"
+              className={`${toolButton} ${search !== null ? 'bg-slate-800 text-sky-300' : ''}`}
+            >
+              <Icon icon="hugeicons:search-01" />
+            </button>
 
-          <button
-            type="button"
-            disabled={!cwd}
-            onClick={() => setCreating('file')}
-            aria-label="Nouveau fichier"
-            title="Nouveau fichier"
-            className={toolButton}
-          >
-            <Icon icon="hugeicons:file-add" />
-          </button>
+            <button
+              type="button"
+              disabled={!cwd}
+              onClick={() => setCreating('file')}
+              aria-label="Nouveau fichier"
+              title="Nouveau fichier"
+              className={toolButton}
+            >
+              <Icon icon="hugeicons:file-add" />
+            </button>
 
-          <button
-            type="button"
-            disabled={!cwd}
-            onClick={() => setCreating('dir')}
-            aria-label="Nouveau dossier"
-            title="Nouveau dossier"
-            className={toolButton}
-          >
-            <Icon icon="hugeicons:folder-add" />
-          </button>
+            <button
+              type="button"
+              disabled={!cwd}
+              onClick={() => setCreating('dir')}
+              aria-label="Nouveau dossier"
+              title="Nouveau dossier"
+              className={toolButton}
+            >
+              <Icon icon="hugeicons:folder-add" />
+            </button>
 
-          <button
-            type="button"
-            disabled={!cwd}
-            onClick={onRefresh}
-            aria-label="Actualiser"
-            title="Actualiser"
-            className={toolButton}
-          >
-            <Icon icon="hugeicons:refresh-01" />
-          </button>
+            <button
+              type="button"
+              disabled={!cwd}
+              onClick={onRefresh}
+              aria-label="Actualiser"
+              title="Actualiser"
+              className={toolButton}
+            >
+              <Icon icon="hugeicons:refresh-01" />
+            </button>
+          </div>
         </div>
-      </div>
 
-      {search !== null && (
-        <div className="mt-1 flex items-center gap-2 rounded bg-slate-800 px-2 py-1">
-          <Icon icon="hugeicons:search-01" aria-hidden="true" className="shrink-0 text-slate-400" />
-          <input
-            autoFocus
-            type="search"
-            value={search}
-            onChange={event => setSearch(event.target.value)}
-            onKeyDown={event => {
-              if (event.key === 'Escape') setSearch(null);
-            }}
-            placeholder="Rechercher dans l'arborescence"
-            aria-label="Rechercher un fichier ou un dossier par nom"
-            spellCheck={false}
-            className="min-w-0 flex-1 border-none bg-transparent text-slate-100 outline-none placeholder:text-slate-500"
-          />
-        </div>
-      )}
+        {search !== null && (
+          <div className="mt-1 flex items-center gap-2 rounded bg-slate-800 px-2 py-1">
+            <Icon icon="hugeicons:search-01" aria-hidden="true" className="shrink-0 text-slate-400" />
+            <input
+              autoFocus
+              type="search"
+              value={search}
+              onChange={event => setSearch(event.target.value)}
+              onKeyDown={event => {
+                if (event.key === 'Escape') setSearch(null);
+              }}
+              placeholder="Rechercher dans l'arborescence"
+              aria-label="Rechercher un fichier ou un dossier par nom"
+              spellCheck={false}
+              className="min-w-0 flex-1 border-none bg-transparent text-slate-100 outline-none placeholder:text-slate-500"
+            />
+          </div>
+        )}
       </div>
 
       {cwd && creating && (
@@ -126,7 +128,7 @@ export default function ExplorerSidebar({
         />
       )}
 
-      <RefreshContext.Provider value={revision}>
+      <RefreshContext.Provider value={{ revision, refresh: onRefresh }}>
         {/* L'arbre reste monté pendant la recherche : ses dossiers dépliés sont conservés. */}
         <div className={query ? 'hidden' : undefined}>
           {cwd && <DirectoryList key={cwd} path={cwd} />}
@@ -144,8 +146,7 @@ function joinPath(parent: string, name: string) {
   return `${parent.replace(/[\\/]+$/, '')}\\${name}`;
 }
 
-// Saisie en ligne façon VS Code : Entrée ou perte du focus crée l'entrée,
-// Échap (ou un nom vide) annule. Un fichier créé s'ouvre dans l'éditeur.
+// Un fichier créé s'ouvre dans l'éditeur.
 function NewEntryRow({
   kind,
   parent,
@@ -158,25 +159,56 @@ function NewEntryRow({
   onCreated: () => void;
 }) {
   const openFile = useContext(OpenFileContext);
-  const [name, setName] = useState('');
+
+  return (
+    <NameInputRow
+      isDir={kind === 'dir'}
+      placeholder={kind === 'file' ? 'Nouveau fichier' : 'Nouveau dossier'}
+      label={kind === 'file' ? 'Nom du nouveau fichier' : 'Nom du nouveau dossier'}
+      onDone={onDone}
+      onSubmit={async name => {
+        await invoke<void>(kind === 'file' ? 'create_project_file' : 'create_project_directory', {
+          parent,
+          name,
+        });
+        onCreated();
+        if (kind === 'file') openFile?.(joinPath(parent, name));
+      }}
+    />
+  );
+}
+
+// Saisie de nom en ligne façon VS Code : Entrée ou perte du focus valide,
+// Échap (ou un nom vide ou inchangé) annule. Une erreur garde la saisie ouverte.
+function NameInputRow({
+  initial = '',
+  isDir,
+  placeholder,
+  label,
+  onSubmit,
+  onDone,
+}: {
+  initial?: string;
+  isDir: boolean;
+  placeholder: string;
+  label: string;
+  onSubmit: (name: string) => Promise<void>;
+  onDone: () => void;
+}) {
+  const [name, setName] = useState(initial);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
   async function submit() {
     if (busy) return;
-    if (name.trim() === '') {
+    if (name.trim() === '' || name === initial) {
       onDone();
       return;
     }
 
     setBusy(true);
     try {
-      await invoke<void>(kind === 'file' ? 'create_project_file' : 'create_project_directory', {
-        parent,
-        name,
-      });
-      onCreated();
-      if (kind === 'file') openFile?.(joinPath(parent, name));
+      await onSubmit(name);
       onDone();
     } catch (err) {
       setError(String(err));
@@ -187,12 +219,12 @@ function NewEntryRow({
   return (
     <div className="mb-1">
       <div className="flex min-w-0 items-center gap-2 rounded bg-slate-800 py-0.5 pl-5 pr-1">
-        <ExplorerIcon name={name || (kind === 'file' ? 'fichier' : 'dossier')} isDir={kind === 'dir'} />
+        <ExplorerIcon name={name || (isDir ? 'dossier' : 'fichier')} isDir={isDir} />
         <input
           autoFocus
           value={name}
           disabled={busy}
-          placeholder={kind === 'file' ? 'Nouveau fichier' : 'Nouveau dossier'}
+          placeholder={placeholder}
           onChange={event => {
             setName(event.target.value);
             setError(null);
@@ -205,7 +237,7 @@ function NewEntryRow({
           onBlur={() => {
             if (error === null) void submit();
           }}
-          aria-label={kind === 'file' ? 'Nom du nouveau fichier' : 'Nom du nouveau dossier'}
+          aria-label={label}
           aria-invalid={error !== null}
           spellCheck={false}
           className="min-w-0 flex-1 border-none bg-transparent text-slate-100 outline-none"
@@ -222,7 +254,7 @@ function NewEntryRow({
 }
 
 function DirectoryList({ path }: { path: string }) {
-  const revision = useContext(RefreshContext);
+  const { revision } = useContext(RefreshContext);
   const [entries, setEntries] = useState<ExplorerEntry[] | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -279,9 +311,93 @@ function EntryRow({
   parent: string;
 }) {
   const [open, setOpen] = useState(false);
+  const [renaming, setRenaming] = useState(false);
+  const [creating, setCreating] = useState<NewEntryKind | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
   const openFile = useContext(OpenFileContext);
+  const { refresh } = useContext(RefreshContext);
 
-  const childPath = `${parent.replace(/[\\/]+$/, '')}\\${entry.name}`;
+  const childPath = joinPath(parent, entry.name);
+
+  if (renaming) {
+    return (
+      <li>
+        <NameInputRow
+          initial={entry.name}
+          isDir={entry.isDir}
+          placeholder="Nouveau nom"
+          label={`Renommer ${entry.name}`}
+          onDone={() => setRenaming(false)}
+          onSubmit={async name => {
+            await invoke<void>('rename_project_entry', { parent, from: entry.name, to: name });
+            refresh();
+          }}
+        />
+      </li>
+    );
+  }
+
+  // Créer dans un dossier le déplie pour afficher la saisie à l'intérieur.
+  const create = (kind: NewEntryKind) => {
+    setOpen(true);
+    setCreating(kind);
+  };
+
+  const actions: MenuAction[] = [
+    ...(entry.isDir
+      ? ([
+          { type: 'item', label: 'Nouveau fichier', onSelect: () => create('file') },
+          { type: 'item', label: 'Nouveau dossier', onSelect: () => create('dir') },
+          { type: 'separator' },
+        ] as const)
+      : // « Ouvrir » vise l'éditeur : réservé aux fichiers.
+        ([{ type: 'item', label: 'Ouvrir', onSelect: () => openFile?.(childPath) }] as const)),
+    {
+      type: 'item',
+      label: "Afficher dans l'explorateur",
+      onSelect: () => {
+        setActionError(null);
+        revealItemInDir(childPath).catch(err => setActionError(`Affichage impossible : ${err}`));
+      },
+    },
+    {
+      type: 'item',
+      label: 'Copier le chemin',
+      onSelect: () => {
+        setActionError(null);
+        navigator.clipboard
+          .writeText(childPath)
+          .catch(err => setActionError(`Copie impossible : ${err}`));
+      },
+    },
+    { type: 'separator' },
+    { type: 'item', label: 'Renommer', shortcut: 'F2', onSelect: () => setRenaming(true) },
+    { type: 'separator' },
+    {
+      type: 'item',
+      label: 'Supprimer',
+      danger: true,
+      onSelect: () => {
+        const what = entry.isDir ? 'le dossier' : 'le fichier';
+        if (!window.confirm(`Mettre ${what} « ${entry.name} » à la corbeille ?`)) return;
+        setActionError(null);
+        invoke<void>('delete_project_entry', { path: childPath })
+          .then(refresh)
+          .catch(err => setActionError(String(err)));
+      },
+    },
+  ];
+  const actionAlert = actionError && (
+    <p role="alert" className="break-words py-1 pl-5 text-xs text-red-300">
+      {actionError}
+    </p>
+  );
+  // F2 comme dans VS Code, quand la ligne a le focus.
+  const onKeyDown = (event: KeyboardEvent<HTMLButtonElement>) => {
+    if (event.key === 'F2') setRenaming(true);
+  };
+  // Fond gardé pendant que le menu de la ligne est ouvert.
+  const rowClass = 'flex w-full min-w-0 items-center gap-2 rounded py-0.5 text-left hover:bg-slate-800 data-[state=open]:bg-slate-800';
 
   const label = (
     <>
@@ -295,39 +411,56 @@ function EntryRow({
   if (!entry.isDir) {
     return (
       <li>
-        <button
-          type="button"
-          onClick={() => openFile?.(childPath)}
-          {...fileDragProps(childPath)}
-          className="flex w-full min-w-0 items-center gap-2 rounded py-0.5 pl-5 text-left hover:bg-slate-800"
-        >
-          {label}
-        </button>
+        <ButtonContextMenu actions={actions}>
+          <button
+            type="button"
+            onClick={() => openFile?.(childPath)}
+            onKeyDown={onKeyDown}
+            {...fileDragProps(childPath)}
+            className={`${rowClass} pl-5`}
+          >
+            {label}
+          </button>
+        </ButtonContextMenu>
+        {actionAlert}
       </li>
     );
   }
 
   return (
     <li>
-      <button
-        type="button"
-        aria-expanded={open}
-        onClick={() => setOpen(value => !value)}
-        className="flex w-full min-w-0 items-center gap-2 rounded px-1 py-0.5 text-left hover:bg-slate-800"
-      >
-        {/* Le chevron pivote vers le bas à l'ouverture. */}
-        <span
-          aria-hidden="true"
-          className={`flex w-3 shrink-0 items-center justify-center transition-transform duration-300 ease-out motion-reduce:transition-none ${open ? 'rotate-90' : ''
-            }`}
+      <ButtonContextMenu actions={actions}>
+        <button
+          type="button"
+          aria-expanded={open}
+          onClick={() => setOpen(value => !value)}
+          onKeyDown={onKeyDown}
+          className={`${rowClass} px-1`}
         >
-          <Icon icon="hugeicons:chevron-right" />
-        </span>
-        {label}
-      </button>
+          {/* Le chevron pivote vers le bas à l'ouverture. */}
+          <span
+            aria-hidden="true"
+            className={`flex w-3 shrink-0 items-center justify-center transition-transform duration-300 ease-out motion-reduce:transition-none ${open ? 'rotate-90' : ''
+              }`}
+          >
+            <Icon icon="hugeicons:chevron-right" />
+          </span>
+          {label}
+        </button>
+      </ButtonContextMenu>
+      {actionAlert}
 
       {open && (
         <div className="ml-2 border-l border-slate-700 pl-3">
+          {creating && (
+            <NewEntryRow
+              key={creating}
+              kind={creating}
+              parent={childPath}
+              onDone={() => setCreating(null)}
+              onCreated={refresh}
+            />
+          )}
           <DirectoryList path={childPath} />
         </div>
       )}
@@ -339,7 +472,7 @@ function EntryRow({
 // La requête part 250 ms après la dernière frappe ; une réponse dépassée est ignorée.
 function SearchResults({ root, query }: { root: string; query: string }) {
   const openFile = useContext(OpenFileContext);
-  const revision = useContext(RefreshContext);
+  const { revision } = useContext(RefreshContext);
   const [outcome, setOutcome] = useState<SearchOutcome | null>(null);
   const [error, setError] = useState<string | null>(null);
 
