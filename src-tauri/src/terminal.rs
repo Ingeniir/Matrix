@@ -65,6 +65,19 @@ const MATRIX_INIT: &str = r#"
       $Host.UI.RawUI.WindowTitle = 'Matrix:CWD:' + $global:MatrixPromptId + ':' + $path
       $text
   }
+
+  # Ligne validée qui lance Claude Code ou Codex : Matrix change l'icône de l'onglet.
+  # Le prompt suivant (fin de l'agent) renvoie Matrix:CWD, qui l'efface.
+  if (Test-Path function:PSConsoleHostReadLine) {
+      $global:MatrixUserReadLine = $function:PSConsoleHostReadLine
+      function global:PSConsoleHostReadLine {
+          $line = & $global:MatrixUserReadLine
+          if ($line -match '^\s*(claude|codex)(\s|$)') {
+              $Host.UI.RawUI.WindowTitle = 'Matrix:Agent:' + $Matches[1].ToLower()
+          }
+          $line
+      }
+  }
   "#;
 
 // Invite de commandes : même titre, sans compteur (le prompt de cmd n'en a pas).
@@ -293,8 +306,9 @@ mod tests {
         assert_eq!(start_dir(None), None);
     }
 
-    // Le premier titre Matrix:CWD:<n°>: émis par le terminal, en 30 s au plus.
-    fn first_cwd_signal(key: &str, program: &Path, expected: &'static [u8]) {
+    // Attend `expected` dans la sortie du terminal, en 30 s au plus ; `input` est
+    // tapé dès le premier prompt (titre Matrix:CWD).
+    fn first_signal(key: &str, program: &Path, input: &'static [u8], expected: &'static [u8]) {
         let pair = native_pty_system().openpty(size(120, 30)).unwrap();
         let mut reader = pair.master.try_clone_reader().unwrap();
         let mut writer = pair.master.take_writer().unwrap();
@@ -306,6 +320,7 @@ mod tests {
         let (found, seen) = std::sync::mpsc::channel();
         std::thread::spawn(move || {
             let mut all = Vec::new();
+            let mut typed = input.is_empty();
             let mut buf = [0u8; 4096];
             while let Ok(n) = reader.read(&mut buf) {
                 if n == 0 {
@@ -316,6 +331,10 @@ mod tests {
                 if buf[..n].windows(4).any(|w| w == b"\x1b[6n") {
                     let _ = writer.write_all(b"\x1b[1;1R");
                 }
+                if !typed && all.windows(11).any(|w| w == b"Matrix:CWD:") {
+                    typed = true;
+                    let _ = writer.write_all(input);
+                }
                 if all.windows(expected.len()).any(|w| w == expected) {
                     let _ = found.send(());
                     break;
@@ -325,20 +344,32 @@ mod tests {
 
         let result = seen.recv_timeout(std::time::Duration::from_secs(30));
         let _ = child.kill();
-        result.expect("Le titre Matrix:CWD n'est jamais arrivé");
+        result.expect("Le titre attendu n'est jamais arrivé");
     }
 
     // Dépend du profil PowerShell local : `cargo test -- --ignored`.
     #[test]
     #[ignore]
     fn the_cwd_signal_survives_the_user_profile_prompt() {
-        first_cwd_signal("pwsh", Path::new("pwsh.exe"), b"Matrix:CWD:1:");
+        first_signal("pwsh", Path::new("pwsh.exe"), b"", b"Matrix:CWD:1:");
+    }
+
+    // Dépend du profil PowerShell local : `cargo test -- --ignored`.
+    #[test]
+    #[ignore]
+    fn launching_an_agent_reports_it() {
+        first_signal(
+            "pwsh",
+            Path::new("pwsh.exe"),
+            b"codex --version\r",
+            b"Matrix:Agent:codex",
+        );
     }
 
     #[test]
     fn cmd_reports_its_directory() {
         let program = locate("cmd").expect("cmd.exe absent du PATH");
-        first_cwd_signal("cmd", &program, b"Matrix:CWD:0:");
+        first_signal("cmd", &program, b"", b"Matrix:CWD:0:");
     }
 
     // Dépend de Git for Windows : `cargo test -- --ignored`.
@@ -347,7 +378,7 @@ mod tests {
     fn git_bash_reports_its_windows_directory() {
         let program = locate("bash").expect("Git Bash introuvable");
         // Chemin Windows à barres obliques inverses (C:\…), comme PowerShell.
-        first_cwd_signal("bash", &program, br"Matrix:CWD:1:C:\");
+        first_signal("bash", &program, b"", br"Matrix:CWD:1:C:\");
     }
 
     #[test]

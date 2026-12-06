@@ -3,6 +3,7 @@ import { Channel, invoke } from '@tauri-apps/api/core';
 import { Terminal } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';
 import { SearchAddon } from '@xterm/addon-search';
+import type { TerminalAgent } from './WorkspaceTabs';
 
 import '@xterm/xterm/css/xterm.css';
 
@@ -86,12 +87,14 @@ type TerminalViewProps = {
   registerInput: (send: ((data: string) => void) | null) => void;
   /** Reçoit au montage de quoi chercher dans le terminal, null au démontage. */
   registerFinder: (finder: Finder | null) => void;
+  /** Regarde si on entre sur claude ou codex */
+  onAgentChange: (agent: TerminalAgent ) => void;
 };
 
 // Une session PowerShell par instance, démarrée au montage et fermée au démontage.
 // Les rappels ne sont lus qu'au montage : le parent ne passe que des mises à jour
 // fonctionnelles (setState(prev => …)), donc une ancienne référence reste correcte.
-export default function TerminalView({ active, focused, startCwd, onCwd, onExit, onBusy, registerInput, registerFinder }: TerminalViewProps) {
+export default function TerminalView({ active, focused, startCwd, onCwd, onAgentChange, onExit, onBusy, registerInput, registerFinder }: TerminalViewProps) {
   const host = useRef<HTMLDivElement>(null);
   const terminal = useRef<Terminal | null>(null);
   const fitter = useRef<FitAddon | null>(null);
@@ -160,6 +163,13 @@ export default function TerminalView({ active, focused, startCwd, onCwd, onExit,
     // Signal envoyé par la fonction prompt de PowerShell :
     // Matrix:CWD:<numéro de l’invite>:<chemin>
     const cwdListener = term.onTitleChange(title => {
+      if (!mounted) return;
+
+      if (title === 'Matrix:Agent:claude' || title === 'Matrix:Agent:codex') {
+        onAgentChange(title === 'Matrix:Agent:claude' ? 'claude' : 'codex');
+        return;
+      }
+      
       const signal = /^Matrix:CWD:\d+:(.*)$/.exec(title);
       if (!mounted || !signal) return;
 
