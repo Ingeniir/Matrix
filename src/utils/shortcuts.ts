@@ -34,6 +34,7 @@ export const SHORTCUTS = [
   { id: 'clearTerminal', category: 'terminal', label: 'Effacer le terminal', fallback: 'Ctrl+Shift+R' },
   { id: 'zoomIn', category: 'view', label: 'Zoom avant', fallback: 'Ctrl+=' },
   { id: 'zoomOut', category: 'view', label: 'Zoom arrière', fallback: 'Ctrl+-' },
+  { id: 'resetZoom', category: 'view', label: 'Réinitialiser le zoom', fallback: 'Ctrl+0' },
   { id: 'toggleExplorer', category: 'view', label: "Afficher / masquer l'explorateur", fallback: 'Ctrl+B' },
   { id: 'toggleHiddenFiles', category: 'view', label: 'Afficher / masquer les fichiers cachés', fallback: 'Ctrl+Shift+.' },
   { id: 'toggleExplorerFocus', category: 'view', label: "Aller à l'explorateur / revenir", fallback: 'Ctrl+Shift+E' },

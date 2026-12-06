@@ -44,6 +44,7 @@ export default function App() {
   // Même zoom natif que les paramètres, d'un pas (10 %), borné à 50–200 %.
   useShortcutAction('zoomIn', () => void applyZoom(readZoom() + ZOOM_STEP).catch(() => {}));
   useShortcutAction('zoomOut', () => void applyZoom(readZoom() - ZOOM_STEP).catch(() => {}));
+  useShortcutAction('resetZoom', () => void applyZoom(1).catch(() => {}));
   // Même réglage que « Masquer les fichiers cachés » des paramètres.
   const [hideHidden, setHideHidden] = useBooleanSetting(HIDE_HIDDEN_FILES, false);
   useShortcutAction('toggleHiddenFiles', () => setHideHidden(!hideHidden));
