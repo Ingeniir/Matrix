@@ -46,3 +46,14 @@ export interface GitChanges {
   staged: GitChangedFile[];
   unstaged: GitChangedFile[];
 }
+
+/** Commit pointé par HEAD (miroir de `git::LastCommit`). */
+export interface LastCommit {
+  /** Identifiant court (7 caractères). */
+  id: string;
+  summary: string;
+  /** Secondes depuis l'époque Unix. */
+  time: number;
+  /** Déjà sur la branche suivie : annulation refusée. */
+  pushed: boolean;
+}

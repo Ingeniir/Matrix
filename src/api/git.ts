@@ -1,5 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
-import { FileDiff, GitBranch, GitChanges } from "../types/git";
+import { FileDiff, GitBranch, GitChanges, LastCommit } from "../types/git";
 
 export async function initGitRepository(path: string): Promise<void> {
   return invoke<void>("init_git_repository", { path });
@@ -31,6 +31,16 @@ export async function unstageGitPaths(path: string, paths: string[]): Promise<vo
 /** Committe l'index ; `message` = résumé, ligne vide, description. */
 export async function commitGit(path: string, message: string): Promise<void> {
   return invoke<void>("commit_git", { path, message });
+}
+
+/** Commit pointé par HEAD, null sans commit. */
+export async function getLastGitCommit(path: string): Promise<LastCommit | null> {
+  return invoke<LastCommit | null>("get_last_git_commit", { path });
+}
+
+/** `git reset --soft HEAD~1` : refusé si le commit est déjà poussé. */
+export async function uncommitGit(path: string): Promise<void> {
+  return invoke<void>("uncommit_git", { path });
 }
 
 /** Différences de `file` (relatif à la racine) : HEAD → index si `staged`, sinon index → disque. */

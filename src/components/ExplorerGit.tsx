@@ -2,8 +2,8 @@ import { useContext, useEffect, useState, type DragEvent } from "react";
 import { Icon } from "@iconify/react";
 
 import ExplorerIcon from "../ExplorerIcon";
-import { commitGit, getCurrentGitBranch, getGitChanges, pullGit, pushGit, stageGitPaths, unstageGitPaths } from "../api/git";
-import { GitBranch, GitChangedFile, GitChanges } from "../types/git";
+import { commitGit, getCurrentGitBranch, getGitChanges, getLastGitCommit, pullGit, pushGit, stageGitPaths, uncommitGit, unstageGitPaths } from "../api/git";
+import { GitBranch, GitChangedFile, GitChanges, LastCommit } from "../types/git";
 import { KIND_BADGE } from "../utils/gitDecorations";
 import { OpenDiffContext } from "../context/openFileContext";
 
@@ -35,6 +35,7 @@ type RowAction = {
 export default function ExplorerGit({ path, revision, onRefresh, className = "" }: ExplorerGitProps) {
   const [git, setGit] = useState<GitBranch | null>(null);
   const [changes, setChanges] = useState<GitChanges | null>(null);
+  const [last, setLast] = useState<LastCommit | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [stageError, setStageError] = useState<string | null>(null);
   const openDiff = useContext(OpenDiffContext);
@@ -45,12 +46,17 @@ export default function ExplorerGit({ path, revision, onRefresh, className = "" 
     if (!path) {
       setGit(null);
       setChanges(null);
+      setLast(null);
       return;
     }
     let active = true;
     getCurrentGitBranch(path).then(
       result => active && setGit(result),
       () => active && setGit(null),
+    );
+    getLastGitCommit(path).then(
+      result => active && setLast(result),
+      () => active && setLast(null),
     );
     getGitChanges(path).then(
       result => {
@@ -92,6 +98,23 @@ export default function ExplorerGit({ path, revision, onRefresh, className = "" 
         err => setStageError(String(err)),
       )
       .finally(() => setSyncing(null));
+  }
+
+  // Annulation en cours : un seul clic pris en compte.
+  const [uncommitting, setUncommitting] = useState(false);
+
+  function uncommit() {
+    if (!path || uncommitting) return;
+    setUncommitting(true);
+    uncommitGit(path)
+      .then(
+        () => {
+          setStageError(null);
+          onRefresh();
+        },
+        err => setStageError(String(err)),
+      )
+      .finally(() => setUncommitting(false));
   }
 
   // Le formulaire de commit n'apparaît que s'il y a quelque chose à committer.
@@ -199,6 +222,10 @@ export default function ExplorerGit({ path, revision, onRefresh, className = "" 
           }}
           className={hasStaged ? "border-b border-slate-700" : ""}
         />
+        {/* Le formulaire de commit prend la place du dernier commit. */}
+        {!hasStaged && last && (
+          <LastCommitBar commit={last} busy={uncommitting} onUncommit={uncommit} />
+        )}
         {hasStaged && (
           <CommitForm
             path={path}
@@ -211,6 +238,52 @@ export default function ExplorerGit({ path, revision, onRefresh, className = "" 
         )}
       </div>
     </section>
+  );
+}
+
+const RELATIVE = new Intl.RelativeTimeFormat("fr", { numeric: "auto" });
+
+// « il y a 5 minutes », « hier »… à partir de secondes Unix.
+function relativeTime(seconds: number): string {
+  const delta = seconds - Date.now() / 1000;
+  const units: [Intl.RelativeTimeFormatUnit, number][] = [
+    ["year", 31536000],
+    ["month", 2592000],
+    ["day", 86400],
+    ["hour", 3600],
+    ["minute", 60],
+  ];
+  for (const [unit, size] of units) {
+    if (Math.abs(delta) >= size) return RELATIVE.format(Math.round(delta / size), unit);
+  }
+  return "à l'instant";
+}
+
+// Dernier commit sous les modifications, avec son annulation (fichiers remis dans l'index).
+function LastCommitBar({ commit, busy, onUncommit }: { commit: LastCommit; busy: boolean; onUncommit: () => void }) {
+  const date = new Date(commit.time * 1000);
+  return (
+    <div className="flex shrink-0 items-center gap-2 border-t border-slate-700 px-3 py-2">
+      <Icon icon="hugeicons:git-commit" className="size-4 shrink-0 text-sky-400" />
+      <div className="min-w-0 flex-1" title={`${commit.id} — ${commit.summary}`}>
+        <p className="truncate text-slate-200">{commit.summary || commit.id}</p>
+        <p className="truncate text-xs text-slate-500">
+          <time dateTime={date.toISOString()} title={date.toLocaleString("fr")}>{relativeTime(commit.time)}</time>
+          {" · "}
+          {commit.id}
+        </p>
+      </div>
+      <button
+        type="button"
+        disabled={busy || commit.pushed}
+        onClick={onUncommit}
+        aria-busy={busy}
+        title={commit.pushed ? "Déjà poussé : annulation impossible" : "Annuler le commit (les fichiers repassent dans l'index)"}
+        className="shrink-0 cursor-pointer rounded border border-slate-700 px-2 py-0.5 text-slate-300 hover:bg-slate-800 disabled:cursor-default disabled:opacity-40 disabled:hover:bg-transparent"
+      >
+        {busy ? "Annulation…" : "Uncommit"}
+      </button>
+    </div>
   );
 }
 

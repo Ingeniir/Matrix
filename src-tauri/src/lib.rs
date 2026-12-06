@@ -52,6 +52,8 @@ pub fn run() {
             stage_git_paths,
             unstage_git_paths,
             commit_git,
+            get_last_git_commit,
+            uncommit_git,
             get_git_file_diff,
             watch_directory,
             pull_git,
@@ -266,6 +268,18 @@ fn unstage_git_paths(path: String, paths: Vec<String>) -> Result<(), String> {
 fn commit_git(path: String, message: String) -> Result<(), String> {
     resolve_local_path(path.clone())?;
     git::commit(std::path::Path::new(&path), &message)
+}
+
+#[tauri::command]
+fn get_last_git_commit(path: String) -> Result<Option<git::LastCommit>, String> {
+    resolve_local_path(path.clone())?;
+    git::last_commit(std::path::Path::new(&path))
+}
+
+#[tauri::command]
+fn uncommit_git(path: String) -> Result<(), String> {
+    resolve_local_path(path.clone())?;
+    git::uncommit(std::path::Path::new(&path))
 }
 
 /// Surveillance du dossier suivi ; une seule à la fois, la suivante remplace la précédente.

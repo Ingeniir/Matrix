@@ -292,6 +292,80 @@ pub(crate) fn commit(path: &Path, message: &str) -> Result<(), String> {
     Ok(())
 }
 
+#[derive(Serialize, Debug)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct LastCommit {
+    /// Identifiant court (7 caractères).
+    pub id: String,
+    /// Première ligne du message.
+    pub summary: String,
+    /// Secondes depuis l'époque Unix.
+    pub time: i64,
+    /// Déjà sur la branche suivie : l'annuler réécrirait l'historique distant.
+    pub pushed: bool,
+}
+
+/// Commit pointé par HEAD, None sans commit.
+pub(crate) fn last_commit(path: &Path) -> Result<Option<LastCommit>, String> {
+    let repo = open_repository(path)?;
+    let error = |e: git2::Error| format!("Impossible de lire le dernier commit : {e}");
+    let head = match repo.head() {
+        Ok(head) => head,
+        Err(e) if e.code() == ErrorCode::UnbornBranch => return Ok(None),
+        Err(e) => return Err(error(e)),
+    };
+    let commit = head.peel_to_commit().map_err(error)?;
+    let id = commit.id().to_string();
+    Ok(Some(LastCommit {
+        id: id[..7.min(id.len())].to_string(),
+        summary: commit.summary().ok().flatten().unwrap_or("").to_string(),
+        time: commit.time().seconds(),
+        pushed: is_pushed(&repo, &head, commit.id()),
+    }))
+}
+
+/// Vrai si `id` est atteignable depuis la branche amont de HEAD.
+fn is_pushed(repo: &Repository, head: &git2::Reference, id: git2::Oid) -> bool {
+    let upstream = || {
+        let name = repo.branch_upstream_name(head.name().ok()?).ok()?;
+        repo.refname_to_id(name.as_str().ok()?).ok()
+    };
+    upstream().is_some_and(|up| up == id || repo.graph_descendant_of(up, id).unwrap_or(false))
+}
+
+/// Annule le dernier commit, comme `git reset --soft HEAD~1` : ses fichiers repassent
+/// dans l'index, le disque n'est pas touché. Refus si le commit est déjà poussé.
+pub(crate) fn uncommit(path: &Path) -> Result<(), String> {
+    let repo = open_repository(path)?;
+    if repo.state() != RepositoryState::Clean {
+        return Err(
+            "Opération Git en cours (fusion, rebase…) : termine-la dans le terminal.".into(),
+        );
+    }
+    let error = |e: git2::Error| format!("Impossible d'annuler le commit : {e}");
+    let mut head = match repo.head() {
+        Ok(head) => head,
+        Err(e) if e.code() == ErrorCode::UnbornBranch => {
+            return Err("Aucun commit à annuler.".into());
+        }
+        Err(e) => return Err(error(e)),
+    };
+    let commit = head.peel_to_commit().map_err(error)?;
+    if is_pushed(&repo, &head, commit.id()) {
+        return Err(
+            "Ce commit est déjà poussé : l'annuler réécrirait l'historique distant.".into(),
+        );
+    }
+    match commit.parent(0) {
+        Ok(parent) => repo
+            .reset(parent.as_object(), git2::ResetType::Soft, None)
+            .map_err(error),
+        // Premier commit : la branche redevient « sans commit », l'index reste tel quel.
+        Err(_) if head.is_branch() => head.delete().map_err(error),
+        Err(_) => Err("Premier commit sur un HEAD détaché : annule-le dans le terminal.".into()),
+    }
+}
+
 #[derive(Serialize, Debug, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub(crate) enum DiffLineKind {
@@ -720,6 +794,42 @@ mod tests {
 
         // Rien de neuf dans l'index depuis HEAD.
         assert!(commit(dir.path(), "vide").is_err());
+    }
+
+    #[test]
+    fn uncommit_puts_files_back_in_the_index() {
+        let dir = tempfile::tempdir().unwrap();
+        let repo = Repository::init(dir.path()).unwrap();
+        let mut config = repo.config().unwrap();
+        config.set_str("user.name", "test").unwrap();
+        config.set_str("user.email", "test@example.com").unwrap();
+        assert!(last_commit(dir.path()).unwrap().is_none());
+        assert!(uncommit(dir.path()).is_err());
+
+        std::fs::write(dir.path().join("a.txt"), "a").unwrap();
+        stage(dir.path(), &["a.txt".into()]).unwrap();
+        commit(dir.path(), "premier").unwrap();
+        std::fs::write(dir.path().join("b.txt"), "b").unwrap();
+        stage(dir.path(), &["b.txt".into()]).unwrap();
+        commit(dir.path(), "second\n\ndétails").unwrap();
+
+        let last = last_commit(dir.path()).unwrap().unwrap();
+        assert_eq!(
+            (last.summary.as_str(), last.id.len(), last.pushed),
+            ("second", 7, false)
+        );
+
+        uncommit(dir.path()).unwrap();
+        assert_eq!(last_commit(dir.path()).unwrap().unwrap().summary, "premier");
+        assert_eq!(
+            summary(&changes(dir.path()).unwrap().staged),
+            [("b.txt", ChangeKind::Added)]
+        );
+
+        // Premier commit : la branche redevient vide, les deux fichiers restent indexés.
+        uncommit(dir.path()).unwrap();
+        assert!(last_commit(dir.path()).unwrap().is_none());
+        assert_eq!(changes(dir.path()).unwrap().staged.len(), 2);
     }
 
     #[test]
