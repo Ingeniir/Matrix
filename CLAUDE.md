@@ -139,14 +139,17 @@ erreurs `Result<T, String>` avec un **message en français lisible par l'utilisa
   pas de `..`, pas de chemin réseau, puis `canonicalize`. Ne jamais ajouter une commande disque qui le contourne.
 - Périmètre : **tout le disque local**, comme le PowerShell de l'utilisateur (choix explicite pour suivre le `cd`).
   Conséquence : du code exécuté dans le webview peut lire/écrire n'importe quel fichier de l'utilisateur.
-  D'où la CSP à poser et l'interdiction de charger du contenu distant ou d'injecter du HTML non fiable.
+  D'où la CSP et l'interdiction de charger du contenu distant ou d'injecter du HTML non fiable.
 - Serveurs de langage : le webview n'envoie qu'une **clé** de `SERVERS` (`lsp.rs`), jamais un programme ni des arguments.
   Exceptions assumées : `format_with_command` et `start_custom_language_server` exécutent une commande
   saisie dans les paramètres (sans shell) ; `write_terminal` donne déjà ce pouvoir au webview.
   Le Markdown des survols passe par `sanitizeHTML` (`languageServer.ts`) avant d'être affiché.
 - Capabilities (`src-tauri/capabilities/default.json`) au strict minimum ; justifier toute permission ajoutée.
   `core:webview:allow-set-webview-zoom` : zoom natif des paramètres (le CSS `zoom` fausse les mesures de xterm et CodeMirror).
-- `csp: null` dans `tauri.conf.json` : ne pas charger de contenu distant ; poser une CSP avant toute release.
+- CSP de production dans `tauri.conf.json` (`devCsp: null` en dev) : rien de distant, `connect-src` limité à l'IPC,
+  `style-src 'unsafe-inline'` (styles React et CodeMirror, d'où `dangerousDisableAssetCspModification`), `img-src blob:`
+  (image de fond). Les icônes Iconify doivent être embarquées (`addCollection`, cf. `main.tsx`) : sinon téléchargées, donc bloquées.
+  `virtual:hugeicons` (`vite.config.ts`) n'embarque que les `hugeicons:nom` écrits en toutes lettres dans `src` : pas de nom construit dynamiquement.
 - Pas de `unwrap()`/`expect()` sur des données venant du webview ou du disque dans les commandes.
 - Un `Mutex` empoisonné ou une session absente renvoie une erreur, jamais un panic.
 

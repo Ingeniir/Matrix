@@ -63,7 +63,7 @@ pnpm tauri dev        # lance Vite (port 1420) et l'application
 
 ```bash
 pnpm build                                # vérifie les types (tsc) et construit le frontend
-pnpm tauri build                          # installateur Windows dans src-tauri/target/release/bundle
+pnpm tauri build                          # installateur : src-tauri/target/release/bundle/nsis/Matrix_<version>_x64-setup.exe
 cd src-tauri && cargo test                # tests unitaires + test d'intégration PowerShell
 cd src-tauri && cargo test -- --ignored   # tests qui chargent votre profil PowerShell (lents)
 cd src-tauri && cargo clippy              # lint Rust
