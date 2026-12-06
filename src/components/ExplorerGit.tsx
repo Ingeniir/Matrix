@@ -301,16 +301,27 @@ function LastCommitBar({
   onOpenHistory: () => void;
 }) {
   return (
-    // Clic droit (ou touche Menu) hors des deux boutons : historique.
+    // Clic (gauche ou droit), Entrée ou Espace hors des deux boutons : historique.
     <div
+      role="button"
       tabIndex={0}
-      aria-label={`Dernier commit : ${commit.summary}. Clic droit pour l'historique`}
+      aria-label={`Dernier commit : ${commit.summary}. Ouvrir l'historique`}
+      title="Ouvrir l'historique"
+      onClick={event => {
+        if ((event.target as Element).closest("button")) return;
+        onOpenHistory();
+      }}
       onContextMenu={event => {
         if ((event.target as Element).closest("button")) return;
         event.preventDefault();
         onOpenHistory();
       }}
-      className="group flex shrink-0 items-center gap-2 border-t border-slate-700 px-3 py-2 outline-none focus-visible:bg-slate-800"
+      onKeyDown={event => {
+        if (event.target !== event.currentTarget || (event.key !== "Enter" && event.key !== " ")) return;
+        event.preventDefault();
+        onOpenHistory();
+      }}
+      className="group flex shrink-0 cursor-pointer items-center gap-2 border-t border-slate-700 px-3 py-2 outline-none hover:bg-slate-800/60 focus-visible:bg-slate-800"
     >
       <Icon icon="hugeicons:git-commit" className="size-4 shrink-0 text-sky-400" />
       <CommitSummary commit={commit} />
