@@ -59,6 +59,7 @@ src/
   App.tsx                         Orchestration : onglets (terminaux et fichiers), cwd du dernier terminal affiché, confirmation à la fermeture d'un fichier modifié
   components/WorkspaceTabs.tsx    Barre d'onglets façon VS Code (terminaux + fichiers ouverts, ×, « + » avec menu popover natif)
   components/SettingsDialog.tsx   Grand modal des paramètres (bouton ⚙ de la barre de titre), vide pour l'instant
+  utils/zoom.ts                   Zoom natif du webview (setZoom), mémorisé dans localStorage et réappliqué au démarrage (main.tsx)
   ui/Modal.tsx                    Modal centré dont le voile passe sous la barre d'onglets : la fenêtre reste déplaçable
   components/WindowControls.tsx   Réduire / agrandir / fermer (fenêtre sans cadre natif, barre d'onglets = barre de titre)
   components/TerminalView.tsx     Un xterm + une session PowerShell par onglet (thème, copier/coller, signal CWD)
@@ -121,6 +122,7 @@ erreurs `Result<T, String>` avec un **message en français lisible par l'utilisa
 - Serveurs de langage : le webview n'envoie qu'une **clé** de `SERVERS` (`lsp.rs`), jamais un programme ni des arguments.
   Le Markdown des survols passe par `sanitizeHTML` (`languageServer.ts`) avant d'être affiché.
 - Capabilities (`src-tauri/capabilities/default.json`) au strict minimum ; justifier toute permission ajoutée.
+  `core:webview:allow-set-webview-zoom` : zoom natif des paramètres (le CSS `zoom` fausse les mesures de xterm et CodeMirror).
 - `csp: null` dans `tauri.conf.json` : ne pas charger de contenu distant ; poser une CSP avant toute release.
 - Pas de `unwrap()`/`expect()` sur des données venant du webview ou du disque dans les commandes.
 - Un `Mutex` empoisonné ou une session absente renvoie une erreur, jamais un panic.

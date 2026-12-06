@@ -1,7 +1,8 @@
 import { Icon } from '@iconify/react';
-import { useRef, useState, type KeyboardEvent } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 
 import { Modal } from '../ui/Modal';
+import { ZOOM_MAX, ZOOM_MIN, ZOOM_STEP, applyZoom, readZoom } from '../utils/zoom';
 
 const SECTIONS = [
   { id: 'general', label: 'Général', icon: 'hugeicons:settings-02' },
@@ -80,10 +81,80 @@ export default function SettingsDialog({ onClose }: { onClose: () => void }) {
         id="settings-panel"
         role="tabpanel"
         aria-labelledby={`settings-tab-${section.id}`}
-        className="grid flex-1 place-items-center overflow-auto p-4 text-slate-400"
+        className="flex min-h-0 flex-1 flex-col gap-4 overflow-auto p-4"
       >
-        Aucun paramètre « {section.label} » pour l'instant.
+        {current === 'general' ? (
+          <ZoomSetting />
+        ) : (
+          <p className="m-auto text-slate-400">Aucun paramètre « {section.label} » pour l'instant.</p>
+        )}
       </div>
     </Modal>
+  );
+}
+
+function ZoomSetting() {
+  const [zoom, setZoom] = useState(readZoom);
+  const [error, setError] = useState<string | null>(null);
+  const slider = useRef<HTMLInputElement>(null);
+
+  function commit(value: number) {
+    setError(null);
+    applyZoom(value)
+      .then(setZoom)
+      .catch(err => setError(`Zoom impossible : ${err}`));
+  }
+
+  // Zoom appliqué au relâchement (événement natif `change`, souris ou clavier) :
+  // zoomer pendant le glissement redimensionnerait le curseur sous la souris.
+  useEffect(() => {
+    const input = slider.current;
+    if (!input) return;
+    const onCommit = () => commit(Number(input.value));
+    input.addEventListener('change', onCommit);
+    return () => input.removeEventListener('change', onCommit);
+  }, []);
+
+  const percent = Math.round(zoom * 100);
+
+  return (
+    <section aria-labelledby="zoom-title" className="rounded-lg border border-slate-700 p-4">
+      <h3 id="zoom-title" className="font-medium text-slate-100">Zoom</h3>
+      <p id="zoom-hint" className="mt-1 text-slate-400">
+        Agrandit ou réduit toute l'application : terminal, explorateur et éditeur.
+      </p>
+
+      <div className="mt-3 flex items-center gap-3">
+        <input
+          ref={slider}
+          type="range"
+          min={ZOOM_MIN}
+          max={ZOOM_MAX}
+          step={ZOOM_STEP}
+          value={zoom}
+          // Affichage seulement ; le zoom s'applique au relâchement.
+          onChange={event => setZoom(Number(event.target.value))}
+          aria-labelledby="zoom-title"
+          aria-describedby="zoom-hint"
+          aria-valuetext={`${percent} %`}
+          className="min-w-0 flex-1 accent-sky-500"
+        />
+        <output aria-hidden="true" className="w-14 text-right tabular-nums text-slate-200">
+          {percent} %
+        </output>
+        <button
+          type="button"
+          disabled={zoom === 1}
+          onClick={() => commit(1)}
+          className="rounded px-3 py-1.5 text-slate-300 hover:bg-slate-700 disabled:pointer-events-none disabled:opacity-40"
+        >
+          Réinitialiser
+        </button>
+      </div>
+
+      {error && (
+        <p role="alert" className="mt-2 break-words text-xs text-red-300">{error}</p>
+      )}
+    </section>
   );
 }
