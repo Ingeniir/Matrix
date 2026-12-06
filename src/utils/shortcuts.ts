@@ -6,6 +6,7 @@ import { useTextSetting } from './settings';
 export const SHORTCUT_CATEGORIES = [
   { id: 'general', label: 'Général' },
   { id: 'tabs', label: 'Onglets' },
+  { id: 'panes', label: 'Volets' },
 ] as const;
 
 /** Raccourcis de l'application, par section. */
@@ -15,10 +16,11 @@ export const SHORTCUTS = [
   { id: 'openSettings', category: 'general', label: 'Ouvrir les paramètres', fallback: 'Ctrl+,' },
   { id: 'newTab', category: 'tabs', label: 'Nouvel onglet de terminal', fallback: 'Ctrl+T' },
   { id: 'newEditorTab', category: 'tabs', label: "Nouvel onglet d'éditeur", fallback: 'Ctrl+E' },
-  { id: 'closeTab', category: 'tabs', label: "Fermer l'onglet", fallback: 'Ctrl+W' },
+  { id: 'closeTab', category: 'tabs', label: "Fermer l'onglet ou le volet", fallback: 'Ctrl+W' },
   { id: 'reopenClosedTab', category: 'tabs', label: "Rouvrir l'onglet fermé", fallback: 'Ctrl+Shift+T' },
   { id: 'nextTab', category: 'tabs', label: 'Onglet suivant', fallback: 'Ctrl+Shift+K' },
   { id: 'previousTab', category: 'tabs', label: 'Onglet précédent', fallback: 'Ctrl+Shift+J' },
+  { id: 'splitPaneRight', category: 'panes', label: 'Diviser le terminal à droite', fallback: 'Alt+Shift+D' },
 ] as const;
 
 export type ShortcutId = (typeof SHORTCUTS)[number]['id'];

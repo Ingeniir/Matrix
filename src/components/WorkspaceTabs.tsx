@@ -8,8 +8,16 @@ import { Modal } from "../ui/Modal";
 import { FILE_DRAG_TYPE } from "../context/openFileContext";
 import { useShortcutAction } from "../utils/shortcuts";
 
+export type TerminalPane = { key: number; cwd: string | null; exited: boolean };
+
+/** Volet actif d'un onglet de terminal : son dossier nomme l'onglet et guide l'explorateur. */
+export function paneOf(tab: Extract<WorkspaceTab, { kind: 'terminal' }>): TerminalPane {
+  return tab.panes.find(pane => pane.key === tab.focus) ?? tab.panes[0];
+}
+
 export type WorkspaceTab =
-  | { kind: 'terminal'; key: number; cwd: string | null; exited: boolean }
+  /** Volets côte à côte (une session chacun) ; `focus` = clé du volet actif. */
+  | { kind: 'terminal'; key: number; panes: TerminalPane[]; focus: number }
   | { kind: 'editor'; key: number; path: string; dirty: boolean; preview: boolean };
 
 type WorkspaceTabsProps = {
@@ -52,7 +60,8 @@ function baseName(path: string) {
 
 function labelOf(tab: WorkspaceTab) {
   if (tab.kind === 'editor') return baseName(tab.path);
-  return tab.cwd ? baseName(tab.cwd) : 'pwsh';
+  const { cwd } = paneOf(tab);
+  return cwd ? baseName(cwd) : 'pwsh';
 }
 
 // Barre d'onglets façon VS Code : terminaux et fichiers ouverts, une croix pour
@@ -135,7 +144,7 @@ export default function WorkspaceTabs({ tabs, activeKey, onSelect, onClose, onAd
         {tabs.map((tab, index) => {
           const active = tab.key === activeKey;
           const label = labelOf(tab);
-          const exited = tab.kind === 'terminal' && tab.exited;
+          const exited = tab.kind === 'terminal' && tab.panes.every(pane => pane.exited);
           const preview = tab.kind === 'editor' && tab.preview;
 
           return (
@@ -155,7 +164,7 @@ export default function WorkspaceTabs({ tabs, activeKey, onSelect, onClose, onAd
                   type="button"
                   role="tab"
                   aria-selected={active}
-                  title={tab.kind === 'editor' ? tab.path : tab.cwd ?? undefined}
+                  title={tab.kind === 'editor' ? tab.path : paneOf(tab).cwd ?? undefined}
                   onClick={() => onSelect(tab.key)}
                   className="flex items-center gap-2 py-1.5"
                 >
@@ -394,7 +403,7 @@ function TabSwitcher({ tabs, selected, onMove, onPick, onClose }: TabSwitcherPro
                 : <TerminalIcon />}
               <span className="truncate">{label}</span>
               <span className="ml-auto truncate text-xs opacity-60">
-                {tab.kind === 'editor' ? tab.path : tab.cwd ?? ''}
+                {tab.kind === 'editor' ? tab.path : paneOf(tab).cwd ?? ''}
               </span>
             </li>
           );

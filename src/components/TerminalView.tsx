@@ -68,7 +68,10 @@ function xtermTheme(theme: MatrixTheme) {
 }
 
 type TerminalViewProps = {
+  /** Onglet affiché : le terminal est visible. */
   active: boolean;
+  /** Volet qui reçoit le clavier quand son onglet s'affiche (un seul par onglet). */
+  focused: boolean;
   onCwd: (cwd: string | null) => void;
   onExit: () => void;
   /** Une commande tourne (Entrée envoyée) ou le prompt est revenu. */
@@ -80,7 +83,7 @@ type TerminalViewProps = {
 // Une session PowerShell par instance, démarrée au montage et fermée au démontage.
 // Les rappels ne sont lus qu'au montage : le parent ne passe que des mises à jour
 // fonctionnelles (setState(prev => …)), donc une ancienne référence reste correcte.
-export default function TerminalView({ active, onCwd, onExit, onBusy, registerInput }: TerminalViewProps) {
+export default function TerminalView({ active, focused, onCwd, onExit, onBusy, registerInput }: TerminalViewProps) {
   const host = useRef<HTMLDivElement>(null);
   const terminal = useRef<Terminal | null>(null);
   const fitter = useRef<FitAddon | null>(null);
@@ -237,8 +240,8 @@ export default function TerminalView({ active, onCwd, onExit, onBusy, registerIn
   }, []);
 
   useEffect(() => {
-    if (active) terminal.current?.focus();
-  }, [active]);
+    if (active && focused) terminal.current?.focus();
+  }, [active, focused]);
 
   // Réglages modifiés dans les paramètres : appliqués à chaud, sans relancer PowerShell.
   // xterm ignore une option réaffectée à la même valeur.
