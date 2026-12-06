@@ -481,7 +481,7 @@ export default function App() {
         </div>
       </div>
 
-      <BottomBar path={activeTab?.kind === 'editor' ? activeTab.path : followedPane?.exited ? null : cwd} revision={revision} onNavigate={navigateTo} />
+      <BottomBar path={activeTab?.kind === 'editor' ? activeTab.path : followedPane?.exited ? null : cwd} revision={revision} onNavigate={navigateTo} context={activeTab?.kind === 'editor' ? 'editor' : activeTab ? 'terminal' : null} />
     </main>
   );
 }

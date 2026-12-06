@@ -91,11 +91,22 @@ function parse(raw: string): Record<string, string> {
 }
 
 /** Combinaison d'un raccourci ('' = aucun) et de quoi la changer. */
+function valueOf(overrides: Record<string, string>, id: ShortcutId): string {
+  const fallback = SHORTCUTS.find(shortcut => shortcut.id === id)?.fallback ?? '';
+  return typeof overrides[id] === 'string' ? overrides[id] : fallback;
+}
+
+/** Combinaison actuelle de chaque raccourci ('' = supprimé). */
+export function useShortcutMap(): Record<ShortcutId, string> {
+  const [raw] = useTextSetting(STORAGE_KEY);
+  const overrides = parse(raw);
+  return Object.fromEntries(SHORTCUTS.map(({ id }) => [id, valueOf(overrides, id)])) as Record<ShortcutId, string>;
+}
+
 export function useShortcut(id: ShortcutId) {
   const [raw, setRaw] = useTextSetting(STORAGE_KEY);
   const overrides = parse(raw);
-  const fallback = SHORTCUTS.find(shortcut => shortcut.id === id)?.fallback ?? '';
-  const value = typeof overrides[id] === 'string' ? overrides[id] : fallback;
+  const value = valueOf(overrides, id);
   const set = (next: string) => setRaw(JSON.stringify({ ...overrides, [id]: next }));
   return [value, set] as const;
 }
