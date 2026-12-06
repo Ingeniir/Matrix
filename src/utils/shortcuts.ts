@@ -46,13 +46,30 @@ const STORAGE_KEY = 'matrix.shortcuts';
 const MODIFIERS = new Set(['Control', 'Shift', 'Alt', 'Meta', 'AltGraph']);
 
 /**
+ * Touche d'une frappe, indépendante de Shift pour les chiffres :
+ * - chiffres (rangée du haut, pavé numérique) : touche physique, `Ctrl+0` marche en AZERTY
+ *   où la touche du 0 donne « à » sans Shift ;
+ * - lettres : lettre de la disposition (W reste W en AZERTY), sinon celle de la touche
+ *   quand Ctrl+Alt produit autre chose (« € ») ;
+ * - le reste (ponctuation, flèches, F1…) : le caractère ou le nom de la touche.
+ */
+function keyOf({ key, code }: Pick<KeyboardEvent, 'key' | 'code'>): string {
+  const digit = /^(?:Digit|Numpad)([0-9])$/.exec(code);
+  if (digit) return digit[1];
+  if (/^Key[A-Z]$/.test(code)) return /^[a-z]$/i.test(key) ? key.toUpperCase() : code.slice(3);
+  if (key === ' ') return 'Space';
+  return key.length === 1 ? key.toUpperCase() : key;
+}
+
+/**
  * Combinaison d'une frappe, au format « Ctrl+Shift+P ». null si seule une touche
  * de modification est enfoncée (la combinaison n'est pas finie).
  */
-export function shortcutFromEvent(event: Pick<KeyboardEvent, 'key' | 'ctrlKey' | 'shiftKey' | 'altKey' | 'metaKey'>): string | null {
+export function shortcutFromEvent(
+  event: Pick<KeyboardEvent, 'key' | 'code' | 'ctrlKey' | 'shiftKey' | 'altKey' | 'metaKey'>,
+): string | null {
   if (MODIFIERS.has(event.key)) return null;
-  const key = event.key === ' ' ? 'Space' : event.key.length === 1 ? event.key.toUpperCase() : event.key;
-  return [event.ctrlKey && 'Ctrl', event.altKey && 'Alt', event.shiftKey && 'Shift', event.metaKey && 'Win', key]
+  return [event.ctrlKey && 'Ctrl', event.altKey && 'Alt', event.shiftKey && 'Shift', event.metaKey && 'Win', keyOf(event)]
     .filter(Boolean)
     .join('+');
 }
