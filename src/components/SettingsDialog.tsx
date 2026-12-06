@@ -9,8 +9,10 @@ import {
   GIT_DECORATIONS,
   HIDE_HIDDEN_FILES,
   SCREEN_READER_MODE,
+  TERMINAL_FONT_FAMILY,
   useBooleanSetting,
   useChoiceSetting,
+  useTextSetting,
   type CursorStyle,
 } from '../utils/settings';
 import { ZOOM_MAX, ZOOM_MIN, ZOOM_STEP, applyZoom, readZoom } from '../utils/zoom';
@@ -232,6 +234,7 @@ function TerminalSetting() {
           onChange={setCursorBlink}
         />
         <CursorStyleRow />
+        <FontFamilyRow />
       </div>
     </section>
   );
@@ -283,6 +286,37 @@ function CursorStyleRow() {
         ))}
       </div>
     </div>
+  );
+}
+
+function FontFamilyRow() {
+  const [fontFamily, setFontFamily] = useTextSetting(TERMINAL_FONT_FAMILY);
+
+  // Enregistré en quittant le champ ou avec Entrée : pas de nouvelle police à chaque lettre.
+  function commit(value: string) {
+    if (value.trim() !== fontFamily) setFontFamily(value.trim());
+  }
+
+  return (
+    <label className="flex items-center justify-between gap-4">
+      <span>
+        <span className="text-slate-200">Police</span>
+        <span id="font-family-hint" className="mt-1 block text-slate-400">
+          Police installée, ou plusieurs séparées par des virgules. Vide : première Nerd Font trouvée (JetBrainsMono, Caskaydia), sinon Consolas.
+        </span>
+      </span>
+      <input
+        type="text"
+        defaultValue={fontFamily}
+        placeholder="Détection automatique"
+        spellCheck={false}
+        autoComplete="off"
+        aria-describedby="font-family-hint"
+        onBlur={event => commit(event.target.value)}
+        onKeyDown={event => { if (event.key === 'Enter') commit(event.currentTarget.value); }}
+        className="w-64 shrink-0 rounded-md border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-slate-100 placeholder:text-slate-500 focus:border-sky-500 focus:outline-none"
+      />
+    </label>
   );
 }
 

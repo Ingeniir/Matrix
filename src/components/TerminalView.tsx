@@ -5,7 +5,25 @@ import { FitAddon } from '@xterm/addon-fit';
 
 import '@xterm/xterm/css/xterm.css';
 
-import { CURSOR_BLINK, CURSOR_STYLE, CURSOR_STYLES, SCREEN_READER_MODE, useBooleanSetting, useChoiceSetting } from '../utils/settings';
+import {
+  CURSOR_BLINK,
+  CURSOR_STYLE,
+  CURSOR_STYLES,
+  SCREEN_READER_MODE,
+  TERMINAL_FONT_FAMILY,
+  useBooleanSetting,
+  useChoiceSetting,
+  useTextSetting,
+} from '../utils/settings';
+
+// Version Nerd Font : garde les icônes d'oh-my-posh/starship et Terminal-Icons.
+const DEFAULT_FONT_FAMILY = '"JetBrainsMono Nerd Font Mono", "JetBrainsMono Nerd Font", "CaskaydiaMono Nerd Font Mono", Consolas, monospace';
+
+// Police de l'utilisateur d'abord ; celle par défaut prend le relais si elle n'est pas installée.
+function fontStack(custom: string) {
+  const name = custom.trim();
+  return name ? `${name}, ${DEFAULT_FONT_FAMILY}` : DEFAULT_FONT_FAMILY;
+}
 
 // Schéma « One Half Dark (modded) » du profil PowerShell de Windows Terminal.
 const TERMINAL_THEME = {
@@ -45,11 +63,13 @@ type TerminalViewProps = {
 export default function TerminalView({ active, onCwd, onExit, registerInput }: TerminalViewProps) {
   const host = useRef<HTMLDivElement>(null);
   const terminal = useRef<Terminal | null>(null);
+  const fitter = useRef<FitAddon | null>(null);
   // Prêt au premier prompt, c'est-à-dire une fois le profil (oh-my-posh…) chargé.
   const [ready, setReady] = useState(false);
   const [screenReader] = useBooleanSetting(SCREEN_READER_MODE, false);
   const [cursorBlink] = useBooleanSetting(CURSOR_BLINK, true);
   const [cursorStyle] = useChoiceSetting(CURSOR_STYLE, CURSOR_STYLES, 'bar');
+  const [fontFamily] = useTextSetting(TERMINAL_FONT_FAMILY);
 
   useEffect(() => {
     const element = host.current;
@@ -58,8 +78,7 @@ export default function TerminalView({ active, onCwd, onExit, registerInput }: T
     const term = new Terminal({
       cursorBlink,
       cursorStyle,
-      // Version Nerd Font : garde les icônes d'oh-my-posh/starship et Terminal-Icons.
-      fontFamily: '"JetBrainsMono Nerd Font Mono", "JetBrainsMono Nerd Font", "CaskaydiaMono Nerd Font Mono", Consolas, monospace',
+      fontFamily: fontStack(fontFamily),
       fontSize: 14,
       theme: TERMINAL_THEME,
       screenReaderMode: screenReader,
@@ -70,6 +89,7 @@ export default function TerminalView({ active, onCwd, onExit, registerInput }: T
     term.open(element);
     fit.fit();
     terminal.current = term;
+    fitter.current = fit;
 
     // Comme Windows Terminal : Ctrl+C copie s'il y a une sélection, Ctrl+V colle.
     term.attachCustomKeyEventHandler(event => {
@@ -192,6 +212,16 @@ export default function TerminalView({ active, onCwd, onExit, registerInput }: T
     term.options.cursorBlink = cursorBlink;
     term.options.cursorStyle = cursorStyle;
   }, [screenReader, cursorBlink, cursorStyle]);
+
+  // Nouvelle police = nouvelle taille de cellule : recalculer colonnes et lignes,
+  // sauf onglet caché (0 px) ; le ResizeObserver s'en chargera à son affichage.
+  useEffect(() => {
+    const term = terminal.current;
+    const family = fontStack(fontFamily);
+    if (!term || term.options.fontFamily === family) return;
+    term.options.fontFamily = family;
+    if (host.current && host.current.clientWidth > 0) fitter.current?.fit();
+  }, [fontFamily]);
 
   return (
     <div

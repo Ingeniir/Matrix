@@ -17,6 +17,9 @@ export const CURSOR_STYLE = 'matrix.terminal.cursorStyle';
 export const CURSOR_STYLES = ['bar', 'block', 'underline'] as const;
 export type CursorStyle = (typeof CURSOR_STYLES)[number];
 
+/** Police du terminal saisie par l'utilisateur ; vide = police par défaut. */
+export const TERMINAL_FONT_FAMILY = 'matrix.terminal.fontFamily';
+
 // Prévenir les composants qui lisent un réglage quand un autre le modifie.
 const CHANGE_EVENT = 'matrix-setting-change';
 
@@ -45,6 +48,14 @@ export function useChoiceSetting<T extends string>(key: string, choices: readonl
   });
 
   const set = useCallback((next: T) => store(key, next), [key]);
+
+  return [value, set] as const;
+}
+
+/** Réglage texte libre, vide par défaut. */
+export function useTextSetting(key: string) {
+  const value = useSyncExternalStore(subscribe, () => localStorage.getItem(key) ?? '');
+  const set = useCallback((next: string) => store(key, next), [key]);
 
   return [value, set] as const;
 }
