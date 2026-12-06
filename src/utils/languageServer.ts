@@ -22,14 +22,25 @@ const LANGUAGE_IDS: Record<string, string> = {
   css: 'css', scss: 'scss', less: 'less',
   html: 'html', htm: 'html',
   json: 'json', jsonc: 'jsonc',
+  zig: 'zig', zon: 'zig',
+  lua: 'lua',
+  rb: 'ruby', rake: 'ruby', gemspec: 'ruby',
+  php: 'php',
+  yaml: 'yaml', yml: 'yaml',
+  sh: 'shellscript', bash: 'shellscript',
+  svelte: 'svelte',
+  swift: 'swift',
 };
 
-// Identifiant de langage → clé du serveur côté Rust (`SERVERS` dans lsp.rs).
-const SERVERS: Record<string, string> = {
-  typescript: 'typescript', typescriptreact: 'typescript',
-  javascript: 'typescript', javascriptreact: 'typescript',
-  vue: 'vue', python: 'python', rust: 'rust', go: 'go', c: 'c', cpp: 'c',
-  css: 'css', scss: 'css', less: 'css', html: 'html', json: 'json', jsonc: 'json',
+// Identifiant de langage → clés des serveurs côté Rust (`SERVERS` dans lsp.rs),
+// essayées dans l'ordre : Ruff ne sert Python que si aucun serveur complet ne démarre.
+const SERVERS: Record<string, string[]> = {
+  typescript: ['typescript'], typescriptreact: ['typescript'],
+  javascript: ['typescript'], javascriptreact: ['typescript'],
+  vue: ['vue'], svelte: ['svelte'], python: ['python', 'ruff'], rust: ['rust'], go: ['go'],
+  c: ['c'], cpp: ['c'], zig: ['zig'], lua: ['lua'], ruby: ['ruby'], php: ['php'],
+  yaml: ['yaml'], shellscript: ['shell'], swift: ['swift'],
+  css: ['css'], scss: ['css'], less: ['css'], html: ['html'], json: ['json'], jsonc: ['json'],
 };
 
 export function languageIdOf(path: string): string | undefined {
@@ -133,35 +144,46 @@ export async function languageServerFor(path: string): Promise<Extension | null>
   const custom = parseCustomServers(localStorage.getItem(CUSTOM_LANGUAGE_SERVERS) ?? '')
     .find(server => server.extensions.includes(extension) && isLanguageServerEnabled(customServerKey(server)));
 
-  let languageId: string;
-  let server: string;
-  let root: string;
-  let start: (output: Channel<string>) => Promise<number>;
   if (custom) {
-    languageId = custom.languageId;
-    server = customServerKey(custom);
-    root = await invoke<string>('language_server_root', { language: languageId, path, markers: custom.rootMarkers });
+    const root = await invoke<string>('language_server_root', {
+      language: custom.languageId, path, markers: custom.rootMarkers,
+    });
     const { command, args } = custom;
-    start = output => invoke<number>('start_custom_language_server', { command, args, root, output });
-  } else {
-    const id = languageIdOf(path);
-    const key = id && SERVERS[id];
-    if (!id || !key || !isLanguageServerEnabled(key)) return null;
-    languageId = id;
-    server = key;
-    root = await invoke<string>('language_server_root', { language: key, path });
-    start = output => invoke<number>('start_language_server', { language: key, root, output });
+    const client = await clientFor(customServerKey(custom), root,
+      output => invoke<number>('start_custom_language_server', { command, args, root, output }));
+    return client.plugin(fileUri(path), custom.languageId);
   }
 
+  const languageId = languageIdOf(path);
+  const servers = (languageId && SERVERS[languageId]?.filter(isLanguageServerEnabled)) || [];
+  if (!languageId || servers.length === 0) return null;
+
+  // Premier serveur qui démarre ; l'erreur du premier essayé si aucun ne démarre.
+  let failure: unknown;
+  for (const server of servers) {
+    try {
+      const root = await invoke<string>('language_server_root', { language: server, path });
+      const client = await clientFor(server, root,
+        output => invoke<number>('start_language_server', { language: server, root, output }));
+      return client.plugin(fileUri(path), languageId);
+    } catch (err) {
+      failure ??= err;
+    }
+  }
+  throw failure;
+}
+
+// Client partagé par (serveur, projet) ; un échec est oublié pour réessayer à la prochaine ouverture.
+function clientFor(server: string, root: string, start: (output: Channel<string>) => Promise<number>) {
   const key = `${server}|${root.toLowerCase()}`;
   let client = clients.get(key);
   if (!client) {
     client = connect(key, root, start);
     clients.set(key, client);
-    // Échec (serveur absent…) : réessayé à la prochaine ouverture, après installation.
     client.catch(() => clients.delete(key));
   }
-  return (await client).plugin(fileUri(path), languageId);
+  return client;
+
 }
 
 type Position = { line: number; character: number };
