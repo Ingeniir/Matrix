@@ -5,6 +5,7 @@ import { indentUnit } from '@codemirror/language';
 import CodeMirror, { EditorState, EditorView, type Extension } from '@uiw/react-codemirror';
 import type { ExplorerEntry } from '../types/explorer';
 import { detectIndent, findLanguage } from '../utils/editorLanguages';
+import { languageServerFor } from '../utils/languageServer';
 
 // Police du terminal. Posée dans le thème CodeMirror (et non en CSS externe) avec une
 // hauteur de ligne entière : l'éditeur la mesure, numéros et lignes restent alignés.
@@ -97,6 +98,18 @@ export default function FilePreview({ path, active, revision, onDirtyChange }: F
     return () => { active = false; };
   }, [description]);
 
+  // Serveur de langage de l'utilisateur : complétion, survol, diagnostics…
+  // Absent ou en échec, l'éditeur reste pleinement utilisable.
+  const [lsp, setLsp] = useState<{ extension: Extension | null; error: string | null }>({ extension: null, error: null });
+  useEffect(() => {
+    let active = true;
+    setLsp({ extension: null, error: null });
+    languageServerFor(path)
+      .then(extension => { if (active) setLsp({ extension, error: null }); })
+      .catch(err => { if (active) setLsp({ extension: null, error: err instanceof Error ? err.message : String(err) }); });
+    return () => { active = false; };
+  }, [path]);
+
   const savingRef = useRef(false);
   const latestDraft = useRef<string | null>(null);
   const mounted = useRef(false);
@@ -116,8 +129,13 @@ export default function FilePreview({ path, active, revision, onDirtyChange }: F
   const indent = useMemo(() => detectIndent(original), [original]);
   // Référence stable : un nouveau tableau à chaque rendu reconfigurerait l'éditeur à chaque frappe.
   const extensions = useMemo(
-    () => [...baseExtensions, indentUnit.of(indent), ...(language ? [language] : [])],
-    [indent, language],
+    () => [
+      ...baseExtensions,
+      indentUnit.of(indent),
+      ...(language ? [language] : []),
+      ...(lsp.extension ? [lsp.extension] : []),
+    ],
+    [indent, language, lsp.extension],
   );
 
   // Dernier état connu, lu par la vérification du disque sans la relancer à chaque frappe.
@@ -327,6 +345,12 @@ export default function FilePreview({ path, active, revision, onDirtyChange }: F
           <span>Ligne {cursor.line}, colonne {cursor.column}</span>
           <span>{indent === '\t' ? 'Tabulations' : `Espaces : ${indent.length}`}</span>
           <span>{description?.name ?? 'Texte brut'}</span>
+          {lsp.extension && <span className="text-sky-400" title="Serveur de langage connecté">LSP</span>}
+          {lsp.error && (
+            <span className="text-amber-300" title={lsp.error} aria-label={`Serveur de langage indisponible : ${lsp.error}`}>
+              LSP indisponible
+            </span>
+          )}
         </footer>
       )}
     </section>

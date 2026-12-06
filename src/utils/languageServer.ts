@@ -1,0 +1,133 @@
+import { Channel, invoke } from '@tauri-apps/api/core';
+import { LSPClient, languageServerExtensions, type Transport } from '@codemirror/lsp-client';
+import type { Extension } from '@uiw/react-codemirror';
+
+// Extension → identifiant de langage LSP.
+const LANGUAGE_IDS: Record<string, string> = {
+  ts: 'typescript', mts: 'typescript', cts: 'typescript', tsx: 'typescriptreact',
+  js: 'javascript', mjs: 'javascript', cjs: 'javascript', jsx: 'javascriptreact',
+  vue: 'vue',
+  py: 'python', pyi: 'python',
+  rs: 'rust',
+  go: 'go',
+  c: 'c', h: 'c', cpp: 'cpp', cc: 'cpp', cxx: 'cpp', hpp: 'cpp', hh: 'cpp', hxx: 'cpp',
+  css: 'css', scss: 'scss', less: 'less',
+  html: 'html', htm: 'html',
+  json: 'json', jsonc: 'jsonc',
+};
+
+// Identifiant de langage → clé du serveur côté Rust (`SERVERS` dans lsp.rs).
+const SERVERS: Record<string, string> = {
+  typescript: 'typescript', typescriptreact: 'typescript',
+  javascript: 'typescript', javascriptreact: 'typescript',
+  vue: 'vue', python: 'python', rust: 'rust', go: 'go', c: 'c', cpp: 'c',
+  css: 'css', scss: 'css', less: 'css', html: 'html', json: 'json', jsonc: 'json',
+};
+
+export function languageIdOf(path: string): string | undefined {
+  const extension = /\.([^.\\/]+)$/.exec(path)?.[1].toLowerCase();
+  return extension === undefined ? undefined : LANGUAGE_IDS[extension];
+}
+
+/** URI au format de VS Code (`file:///c%3A/dossier/f.ts`), celui qu'attendent les serveurs. */
+export function fileUri(path: string): string {
+  const [drive, ...rest] = path.split(/[\\/]/).filter(Boolean);
+  return 'file:///' + [drive.toLowerCase(), ...rest].map(encodeURIComponent).join('/');
+}
+
+// Le Markdown des survols devient du HTML : on ne garde que des balises de mise en
+// forme, sans aucun attribut sauf `class` (coloration). Liens et images retirés.
+const ALLOWED = new Set([
+  'P', 'BR', 'HR', 'PRE', 'CODE', 'SPAN', 'DIV', 'EM', 'STRONG', 'B', 'I', 'DEL', 'BLOCKQUOTE',
+  'UL', 'OL', 'LI', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'TABLE', 'THEAD', 'TBODY', 'TR', 'TH', 'TD',
+]);
+const DROPPED = new Set(['SCRIPT', 'STYLE', 'IFRAME', 'OBJECT', 'EMBED', 'TEMPLATE', 'SVG', 'MATH']);
+
+export function sanitizeHTML(html: string): string {
+  const body = new DOMParser().parseFromString(html, 'text/html').body;
+  for (const element of [...body.querySelectorAll('*')].reverse()) {
+    if (DROPPED.has(element.tagName)) {
+      element.remove();
+    } else if (!ALLOWED.has(element.tagName)) {
+      element.replaceWith(...element.childNodes); // garde le texte
+    } else {
+      for (const { name } of [...element.attributes]) {
+        if (name !== 'class') element.removeAttribute(name);
+      }
+    }
+  }
+  return body.innerHTML;
+}
+
+// Un serveur par (langage, projet), partagé par tous les onglets de ce projet.
+// ponytail: un serveur reste lancé jusqu'à la fermeture de la fenêtre ; l'arrêter
+// quand son dernier onglet se ferme demanderait de compter les fichiers ouverts.
+const clients = new Map<string, Promise<LSPClient>>();
+
+async function connect(key: string, server: string, root: string): Promise<LSPClient> {
+  const handlers = new Set<(message: string) => void>();
+  const output = new Channel<string>();
+  let client: LSPClient | undefined;
+
+  output.onmessage = message => {
+    if (message === '') {
+      // Serveur arrêté : le prochain fichier ouvert le relancera.
+      clients.delete(key);
+      client?.disconnect();
+      return;
+    }
+    for (const handler of handlers) handler(message);
+  };
+
+  const id = await invoke<number>('start_language_server', { language: server, root, output });
+
+  // Écritures chaînées : l'ordre des messages JSON-RPC doit être préservé.
+  let pending = Promise.resolve();
+  const transport: Transport = {
+    send(message) {
+      pending = pending
+        .then(() => invoke<void>('write_language_server', { id, message }))
+        .catch(() => {});
+    },
+    subscribe: handler => handlers.add(handler),
+    unsubscribe: handler => handlers.delete(handler),
+  };
+
+  client = new LSPClient({
+    rootUri: fileUri(root),
+    extensions: languageServerExtensions(),
+    sanitizeHTML,
+    // rust-analyzer ou pyright indexent au démarrage : 3 s par défaut ne suffit pas.
+    timeout: 10_000,
+  }).connect(transport);
+
+  try {
+    await client.initializing;
+  } catch (err) {
+    void invoke('stop_language_server', { id });
+    throw err;
+  }
+  return client;
+}
+
+/**
+ * Extension CodeMirror qui relie l'éditeur de `path` au serveur de langage installé
+ * (complétion, survol, diagnostics, signature, aller à la définition…).
+ * null : aucun serveur prévu pour ce type de fichier.
+ */
+export async function languageServerFor(path: string): Promise<Extension | null> {
+  const languageId = languageIdOf(path);
+  const server = languageId && SERVERS[languageId];
+  if (!languageId || !server) return null;
+
+  const root = await invoke<string>('language_server_root', { language: server, path });
+  const key = `${server}|${root.toLowerCase()}`;
+  let client = clients.get(key);
+  if (!client) {
+    client = connect(key, server, root);
+    clients.set(key, client);
+    // Échec (serveur absent…) : réessayé à la prochaine ouverture, après installation.
+    client.catch(() => clients.delete(key));
+  }
+  return (await client).plugin(fileUri(path), languageId);
+}

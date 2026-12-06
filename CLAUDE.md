@@ -27,6 +27,7 @@ Cible actuelle : **Windows uniquement** (PowerShell, chemins `C:\…`).
 | Style | Tailwind CSS v4 via `@tailwindcss/vite` (pas de `tailwind.config`, juste `@import "tailwindcss"` dans `App.css`) |
 | Terminal | `@xterm/xterm` + `@xterm/addon-fit` |
 | Éditeur | `@uiw/react-codemirror` + `@codemirror/language-data` (~140 langages chargés à la demande) |
+| LSP | `@codemirror/lsp-client` (complétion, survol, diagnostics, signature) ↔ serveurs installés par l'utilisateur |
 | Icônes | `@iconify/react`, `@iconify-json/*`, `find-file-icon` |
 | Paquets | **pnpm** |
 
@@ -62,6 +63,7 @@ src/
   components/ExplorerSidebar.tsx  Arborescence repliable, rechargée à chaque révision
   components/FilePreview.tsx      Éditeur CodeMirror, sauvegarde auto (1 s) + Ctrl+S
   context/openFileContext.ts      Contexte pour demander l'ouverture d'un fichier
+  utils/languageServer.ts         Fichier → serveur de langage (un par langage et projet), transport Channel, URI façon VS Code
   utils/editorLanguages.ts        Nom de fichier → langage CodeMirror (importé à la demande), détection de l'indentation
   types/explorer.ts               Type ExplorerEntry (miroir du struct Rust)
   ExplorerIcon.tsx                Icône selon nom/type
@@ -109,13 +111,13 @@ erreurs `Result<T, String>` avec un **message en français lisible par l'utilisa
 
 ## Sécurité (non négociable)
 
-- Serveurs de langage : le webview n'envoie qu'une **clé** de `SERVERS` (`lsp.rs`), jamais un programme ni des arguments.
-
 - Tout chemin venant du webview passe par **`resolve_local_path`** : chemin Windows local absolu (lecteur),
   pas de `..`, pas de chemin réseau, puis `canonicalize`. Ne jamais ajouter une commande disque qui le contourne.
 - Périmètre : **tout le disque local**, comme le PowerShell de l'utilisateur (choix explicite pour suivre le `cd`).
   Conséquence : du code exécuté dans le webview peut lire/écrire n'importe quel fichier de l'utilisateur.
   D'où la CSP à poser et l'interdiction de charger du contenu distant ou d'injecter du HTML non fiable.
+- Serveurs de langage : le webview n'envoie qu'une **clé** de `SERVERS` (`lsp.rs`), jamais un programme ni des arguments.
+  Le Markdown des survols passe par `sanitizeHTML` (`languageServer.ts`) avant d'être affiché.
 - Capabilities (`src-tauri/capabilities/default.json`) au strict minimum ; justifier toute permission ajoutée.
 - `csp: null` dans `tauri.conf.json` : ne pas charger de contenu distant ; poser une CSP avant toute release.
 - Pas de `unwrap()`/`expect()` sur des données venant du webview ou du disque dans les commandes.
