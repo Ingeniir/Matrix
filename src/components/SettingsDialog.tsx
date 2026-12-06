@@ -48,6 +48,17 @@ import {
   type FontWeight,
 } from '../utils/settings';
 import { applyMica, readMica } from '../utils/mica';
+import {
+  BUILTIN_THEMES,
+  CUSTOM_THEMES,
+  DEFAULT_THEME_ID,
+  THEME_ID,
+  parseCustomThemes,
+  parseTheme,
+  themeFrom,
+  useActiveTheme,
+  type MatrixTheme,
+} from '../utils/theme';
 import { ZOOM_MAX, ZOOM_MIN, ZOOM_STEP, applyZoom, readZoom } from '../utils/zoom';
 
 const SECTIONS = [
@@ -137,7 +148,10 @@ export default function SettingsDialog({ onClose }: { onClose: () => void }) {
             <StartupSetting />
           </>
         ) : current === 'theme' ? (
-          <MicaSetting />
+          <>
+            <ThemeSetting />
+            <MicaSetting />
+          </>
         ) : current === 'editor' ? (
           <>
             <EditorAppearanceSetting />
@@ -1224,6 +1238,225 @@ function LanguageServerRow({ settingKey, name, program, path, missing, install, 
         <p role="alert" className="mt-2 break-words text-xs text-red-300">{installError}</p>
       )}
     </li>
+  );
+}
+
+function ThemeSetting() {
+  const active = useActiveTheme();
+  const [, setThemeId] = useTextSetting(THEME_ID);
+  const [customRaw, setCustomRaw] = useTextSetting(CUSTOM_THEMES);
+  const custom = parseCustomThemes(customRaw);
+  const [creating, setCreating] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const fileInput = useRef<HTMLInputElement>(null);
+
+  // Un thème personnel de même id est remplacé (réimport d'une version modifiée).
+  function addTheme(theme: MatrixTheme) {
+    setCustomRaw(JSON.stringify([...custom.filter(other => other.id !== theme.id), theme]));
+    setThemeId(theme.id);
+  }
+
+  function removeTheme(id: string) {
+    setCustomRaw(JSON.stringify(custom.filter(theme => theme.id !== id)));
+    if (active.id === id) setThemeId(DEFAULT_THEME_ID);
+  }
+
+  async function importTheme(file: File) {
+    setError(null);
+    if (file.size > 256 * 1024) {
+      setError('Fichier trop volumineux pour un thème (256 Kio au plus).');
+      return;
+    }
+    let theme: MatrixTheme | string;
+    try {
+      theme = parseTheme(JSON.parse(await file.text()));
+    } catch {
+      theme = "Ce fichier n'est pas du JSON valide.";
+    }
+    if (typeof theme === 'string') setError(`Import impossible : ${theme}`);
+    else if (BUILTIN_THEMES.some(builtin => builtin.id === theme.id)) setError(`Import impossible : l'id « ${theme.id} » est celui d'un thème intégré.`);
+    else addTheme(theme);
+  }
+
+  return (
+    <section aria-labelledby="theme-title">
+      <div className="flex items-center justify-between gap-4">
+        <h3 id="theme-title" className="font-medium text-slate-100">Thème</h3>
+        <div className="flex gap-2">
+          <button
+            type="button"
+            onClick={() => fileInput.current?.click()}
+            className="flex items-center gap-1.5 rounded-md border border-slate-600 px-2.5 py-1 text-slate-200 hover:border-sky-500 hover:text-sky-200"
+          >
+            <Icon icon="hugeicons:file-import" aria-hidden="true" className="size-4" />
+            Importer un thème Matrix
+          </button>
+          <button
+            type="button"
+            onClick={() => setCreating(true)}
+            className="flex items-center gap-1.5 rounded-md border border-slate-600 px-2.5 py-1 text-slate-200 hover:border-sky-500 hover:text-sky-200"
+          >
+            <Icon icon="hugeicons:add-01" aria-hidden="true" className="size-4" />
+            Créer
+          </button>
+        </div>
+        <input
+          ref={fileInput}
+          type="file"
+          accept=".json,application/json"
+          hidden
+          onChange={event => {
+            const file = event.target.files?.[0];
+            event.target.value = ''; // le même fichier pourra être réimporté
+            if (file) void importTheme(file);
+          }}
+        />
+      </div>
+      <p className="mt-1 text-slate-400">Couleurs de l'interface, de l'éditeur et du terminal.</p>
+      {error && <p role="alert" className="mt-2 break-words text-xs text-red-300">{error}</p>}
+
+      <div role="radiogroup" aria-labelledby="theme-title" className="mt-3 grid grid-cols-[repeat(auto-fill,minmax(11rem,1fr))] gap-2">
+        {[...BUILTIN_THEMES, ...custom].map(theme => (
+          <ThemeCard
+            key={theme.id}
+            theme={theme}
+            selected={theme.id === active.id}
+            onSelect={() => setThemeId(theme.id)}
+            onRemove={custom.includes(theme) ? () => removeTheme(theme.id) : undefined}
+          />
+        ))}
+      </div>
+
+      {creating && (
+        <CreateThemeDialog
+          base={active}
+          onCreate={theme => { addTheme(theme); setCreating(false); }}
+          onClose={() => setCreating(false)}
+        />
+      )}
+    </section>
+  );
+}
+
+type ThemeCardProps = { theme: MatrixTheme; selected: boolean; onSelect: () => void; onRemove?: () => void };
+
+function ThemeCard({ theme, selected, onSelect, onRemove }: ThemeCardProps) {
+  // Couleurs en style direct : l'aperçu montre le thème, pas celui qui est appliqué.
+  const { background, card, primary, foreground, border } = theme.variants.dark.colors;
+  return (
+    <div className={`group relative rounded-md border-2 ${selected ? 'border-sky-500' : 'border-transparent hover:border-slate-600'}`}>
+      <button
+        type="button"
+        role="radio"
+        aria-checked={selected}
+        title={theme.description}
+        onClick={onSelect}
+        className="block w-full overflow-hidden rounded text-left focus-visible:outline-2 focus-visible:outline-sky-400"
+        style={{ background, color: foreground }}
+      >
+        <span aria-hidden="true" className="flex h-10 gap-1.5 p-2">
+          <span className="flex-1 rounded-sm" style={{ background: card, border: `1px solid ${border}` }} />
+          <span className="w-3 rounded-full" style={{ background: primary }} />
+        </span>
+        <span className="block truncate px-2 pb-1.5 text-xs font-medium">{theme.name}</span>
+      </button>
+      {onRemove && (
+        <button
+          type="button"
+          aria-label={`Supprimer le thème ${theme.name}`}
+          onClick={onRemove}
+          className="absolute top-1 right-1 rounded bg-black/50 p-0.5 text-white opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
+        >
+          <Icon icon="hugeicons:cancel-01" aria-hidden="true" className="size-3.5" />
+        </button>
+      )}
+    </div>
+  );
+}
+
+// Couleurs de base demandées à la création ; les autres en sont déduites (`themeFrom`).
+const PALETTE_FIELDS = [
+  { name: 'background', label: 'Fond' },
+  { name: 'card', label: 'Panneaux' },
+  { name: 'muted', label: 'Survol' },
+  { name: 'border', label: 'Bordures' },
+  { name: 'foreground', label: 'Texte' },
+  { name: 'mutedForeground', label: 'Texte secondaire' },
+  { name: 'primary', label: 'Accent' },
+] as const;
+
+type CreateThemeDialogProps = { base: MatrixTheme; onCreate: (theme: MatrixTheme) => void; onClose: () => void };
+
+function CreateThemeDialog({ base, onCreate, onClose }: CreateThemeDialogProps) {
+  const [error, setError] = useState<string | null>(null);
+
+  function submit(event: SubmitEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const data = new FormData(event.currentTarget);
+    const text = (name: string) => String(data.get(name) ?? '').trim();
+    if (!text('name')) {
+      setError('Donne un nom au thème.');
+      return;
+    }
+    const [background, card, muted, border, foreground, mutedForeground, primary] = PALETTE_FIELDS.map(field => text(field.name));
+    onCreate(themeFrom(`custom-${crypto.randomUUID().slice(0, 8)}`, text('name'), 'Thème personnel.', {
+      background, card, muted, border, foreground, mutedForeground, primary,
+    }));
+  }
+
+  // <input type="color"> n'accepte que #rrggbb : rgba() ou color-mix() repartent du noir.
+  const initial = (name: (typeof PALETTE_FIELDS)[number]['name']) => {
+    const value = base.variants.dark.colors[name];
+    return /^#[0-9a-f]{6}$/i.test(value) ? value : '#000000';
+  };
+
+  return (
+    <Modal labelledBy="create-theme-title" describedBy="create-theme-hint" onClose={onClose} className="w-[min(28rem,90vw)] p-4">
+      <h3 id="create-theme-title" className="text-base font-semibold">Créer un thème</h3>
+      <p id="create-theme-hint" className="mt-1 text-slate-400">Part des couleurs du thème actuel ({base.name}).</p>
+
+      <form onSubmit={submit} noValidate className="mt-4 flex flex-col gap-3">
+        <label className="flex flex-col gap-1">
+          <span className="text-slate-200">Nom</span>
+          <input
+            name="name"
+            type="text"
+            placeholder="Mon thème"
+            autoFocus
+            autoComplete="off"
+            className="rounded-md border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-slate-100 placeholder:text-slate-500 focus:border-sky-500 focus:outline-none"
+          />
+        </label>
+        <div className="grid grid-cols-2 gap-2">
+          {PALETTE_FIELDS.map(field => (
+            <label key={field.name} className="flex items-center gap-2">
+              <input
+                name={field.name}
+                type="color"
+                defaultValue={initial(field.name)}
+                className="h-7 w-9 shrink-0 cursor-pointer rounded border border-slate-700 bg-transparent"
+              />
+              <span className="text-slate-200">{field.label}</span>
+            </label>
+          ))}
+        </div>
+
+        {error && <p role="alert" className="text-xs text-red-300">{error}</p>}
+
+        <div className="mt-2 flex justify-end gap-2">
+          <button
+            type="button"
+            onClick={onClose}
+            className="rounded-md px-3 py-1.5 text-slate-300 hover:bg-slate-700 hover:text-slate-100"
+          >
+            Annuler
+          </button>
+          <button type="submit" className="rounded-md bg-sky-600 px-3 py-1.5 font-medium text-white hover:bg-sky-500">
+            Créer
+          </button>
+        </div>
+      </form>
+    </Modal>
   );
 }
 

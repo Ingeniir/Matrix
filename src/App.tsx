@@ -10,6 +10,7 @@ import TerminalView from './components/TerminalView';
 import WorkspaceTabs, { type WorkspaceTab } from './components/WorkspaceTabs';
 import { CloseFilesContext, OpenFileContext } from './context/openFileContext';
 import { CONFIRM_KILL, useBooleanSetting } from './utils/settings';
+import { useActiveTheme, useApplyTheme } from './utils/theme';
 
 import './App.css';
 
@@ -17,6 +18,7 @@ type TabPatch = Partial<{ cwd: string | null; exited: boolean; dirty: boolean }>
 
 export default function App() {
   const nextKey = useRef(2);
+  useApplyTheme(useActiveTheme());
 
   const [tabs, setTabs] = useState<WorkspaceTab[]>([
     { kind: 'terminal', key: 1, cwd: null, exited: false },

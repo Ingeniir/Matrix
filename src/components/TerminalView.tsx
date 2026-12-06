@@ -24,6 +24,7 @@ import {
   useChoiceSetting,
   useTextSetting,
 } from '../utils/settings';
+import { DEFAULT_THEME_ID, useActiveTheme, type MatrixTheme } from '../utils/theme';
 
 // Version Nerd Font : garde les icônes d'oh-my-posh/starship et Terminal-Icons.
 const DEFAULT_FONT_FAMILY = '"JetBrainsMono Nerd Font Mono", "JetBrainsMono Nerd Font", "CaskaydiaMono Nerd Font Mono", Consolas, monospace';
@@ -58,6 +59,13 @@ const TERMINAL_THEME = {
   brightWhite: '#DCDFE4',
 };
 
+/** Couleurs du thème choisi ; les 16 couleurs ANSI restent celles du schéma ci-dessus. */
+function xtermTheme(theme: MatrixTheme) {
+  if (theme.id === DEFAULT_THEME_ID) return TERMINAL_THEME;
+  const { background, foreground, cursor, cursorAccent, selection } = theme.variants.dark.terminal;
+  return { ...TERMINAL_THEME, background, foreground, cursor, cursorAccent, selectionBackground: selection };
+}
+
 type TerminalViewProps = {
   active: boolean;
   onCwd: (cwd: string | null) => void;
@@ -85,6 +93,7 @@ export default function TerminalView({ active, onCwd, onExit, onBusy, registerIn
   const [letterSpacing] = useChoiceSetting(TERMINAL_LETTER_SPACING, LETTER_SPACINGS, '0');
   const [fontSize] = useChoiceSetting(TERMINAL_FONT_SIZE, FONT_SIZES, '14');
   const [scrollback] = useChoiceSetting(TERMINAL_SCROLLBACK, SCROLLBACKS, '1000');
+  const theme = useActiveTheme();
   // Lu au montage seulement : changer de terminal ne touche pas aux onglets ouverts.
   const [shell] = useTextSetting(TERMINAL_SHELL);
 
@@ -239,6 +248,10 @@ export default function TerminalView({ active, onCwd, onExit, onBusy, registerIn
     // Réduire l'historique efface aussitôt les lignes les plus anciennes.
     term.options.scrollback = Number(scrollback);
   }, [screenReader, cursorBlink, cursorStyle, scrollback]);
+
+  useEffect(() => {
+    if (terminal.current) terminal.current.options.theme = xtermTheme(theme);
+  }, [theme]);
 
   // Nouvelle police, taille, graisse ou espacement = cellule mesurée à nouveau : recalculer
   // colonnes et lignes, sauf onglet caché (0 px) ; le ResizeObserver s'en chargera à son affichage.
