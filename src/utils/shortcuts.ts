@@ -1,0 +1,43 @@
+import { useTextSetting } from './settings';
+
+/** Raccourcis de l'application, par catégorie des paramètres. */
+export const SHORTCUTS = [
+  { id: 'commandPalette', category: 'general', label: 'Ouvrir la palette de commandes', fallback: 'Ctrl+P' },
+] as const;
+
+export type ShortcutId = (typeof SHORTCUTS)[number]['id'];
+
+const STORAGE_KEY = 'matrix.shortcuts';
+const MODIFIERS = new Set(['Control', 'Shift', 'Alt', 'Meta', 'AltGraph']);
+
+/**
+ * Combinaison d'une frappe, au format « Ctrl+Shift+P ». null si seule une touche
+ * de modification est enfoncée (la combinaison n'est pas finie).
+ */
+export function shortcutFromEvent(event: Pick<KeyboardEvent, 'key' | 'ctrlKey' | 'shiftKey' | 'altKey' | 'metaKey'>): string | null {
+  if (MODIFIERS.has(event.key)) return null;
+  const key = event.key === ' ' ? 'Space' : event.key.length === 1 ? event.key.toUpperCase() : event.key;
+  return [event.ctrlKey && 'Ctrl', event.altKey && 'Alt', event.shiftKey && 'Shift', event.metaKey && 'Win', key]
+    .filter(Boolean)
+    .join('+');
+}
+
+/** Raccourcis modifiés : id → combinaison ('' = supprimé). Les autres gardent leur défaut. */
+function parse(raw: string): Record<string, string> {
+  try {
+    const value: unknown = JSON.parse(raw || '{}');
+    return typeof value === 'object' && value !== null ? (value as Record<string, string>) : {};
+  } catch {
+    return {};
+  }
+}
+
+/** Combinaison d'un raccourci ('' = aucun) et de quoi la changer. */
+export function useShortcut(id: ShortcutId) {
+  const [raw, setRaw] = useTextSetting(STORAGE_KEY);
+  const overrides = parse(raw);
+  const fallback = SHORTCUTS.find(shortcut => shortcut.id === id)?.fallback ?? '';
+  const value = typeof overrides[id] === 'string' ? overrides[id] : fallback;
+  const set = (next: string) => setRaw(JSON.stringify({ ...overrides, [id]: next }));
+  return [value, set] as const;
+}
