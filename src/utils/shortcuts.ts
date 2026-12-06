@@ -21,6 +21,7 @@ export const SHORTCUTS = [
   { id: 'nextTab', category: 'tabs', label: 'Onglet suivant', fallback: 'Ctrl+Shift+K' },
   { id: 'previousTab', category: 'tabs', label: 'Onglet précédent', fallback: 'Ctrl+Shift+J' },
   { id: 'splitPaneRight', category: 'panes', label: 'Diviser le terminal à droite', fallback: 'Alt+Shift+D' },
+  { id: 'splitPaneDown', category: 'panes', label: 'Diviser le terminal en bas', fallback: 'Ctrl+Shift+D' },
 ] as const;
 
 export type ShortcutId = (typeof SHORTCUTS)[number]['id'];

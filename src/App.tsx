@@ -7,7 +7,7 @@ import { joinPath } from './components/ExplorerSidebar';
 import ExplorerTabs from './components/ExplorerTabs';
 import FilePreview from './components/FilePreview';
 import TerminalView from './components/TerminalView';
-import WorkspaceTabs, { paneOf, type TerminalPane, type WorkspaceTab } from './components/WorkspaceTabs';
+import WorkspaceTabs, { paneOf, panesOf, type TerminalPane, type WorkspaceTab } from './components/WorkspaceTabs';
 import { CloseFilesContext, OpenFileContext } from './context/openFileContext';
 import { CONFIRM_KILL, PANEL_OPACITIES, PANEL_OPACITY, useBooleanSetting, useChoiceSetting } from './utils/settings';
 import { useShortcutAction } from './utils/shortcuts';
@@ -24,7 +24,7 @@ export default function App() {
   }, [panelOpacity]);
 
   const [tabs, setTabs] = useState<WorkspaceTab[]>([
-    { kind: 'terminal', key: 1, panes: [{ key: 1, cwd: null, exited: false }], focus: 1 },
+    { kind: 'terminal', key: 1, columns: [{ key: 1, panes: [{ key: 1, cwd: null, exited: false }] }], focus: 1 },
   ]);
   const [activeKey, setActiveKey] = useState<number | null>(1);
   const [lastTerminalKey, setLastTerminalKey] = useState<number | null>(1);
@@ -100,21 +100,33 @@ export default function App() {
 
   function newTerminalTab(): WorkspaceTab {
     const key = nextKey.current++;
-    return { kind: 'terminal', key, panes: [{ key, cwd: null, exited: false }], focus: key };
+    return { kind: 'terminal', key, columns: [{ key, panes: [{ key, cwd: null, exited: false }] }], focus: key };
   }
 
-  // Nouveau volet à droite du volet actif, seulement quand un terminal est affiché.
-  useShortcutAction('splitPaneRight', () => {
+  // Nouveau volet à droite (nouvelle colonne) ou en bas (même colonne) du volet actif,
+  // seulement quand un terminal est affiché.
+  // ponytail: colonnes de volets empilés, pas d'arbre de divisions comme Windows Terminal ;
+  // diviser à droite un volet empilé ajoute une colonne entière.
+  function splitPane(direction: 'right' | 'down') {
     if (activeTab?.kind !== 'terminal') return;
-    const key = nextKey.current++;
+    const pane: TerminalPane = { key: nextKey.current++, cwd: null, exited: false };
+    const columnKey = nextKey.current++;
     setTabs(current => current.map(tab => {
       if (tab.key !== activeTab.key || tab.kind !== 'terminal') return tab;
-      const index = tab.panes.findIndex(pane => pane.key === tab.focus);
-      const panes = [...tab.panes];
-      panes.splice(index + 1, 0, { key, cwd: null, exited: false });
-      return { ...tab, panes, focus: key };
+      const at = tab.columns.findIndex(column => column.panes.some(other => other.key === tab.focus));
+      const columns = [...tab.columns];
+      if (direction === 'right') {
+        columns.splice(at + 1, 0, { key: columnKey, panes: [pane] });
+      } else {
+        const panes = [...columns[at].panes];
+        panes.splice(panes.findIndex(other => other.key === tab.focus) + 1, 0, pane);
+        columns[at] = { ...columns[at], panes };
+      }
+      return { ...tab, columns, focus: pane.key };
     }));
-  });
+  }
+  useShortcutAction('splitPaneRight', () => splitPane('right'));
+  useShortcutAction('splitPaneDown', () => splitPane('down'));
 
   // Fonctionnel (setTabs(prev => …)) : TerminalView ne lit ses rappels qu'au montage.
   function updatePane(tabKey: number, paneKey: number, patch: Partial<TerminalPane> & { focus?: true }) {
@@ -124,7 +136,10 @@ export default function App() {
       return {
         ...tab,
         focus: focus ? paneKey : tab.focus,
-        panes: tab.panes.map(pane => (pane.key === paneKey ? { ...pane, ...rest } : pane)),
+        columns: tab.columns.map(column => ({
+          ...column,
+          panes: column.panes.map(pane => (pane.key === paneKey ? { ...pane, ...rest } : pane)),
+        })),
       };
     }));
   }
@@ -173,12 +188,13 @@ export default function App() {
   // Onglet affiché, avec les mêmes confirmations que sa croix (fichier modifié, processus en cours).
   // Onglet divisé : seul le volet actif se ferme (son voisin de gauche, sinon de droite, prend le focus).
   useShortcutAction('closeTab', () => {
-    if (activeTab?.kind === 'terminal' && activeTab.panes.length > 1) closePane(activeTab, activeTab.focus);
+    if (activeTab?.kind === 'terminal' && panesOf(activeTab).length > 1) closePane(activeTab, activeTab.focus);
     else if (activeKey !== null) closeTab(activeKey);
   });
 
   function closePane(tab: Extract<WorkspaceTab, { kind: 'terminal' }>, paneKey: number) {
-    const pane = tab.panes.find(other => other.key === paneKey);
+    const all = panesOf(tab);
+    const pane = all.find(other => other.key === paneKey);
     if (
       pane && !pane.exited && confirmKill && busyTerminals.current.has(paneKey) &&
       !window.confirm('Une commande est en cours dans ce volet. Fermer et arrêter le processus ?')
@@ -186,10 +202,13 @@ export default function App() {
       return;
     }
     busyTerminals.current.delete(paneKey);
-    const index = tab.panes.findIndex(other => other.key === paneKey);
-    const panes = tab.panes.filter(other => other.key !== paneKey);
-    const focus = panes[Math.max(0, index - 1)].key;
-    setTabs(current => current.map(other => (other.key === tab.key ? { ...tab, panes, focus } : other)));
+    // Le volet précédent (au-dessus, sinon colonne de gauche) prend le focus, sinon le suivant.
+    const index = all.findIndex(other => other.key === paneKey);
+    const focus = (all[index - 1] ?? all[index + 1]).key;
+    const columns = tab.columns
+      .map(column => ({ ...column, panes: column.panes.filter(other => other.key !== paneKey) }))
+      .filter(column => column.panes.length > 0);
+    setTabs(current => current.map(other => (other.key === tab.key ? { ...tab, columns, focus } : other)));
   }
 
   // Onglets fermés, le plus récent en dernier, avec leur position.
@@ -227,12 +246,12 @@ export default function App() {
     }
     if (
       closing?.kind === 'terminal' && confirmKill &&
-      closing.panes.some(pane => !pane.exited && busyTerminals.current.has(pane.key)) &&
+      panesOf(closing).some(pane => !pane.exited && busyTerminals.current.has(pane.key)) &&
       !window.confirm('Une commande est en cours dans ce terminal. Fermer et arrêter le processus ?')
     ) {
       return;
     }
-    if (closing?.kind === 'terminal') for (const pane of closing.panes) busyTerminals.current.delete(pane.key);
+    if (closing?.kind === 'terminal') for (const pane of panesOf(closing)) busyTerminals.current.delete(pane.key);
 
     const index = tabs.findIndex(tab => tab.key === key);
     const rest = tabs.filter(tab => tab.key !== key);
@@ -316,14 +335,17 @@ export default function App() {
               xterm.js ni PowerShell, et ne perd pas un brouillon non enregistré. */}
           <div className="grid min-h-0 min-w-0 flex-1 grid-rows-[minmax(0,1fr)] overflow-hidden rounded-lg border border-slate-700 bg-(--matrix-frame)">
             {tabs.map(tab => tab.kind === 'terminal' ? (
-              // Volets côte à côte, de largeurs égales ; le volet cliqué devient le volet actif.
+              // Colonnes de largeurs égales, volets empilés de hauteurs égales ;
+              // le volet cliqué devient le volet actif.
               <div
                 key={tab.key}
                 className={tab.key === activeKey
                   ? 'grid min-h-0 min-w-0 auto-cols-[minmax(0,1fr)] grid-flow-col grid-rows-[minmax(0,1fr)] divide-x divide-slate-700'
                   : 'hidden'}
               >
-                {tab.panes.map(pane => (
+                {tab.columns.map(column => (
+                <div key={column.key} className="grid min-h-0 min-w-0 auto-rows-[minmax(0,1fr)] divide-y divide-slate-700">
+                {column.panes.map(pane => (
                   <div
                     key={pane.key}
                     className="grid min-h-0 min-w-0 grid-rows-[minmax(0,1fr)]"
@@ -347,6 +369,8 @@ export default function App() {
                       }}
                     />
                   </div>
+                ))}
+                </div>
                 ))}
               </div>
             ) : (

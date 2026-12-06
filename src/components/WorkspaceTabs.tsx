@@ -9,15 +9,24 @@ import { FILE_DRAG_TYPE } from "../context/openFileContext";
 import { useShortcutAction } from "../utils/shortcuts";
 
 export type TerminalPane = { key: number; cwd: string | null; exited: boolean };
+/** Colonne de volets empilés ; `key` stable : un volet ne change jamais de parent React. */
+export type PaneColumn = { key: number; panes: TerminalPane[] };
+type TerminalTab = Extract<WorkspaceTab, { kind: 'terminal' }>;
+
+/** Volets d'un onglet de terminal, colonne par colonne, de haut en bas. */
+export function panesOf(tab: TerminalTab): TerminalPane[] {
+  return tab.columns.flatMap(column => column.panes);
+}
 
 /** Volet actif d'un onglet de terminal : son dossier nomme l'onglet et guide l'explorateur. */
-export function paneOf(tab: Extract<WorkspaceTab, { kind: 'terminal' }>): TerminalPane {
-  return tab.panes.find(pane => pane.key === tab.focus) ?? tab.panes[0];
+export function paneOf(tab: TerminalTab): TerminalPane {
+  const panes = panesOf(tab);
+  return panes.find(pane => pane.key === tab.focus) ?? panes[0];
 }
 
 export type WorkspaceTab =
-  /** Volets côte à côte (une session chacun) ; `focus` = clé du volet actif. */
-  | { kind: 'terminal'; key: number; panes: TerminalPane[]; focus: number }
+  /** Colonnes de volets (une session chacun) ; `focus` = clé du volet actif. */
+  | { kind: 'terminal'; key: number; columns: PaneColumn[]; focus: number }
   | { kind: 'editor'; key: number; path: string; dirty: boolean; preview: boolean };
 
 type WorkspaceTabsProps = {
@@ -144,7 +153,7 @@ export default function WorkspaceTabs({ tabs, activeKey, onSelect, onClose, onAd
         {tabs.map((tab, index) => {
           const active = tab.key === activeKey;
           const label = labelOf(tab);
-          const exited = tab.kind === 'terminal' && tab.panes.every(pane => pane.exited);
+          const exited = tab.kind === 'terminal' && panesOf(tab).every(pane => pane.exited);
           const preview = tab.kind === 'editor' && tab.preview;
 
           return (
