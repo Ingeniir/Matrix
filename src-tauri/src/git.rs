@@ -1,6 +1,6 @@
 use git2::{
-    Commit, ErrorCode, IndexAddOption, ObjectType, Repository, RepositoryState, Status,
-    StatusOptions,
+    Commit, DiffOptions, ErrorCode, IndexAddOption, ObjectType, Patch, Repository, RepositoryState,
+    Status, StatusOptions,
 };
 use serde::Serialize;
 use std::path::{Component, Path};
@@ -274,6 +274,128 @@ pub(crate) fn commit(path: &Path, message: &str) -> Result<(), String> {
     Ok(())
 }
 
+#[derive(Serialize, Debug, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub(crate) enum DiffLineKind {
+    Context,
+    Added,
+    Removed,
+}
+
+#[derive(Serialize, Debug)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct DiffLine {
+    pub kind: DiffLineKind,
+    /// Numéro dans l'ancienne version (absent pour une ligne ajoutée).
+    pub old: Option<u32>,
+    /// Numéro dans la nouvelle version (absent pour une ligne supprimée).
+    pub new: Option<u32>,
+    pub text: String,
+}
+
+#[derive(Serialize, Debug)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct DiffHunk {
+    /// `@@ -a,b +c,d @@ contexte`
+    pub header: String,
+    pub lines: Vec<DiffLine>,
+}
+
+#[derive(Serialize, Debug)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct FileDiff {
+    pub binary: bool,
+    pub hunks: Vec<DiffHunk>,
+    /// Vrai si des lignes ont été coupées au-delà de `MAX_DIFF_LINES`.
+    pub truncated: bool,
+}
+
+// Au-delà, l'affichage d'un tableau HTML devient lent ; le terminal reste là pour le reste.
+const MAX_DIFF_LINES: usize = 20_000;
+
+/// Différences unifiées d'un fichier (chemin relatif à la racine du dépôt) :
+/// HEAD → index si `staged`, sinon index → disque (fichiers non suivis compris).
+pub(crate) fn file_diff(path: &Path, file: &str, staged: bool) -> Result<FileDiff, String> {
+    if !is_repo_relative(file) {
+        return Err("Chemin invalide dans le dépôt.".into());
+    }
+    let repo = open_repository(path)?;
+    let error = |e: git2::Error| format!("Impossible de calculer les différences : {e}");
+
+    let mut options = DiffOptions::new();
+    options.pathspec(file).disable_pathspec_match(true);
+    let diff = if staged {
+        let head = match repo.head() {
+            Ok(head) => Some(head.peel_to_tree().map_err(error)?),
+            Err(e) if e.code() == ErrorCode::UnbornBranch => None,
+            Err(e) => return Err(error(e)),
+        };
+        repo.diff_tree_to_index(head.as_ref(), None, Some(&mut options))
+    } else {
+        options
+            .include_untracked(true)
+            .recurse_untracked_dirs(true)
+            .show_untracked_content(true);
+        repo.diff_index_to_workdir(None, Some(&mut options))
+    }
+    .map_err(error)?;
+
+    let mut result = FileDiff {
+        binary: false,
+        hunks: Vec::new(),
+        truncated: false,
+    };
+    let mut count = 0;
+    for index in 0..diff.deltas().len() {
+        let Some(patch) = Patch::from_diff(&diff, index).map_err(error)? else {
+            continue;
+        };
+        if patch.delta().flags().is_binary() {
+            result.binary = true;
+            continue;
+        }
+        for h in 0..patch.num_hunks() {
+            let (hunk, lines) = patch.hunk(h).map_err(error)?;
+            let mut out = DiffHunk {
+                header: text_of(hunk.header()),
+                lines: Vec::with_capacity(lines),
+            };
+            for l in 0..lines {
+                let line = patch.line_in_hunk(h, l).map_err(error)?;
+                // Les marqueurs « pas de saut de ligne final » ('=', '>', '<') sont ignorés.
+                let kind = match line.origin() {
+                    ' ' => DiffLineKind::Context,
+                    '+' => DiffLineKind::Added,
+                    '-' => DiffLineKind::Removed,
+                    _ => continue,
+                };
+                if count == MAX_DIFF_LINES {
+                    result.truncated = true;
+                    break;
+                }
+                count += 1;
+                out.lines.push(DiffLine {
+                    kind,
+                    old: line.old_lineno(),
+                    new: line.new_lineno(),
+                    text: text_of(line.content()),
+                });
+            }
+            result.hunks.push(out);
+            if result.truncated {
+                return Ok(result);
+            }
+        }
+    }
+    Ok(result)
+}
+
+fn text_of(bytes: &[u8]) -> String {
+    String::from_utf8_lossy(bytes)
+        .trim_end_matches(['\n', '\r'])
+        .to_string()
+}
+
 /// `git pull --ff-only` : jamais de fusion implicite ; une divergence se règle dans le terminal.
 pub(crate) fn pull(path: &Path) -> Result<(), String> {
     run_git(path, &["pull", "--ff-only"])
@@ -405,6 +527,56 @@ mod tests {
         assert_eq!(published.refname_to_id("refs/heads/essai").unwrap(), oid);
         assert!(has_upstream(dir.path()));
         pull(dir.path()).unwrap();
+    }
+
+    #[test]
+    fn diffs_a_file_against_index_and_head() {
+        let dir = tempfile::tempdir().unwrap();
+        let repo = Repository::init(dir.path()).unwrap();
+        std::fs::write(dir.path().join("a.txt"), "un\ndeux\n").unwrap();
+        stage(dir.path(), &["a.txt".into()]).unwrap();
+        let tree = repo
+            .find_tree(repo.index().unwrap().write_tree().unwrap())
+            .unwrap();
+        let sig = git2::Signature::now("test", "test@example.com").unwrap();
+        repo.commit(Some("HEAD"), &sig, &sig, "init", &tree, &[])
+            .unwrap();
+        std::fs::write(dir.path().join("a.txt"), "un\n2\n").unwrap();
+
+        let lines = |diff: FileDiff| -> Vec<(DiffLineKind, Option<u32>, Option<u32>, String)> {
+            assert!(!diff.binary && !diff.truncated);
+            diff.hunks
+                .into_iter()
+                .flat_map(|hunk| hunk.lines)
+                .map(|l| (l.kind, l.old, l.new, l.text))
+                .collect()
+        };
+        let expected = vec![
+            (DiffLineKind::Context, Some(1), Some(1), "un".to_string()),
+            (DiffLineKind::Removed, Some(2), None, "deux".to_string()),
+            (DiffLineKind::Added, None, Some(2), "2".to_string()),
+        ];
+
+        assert_eq!(
+            lines(file_diff(dir.path(), "a.txt", false).unwrap()),
+            expected
+        );
+        assert!(lines(file_diff(dir.path(), "a.txt", true).unwrap()).is_empty());
+
+        stage(dir.path(), &["a.txt".into()]).unwrap();
+        assert_eq!(
+            lines(file_diff(dir.path(), "a.txt", true).unwrap()),
+            expected
+        );
+        assert!(lines(file_diff(dir.path(), "a.txt", false).unwrap()).is_empty());
+
+        // Fichier non suivi : tout son contenu est ajouté.
+        std::fs::write(dir.path().join("b.txt"), "x\n").unwrap();
+        assert_eq!(
+            lines(file_diff(dir.path(), "b.txt", false).unwrap()),
+            vec![(DiffLineKind::Added, None, Some(1), "x".to_string())]
+        );
+        assert!(file_diff(dir.path(), "../a.txt", false).is_err());
     }
 
     #[test]

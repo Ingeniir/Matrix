@@ -1,10 +1,11 @@
-import { useEffect, useState, type DragEvent } from "react";
+import { useContext, useEffect, useState, type DragEvent } from "react";
 import { Icon } from "@iconify/react";
 
 import ExplorerIcon from "../ExplorerIcon";
 import { commitGit, getCurrentGitBranch, getGitChanges, pullGit, pushGit, stageGitPaths, unstageGitPaths } from "../api/git";
 import { GitBranch, GitChangedFile, GitChanges } from "../types/git";
 import { KIND_BADGE } from "../utils/gitDecorations";
+import { OpenDiffContext } from "../context/openFileContext";
 
 type ExplorerGitProps = {
   /** Dossier courant du terminal suivi, dans un dépôt Git. */
@@ -36,6 +37,9 @@ export default function ExplorerGit({ path, revision, onRefresh, className = "" 
   const [changes, setChanges] = useState<GitChanges | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [stageError, setStageError] = useState<string | null>(null);
+  const openDiff = useContext(OpenDiffContext);
+  // Clic sur un fichier : ses différences, côté index (HEAD → index) ou disque (index → disque).
+  const opener = (staged: boolean) => (file: string) => changes && openDiff?.(changes.root, file, staged);
 
   useEffect(() => {
     if (!path) {
@@ -166,6 +170,7 @@ export default function ExplorerGit({ path, revision, onRefresh, className = "" 
         dragType={STAGED_DRAG_TYPE}
         acceptType={UNSTAGED_DRAG_TYPE}
         onDropPath={target => apply(stageGitPaths, [target])}
+        onOpen={opener(true)}
         action={{
           icon: "hugeicons:minus-sign",
           label: "Retirer de l'index",
@@ -184,6 +189,7 @@ export default function ExplorerGit({ path, revision, onRefresh, className = "" 
           dragType={UNSTAGED_DRAG_TYPE}
           acceptType={STAGED_DRAG_TYPE}
           onDropPath={target => apply(unstageGitPaths, [target])}
+          onOpen={opener(false)}
           action={{
             icon: "hugeicons:add-01",
             label: "Indexer",
@@ -295,6 +301,7 @@ function ChangesZone({
   dragType,
   acceptType,
   onDropPath,
+  onOpen,
   action,
   className = "",
 }: {
@@ -306,6 +313,7 @@ function ChangesZone({
   /** Type accepté au dépôt : celui de l'autre zone. */
   acceptType: string;
   onDropPath: (path: string) => void;
+  onOpen: (path: string) => void;
   action: RowAction;
   className?: string;
 }) {
@@ -355,7 +363,7 @@ function ChangesZone({
       ) : files.length === 0 ? (
         <p className="px-1 py-1 text-slate-500">{empty}</p>
       ) : (
-        <GitTreeList nodes={buildTree(files)} dragType={dragType} action={action} />
+        <GitTreeList nodes={buildTree(files)} dragType={dragType} action={action} onOpen={onOpen} />
       )}
     </div>
   );
@@ -405,7 +413,7 @@ function dragProps(path: string, dragType: string) {
   };
 }
 
-type GitTreeProps = { dragType: string; action: RowAction };
+type GitTreeProps = { dragType: string; action: RowAction; onOpen: (path: string) => void };
 
 function GitTreeList({ nodes, ...props }: GitTreeProps & { nodes: GitTreeNode[] }) {
   return (
@@ -417,7 +425,7 @@ function GitTreeList({ nodes, ...props }: GitTreeProps & { nodes: GitTreeNode[] 
   );
 }
 
-function GitTreeRow({ node, dragType, action }: GitTreeProps & { node: GitTreeNode }) {
+function GitTreeRow({ node, dragType, action, onOpen }: GitTreeProps & { node: GitTreeNode }) {
   // Dossiers dépliés par défaut : on veut voir les fichiers modifiés d'emblée.
   const [open, setOpen] = useState(true);
 
@@ -430,11 +438,14 @@ function GitTreeRow({ node, dragType, action }: GitTreeProps & { node: GitTreeNo
         className="group flex min-w-0 items-center gap-2 rounded py-0.5 pl-5 pr-1 hover:bg-slate-800"
       >
         <ExplorerIcon name={node.name} isDir={false} />
-        <span
-          className={`min-w-0 flex-1 truncate ${badge.color} ${node.file.kind === "deleted" ? "line-through" : ""}`}
+        <button
+          type="button"
+          onClick={() => onOpen(node.path)}
+          aria-label={`Voir les différences : ${node.path}`}
+          className={`min-w-0 flex-1 cursor-pointer truncate text-left ${badge.color} ${node.file.kind === "deleted" ? "line-through" : ""}`}
         >
           {node.name}
-        </span>
+        </button>
         <div className="flex shrink-0 items-center gap-1">
           <span aria-label={badge.label} className={`text-xs font-semibold ${badge.color}`}>
             {badge.letter}
@@ -476,7 +487,7 @@ function GitTreeRow({ node, dragType, action }: GitTreeProps & { node: GitTreeNo
 
       {open && (
         <div className="ml-2 border-l border-slate-700 pl-3">
-          <GitTreeList nodes={node.children} dragType={dragType} action={action} />
+          <GitTreeList nodes={node.children} dragType={dragType} action={action} onOpen={onOpen} />
         </div>
       )}
     </li>

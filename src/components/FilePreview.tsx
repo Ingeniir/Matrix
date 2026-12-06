@@ -35,7 +35,7 @@ import {
 
 // Police du terminal. Posée dans le thème CodeMirror (et non en CSS externe) avec une
 // hauteur de ligne entière : l'éditeur la mesure, numéros et lignes restent alignés.
-const EDITOR_FONT = '"JetBrainsMono Nerd Font Mono", "JetBrainsMono Nerd Font", "CaskaydiaMono Nerd Font Mono", Consolas, monospace';
+export const EDITOR_FONT = '"JetBrainsMono Nerd Font Mono", "JetBrainsMono Nerd Font", "CaskaydiaMono Nerd Font Mono", Consolas, monospace';
 // Taille réglable (14 px par défaut, comme le terminal) ; interligne ≈ 1,43 arrondi au pixel.
 function fontTheme(size: number) {
   return EditorView.theme({

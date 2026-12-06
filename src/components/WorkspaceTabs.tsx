@@ -35,7 +35,9 @@ export function paneOf(tab: TerminalTab): TerminalPane {
 export type WorkspaceTab =
   /** Colonnes de volets (une session chacun) ; `focus` = clé du volet actif. */
   | { kind: 'terminal'; key: number; columns: PaneColumn[]; focus: number }
-  | { kind: 'editor'; key: number; path: string; dirty: boolean; preview: boolean };
+  | { kind: 'editor'; key: number; path: string; dirty: boolean; preview: boolean }
+  /** Différences d'un fichier du dépôt `root` ; `file` relatif, séparé par `/`. */
+  | { kind: 'diff'; key: number; root: string; file: string; staged: boolean; preview: boolean };
 
 type WorkspaceTabsProps = {
   tabs: WorkspaceTab[];
@@ -97,8 +99,22 @@ function baseName(path: string) {
 
 function labelOf(tab: WorkspaceTab) {
   if (tab.kind === 'editor') return baseName(tab.path);
+  if (tab.kind === 'diff') return `${baseName(tab.file)} (${tab.staged ? 'indexé' : 'modifications'})`;
   const { cwd } = paneOf(tab);
   return cwd ? baseName(cwd) : 'pwsh';
+}
+
+/** Chemin complet : infobulle de l'onglet et colonne de droite du sélecteur. */
+function pathOf(tab: WorkspaceTab) {
+  if (tab.kind === 'editor') return tab.path;
+  if (tab.kind === 'diff') return `${tab.root}\\${tab.file.replace(/\//g, '\\')}`;
+  return paneOf(tab).cwd ?? '';
+}
+
+function TabIcon({ tab }: { tab: WorkspaceTab }) {
+  if (tab.kind === 'terminal') return <TerminalAgentIcon agent={paneOf(tab).agent} />;
+  const name = baseName(tab.kind === 'editor' ? tab.path : tab.file);
+  return <ExplorerIcon name={name} isDir={false} className="size-4 shrink-0" />;
 }
 
 // Barre d'onglets façon VS Code : terminaux et fichiers ouverts, une croix pour
@@ -209,7 +225,7 @@ export default function WorkspaceTabs({ tabs, activeKey, onSelect, onClose, onAd
           const active = tab.key === activeKey;
           const label = labelOf(tab);
           const exited = tab.kind === 'terminal' && panesOf(tab).every(pane => pane.exited);
-          const preview = tab.kind === 'editor' && tab.preview;
+          const preview = tab.kind !== 'terminal' && tab.preview;
 
           return (
             <Fragment key={tab.key}>
@@ -228,13 +244,11 @@ export default function WorkspaceTabs({ tabs, activeKey, onSelect, onClose, onAd
                   type="button"
                   role="tab"
                   aria-selected={active}
-                  title={tab.kind === 'editor' ? tab.path : paneOf(tab).cwd ?? undefined}
+                  title={pathOf(tab) || undefined}
                   onClick={() => onSelect(tab.key)}
                   className="flex items-center gap-2 py-1.5"
                 >
-                  {tab.kind === 'editor'
-                    ? <ExplorerIcon name={label} isDir={false} className="size-4" />
-                    : <TerminalAgentIcon agent={paneOf(tab).agent} />}
+                  <TabIcon tab={tab} />
                   <span className={exited ? 'italic text-slate-500' : preview ? 'italic' : undefined}>
                     {label}
                     {exited && ' (terminé)'}
@@ -486,13 +500,9 @@ function TabSwitcher({ tabs, selected, onMove, onPick, onClose }: TabSwitcherPro
                 index === selected ? 'bg-sky-700 text-white' : 'text-slate-300 hover:bg-slate-700'
               }`}
             >
-              {tab.kind === 'editor'
-                ? <ExplorerIcon name={label} isDir={false} className="size-4 shrink-0" />
-                : <TerminalAgentIcon agent={paneOf(tab).agent} />}
+              <TabIcon tab={tab} />
               <span className="truncate">{label}</span>
-              <span className="ml-auto truncate text-xs opacity-60">
-                {tab.kind === 'editor' ? tab.path : paneOf(tab).cwd ?? ''}
-              </span>
+              <span className="ml-auto truncate text-xs opacity-60">{pathOf(tab)}</span>
             </li>
           );
         })}

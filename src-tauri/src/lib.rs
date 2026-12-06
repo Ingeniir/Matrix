@@ -49,6 +49,7 @@ pub fn run() {
             stage_git_paths,
             unstage_git_paths,
             commit_git,
+            get_git_file_diff,
             pull_git,
             push_git,
             list_project_entries,
@@ -254,6 +255,13 @@ fn unstage_git_paths(path: String, paths: Vec<String>) -> Result<(), String> {
 fn commit_git(path: String, message: String) -> Result<(), String> {
     resolve_local_path(path.clone())?;
     git::commit(std::path::Path::new(&path), &message)
+}
+
+/// `file` : relatif à la racine du dépôt, revalidé par `git::file_diff`.
+#[tauri::command]
+fn get_git_file_diff(path: String, file: String, staged: bool) -> Result<git::FileDiff, String> {
+    resolve_local_path(path.clone())?;
+    git::file_diff(std::path::Path::new(&path), &file, staged)
 }
 
 /// Thread dédié : l'échange réseau ne fige pas l'interface.

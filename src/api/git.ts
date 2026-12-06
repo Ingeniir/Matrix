@@ -1,5 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
-import { GitBranch, GitChanges } from "../types/git";
+import { FileDiff, GitBranch, GitChanges } from "../types/git";
 
 export async function getIsGitRepository(path: string): Promise<boolean> {
   return invoke<boolean>("get_is_git_repository", { path });
@@ -27,6 +27,11 @@ export async function unstageGitPaths(path: string, paths: string[]): Promise<vo
 /** Committe l'index ; `message` = résumé, ligne vide, description. */
 export async function commitGit(path: string, message: string): Promise<void> {
   return invoke<void>("commit_git", { path, message });
+}
+
+/** Différences de `file` (relatif à la racine) : HEAD → index si `staged`, sinon index → disque. */
+export async function getGitFileDiff(path: string, file: string, staged: boolean): Promise<FileDiff> {
+  return invoke<FileDiff>("get_git_file_diff", { path, file, staged });
 }
 
 /** `git pull --ff-only` du dépôt qui contient `path`. */
