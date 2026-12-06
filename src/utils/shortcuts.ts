@@ -9,6 +9,7 @@ export const SHORTCUT_CATEGORIES = [
   { id: 'panes', label: 'Volets' },
   { id: 'terminal', label: 'Terminal' },
   { id: 'view', label: 'Affichage' },
+  { id: 'editor', label: 'Éditeur' },
 ] as const;
 
 /** Raccourcis de l'application, par section. */
@@ -37,6 +38,7 @@ export const SHORTCUTS = [
   { id: 'resetZoom', category: 'view', label: 'Réinitialiser le zoom', fallback: 'Ctrl+0' },
   { id: 'toggleExplorer', category: 'view', label: "Afficher / masquer l'explorateur", fallback: 'Ctrl+B' },
   { id: 'toggleHiddenFiles', category: 'view', label: 'Afficher / masquer les fichiers cachés', fallback: 'Ctrl+Shift+.' },
+  { id: 'undo', category: 'editor', label: 'Annuler', fallback: 'Ctrl+Z' },
   { id: 'toggleExplorerFocus', category: 'view', label: "Aller à l'explorateur / revenir", fallback: 'Ctrl+Shift+E' },
 ] as const;
 

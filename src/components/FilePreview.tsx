@@ -2,12 +2,14 @@ import { useEffect, useState, useRef, useCallback, useMemo, type RefObject } fro
 import { invoke } from '@tauri-apps/api/core';
 
 import { indentUnit } from '@codemirror/language';
-import CodeMirror, { EditorState, EditorView, Facet, type Extension } from '@uiw/react-codemirror';
+import { undo } from '@codemirror/commands';
+import CodeMirror, { EditorState, EditorView, Facet, Prec, type Extension } from '@uiw/react-codemirror';
 import { DEFAULT_EDITOR_THEME, EDITOR_THEMES, EDITOR_THEME_KEYS } from '../utils/editorThemes';
 import { Vim, vim } from '@replit/codemirror-vim';
 import type { ExplorerEntry } from '../types/explorer';
 import { detectIndent, findLanguage } from '../utils/editorLanguages';
 import { formatWithLanguageServer, languageIdOf, languageServerFor } from '../utils/languageServer';
+import { shortcutFromEvent, useShortcut } from '../utils/shortcuts';
 import {
   autoSaveDelay,
   CUSTOM_FORMATTER,
@@ -152,6 +154,31 @@ const frenchPhrases = EditorState.phrases.of({
 });
 
 // Une tabulation s'affiche sur 4 colonnes ; l'unité insérée suit le fichier (detectIndent).
+// Raccourcis de l'éditeur réglés dans les paramètres (combinaison → commande CodeMirror).
+// Les touches par défaut de CodeMirror qui ne sont plus assignées sont avalées : un raccourci
+// changé ou supprimé ne reste pas actif sous son ancienne touche.
+const CODEMIRROR_DEFAULTS = ['Ctrl+Z'];
+
+function editorShortcuts(bindings: [string, (view: EditorView) => boolean][]): Extension {
+  return Prec.highest(EditorView.domEventHandlers({
+    keydown(event, view) {
+      const combo = shortcutFromEvent(event);
+      if (!combo) return false;
+      const command = bindings.find(([shortcut]) => shortcut === combo)?.[1];
+      if (command) {
+        command(view);
+        event.preventDefault();
+        return true;
+      }
+      if (CODEMIRROR_DEFAULTS.includes(combo)) {
+        event.preventDefault();
+        return true;
+      }
+      return false;
+    },
+  }));
+}
+
 const baseExtensions = [tooltipTheme, frenchPhrases, EditorState.tabSize.of(4)];
 
 type Preview =
@@ -309,19 +336,22 @@ export default function FilePreview({ path, active, revision, onDirtyChange, onC
   const delay = autoSaveDelay(delaySetting);
   // Rempli après la définition de `save` ; lu par les commandes « : » au moment de l'appel.
   const vimRef = useRef<VimActions>({ save: async () => false, close: () => {} });
+  const [undoKey] = useShortcut('undo');
+  const shortcuts = useMemo(() => editorShortcuts([[undoKey, undo]]), [undoKey]);
   // Référence stable : un nouveau tableau à chaque rendu reconfigurerait l'éditeur à chaque frappe.
   const extensions = useMemo(
     () => [
       // Vim en tête : ses touches doivent passer avant les autres raccourcis.
       ...(vimMode ? [vim({ status: true }), vimActions.of(vimRef)] : []),
       ...baseExtensions,
+      shortcuts,
       font,
       ...(wordWrap ? [EditorView.lineWrapping] : []),
       indentUnit.of(indent),
       ...(language ? [language] : []),
       ...(lsp.extension ? [lsp.extension] : []),
     ],
-    [vimMode, font, wordWrap, indent, language, lsp.extension],
+    [vimMode, shortcuts, font, wordWrap, indent, language, lsp.extension],
   );
 
   // Dernier état connu, lu par la vérification du disque sans la relancer à chaque frappe.
