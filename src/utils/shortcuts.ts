@@ -15,6 +15,7 @@ export const SHORTCUTS = [
   { id: 'openSettings', category: 'general', label: 'Ouvrir les paramètres', fallback: 'Ctrl+,' },
   { id: 'newTab', category: 'tabs', label: 'Nouvel onglet de terminal', fallback: 'Ctrl+T' },
   { id: 'newEditorTab', category: 'tabs', label: "Nouvel onglet d'éditeur", fallback: 'Ctrl+E' },
+  { id: 'closeTab', category: 'tabs', label: "Fermer l'onglet", fallback: 'Ctrl+W' },
   { id: 'nextTab', category: 'tabs', label: 'Onglet suivant', fallback: 'Ctrl+Shift+K' },
   { id: 'previousTab', category: 'tabs', label: 'Onglet précédent', fallback: 'Ctrl+Shift+J' },
 ] as const;

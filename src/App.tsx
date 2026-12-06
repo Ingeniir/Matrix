@@ -144,6 +144,11 @@ export default function App() {
     selectTab(tab.key, [tab]);
   }
 
+  // Onglet affiché, avec les mêmes confirmations que sa croix (fichier modifié, processus en cours).
+  useShortcutAction('closeTab', () => {
+    if (activeKey !== null) closeTab(activeKey);
+  });
+
   function closeTab(key: number, force = false) {
     const closing = tabs.find(tab => tab.key === key);
     if (
