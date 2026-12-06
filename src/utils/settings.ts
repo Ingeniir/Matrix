@@ -100,6 +100,41 @@ export function isLanguageServerEnabled(key: string) {
   return localStorage.getItem(languageServerSetting(key)) !== 'false';
 }
 
+/** Serveur de langage ajouté par l'utilisateur (commande lancée par `start_custom_language_server`). */
+export type CustomLanguageServer = {
+  id: string;
+  name: string;
+  command: string;
+  args: string;
+  /** Sans point, en minuscules. */
+  extensions: string[];
+  languageId: string;
+  rootMarkers: string[];
+};
+
+export const CUSTOM_LANGUAGE_SERVERS = 'matrix.editor.customLanguageServers';
+
+/** Clé de l'interrupteur d'un serveur ajouté (voir `languageServerSetting`). */
+export function customServerKey(server: CustomLanguageServer) {
+  return `custom-${server.id}`;
+}
+
+/** Serveurs ajoutés ; les entrées illisibles ou incomplètes sont ignorées. */
+export function parseCustomServers(raw: string): CustomLanguageServer[] {
+  const strings = (value: unknown): value is string[] =>
+    Array.isArray(value) && value.every(item => typeof item === 'string');
+  try {
+    const value: unknown = JSON.parse(raw || '[]');
+    if (!Array.isArray(value)) return [];
+    return value.filter((item): item is CustomLanguageServer =>
+      typeof item === 'object' && item !== null
+      && ['id', 'name', 'command', 'args', 'languageId'].every(field => typeof item[field] === 'string')
+      && strings(item.extensions) && strings(item.rootMarkers));
+  } catch {
+    return [];
+  }
+}
+
 // Prévenir les composants qui lisent un réglage quand un autre le modifie.
 const CHANGE_EVENT = 'matrix-setting-change';
 

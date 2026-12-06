@@ -3,7 +3,12 @@ import { getIndentUnit, indentUnit } from '@codemirror/language';
 import { LSPClient, LSPPlugin, languageServerExtensions, type Transport } from '@codemirror/lsp-client';
 import type { EditorView, Extension } from '@uiw/react-codemirror';
 
-import { isLanguageServerEnabled } from './settings';
+import {
+  CUSTOM_LANGUAGE_SERVERS,
+  customServerKey,
+  isLanguageServerEnabled,
+  parseCustomServers,
+} from './settings';
 
 // Extension → identifiant de langage LSP.
 const LANGUAGE_IDS: Record<string, string> = {
@@ -67,7 +72,11 @@ export function sanitizeHTML(html: string): string {
 // quand son dernier onglet se ferme demanderait de compter les fichiers ouverts.
 const clients = new Map<string, Promise<LSPClient>>();
 
-async function connect(key: string, server: string, root: string): Promise<LSPClient> {
+async function connect(
+  key: string,
+  root: string,
+  start: (output: Channel<string>) => Promise<number>,
+): Promise<LSPClient> {
   const handlers = new Set<(message: string) => void>();
   const output = new Channel<string>();
   let client: LSPClient | undefined;
@@ -82,7 +91,7 @@ async function connect(key: string, server: string, root: string): Promise<LSPCl
     for (const handler of handlers) handler(message);
   };
 
-  const id = await invoke<number>('start_language_server', { language: server, root, output });
+  const id = await start(output);
 
   // Écritures chaînées : l'ordre des messages JSON-RPC doit être préservé.
   let pending = Promise.resolve();
@@ -119,15 +128,35 @@ async function connect(key: string, server: string, root: string): Promise<LSPCl
  * null : aucun serveur prévu pour ce type de fichier.
  */
 export async function languageServerFor(path: string): Promise<Extension | null> {
-  const languageId = languageIdOf(path);
-  const server = languageId && SERVERS[languageId];
-  if (!languageId || !server || !isLanguageServerEnabled(server)) return null;
+  // Un serveur ajouté par l'utilisateur passe avant celui prévu pour l'extension.
+  const extension = /\.([^.\/]+)$/.exec(path)?.[1].toLowerCase() ?? '';
+  const custom = parseCustomServers(localStorage.getItem(CUSTOM_LANGUAGE_SERVERS) ?? '')
+    .find(server => server.extensions.includes(extension) && isLanguageServerEnabled(customServerKey(server)));
 
-  const root = await invoke<string>('language_server_root', { language: server, path });
+  let languageId: string;
+  let server: string;
+  let root: string;
+  let start: (output: Channel<string>) => Promise<number>;
+  if (custom) {
+    languageId = custom.languageId;
+    server = customServerKey(custom);
+    root = await invoke<string>('language_server_root', { language: languageId, path, markers: custom.rootMarkers });
+    const { command, args } = custom;
+    start = output => invoke<number>('start_custom_language_server', { command, args, root, output });
+  } else {
+    const id = languageIdOf(path);
+    const key = id && SERVERS[id];
+    if (!id || !key || !isLanguageServerEnabled(key)) return null;
+    languageId = id;
+    server = key;
+    root = await invoke<string>('language_server_root', { language: key, path });
+    start = output => invoke<number>('start_language_server', { language: key, root, output });
+  }
+
   const key = `${server}|${root.toLowerCase()}`;
   let client = clients.get(key);
   if (!client) {
-    client = connect(key, server, root);
+    client = connect(key, root, start);
     clients.set(key, client);
     // Échec (serveur absent…) : réessayé à la prochaine ouverture, après installation.
     client.catch(() => clients.delete(key));

@@ -181,7 +181,7 @@ pub(crate) fn format_custom(command: &str, path: &Path, text: &str) -> Result<St
 const FILE: &str = "{file}";
 
 /// Découpe une ligne de commande : espaces entre les mots, guillemets doubles pour les grouper.
-fn split_command(command: &str) -> Result<Vec<String>, String> {
+pub(crate) fn split_command(command: &str) -> Result<Vec<String>, String> {
     let mut words = Vec::new();
     let mut word: Option<String> = None;
     let mut quoted = false;

@@ -148,11 +148,21 @@ fn server(key: &str) -> Result<&'static Server, String> {
 /// Dossier du projet d'un fichier : le plus proche contenant un marqueur du langage,
 /// sinon un dépôt Git, sinon le dossier du fichier.
 pub(crate) fn project_root(key: &str, file: &Path) -> Result<PathBuf, String> {
-    let server = server(key)?;
+    root_with(server(key)?.markers, file)
+}
+
+/// Même recherche avec les marqueurs d'un serveur ajouté par l'utilisateur.
+fn root_with<S: AsRef<str>>(markers: &[S], file: &Path) -> Result<PathBuf, String> {
     let start = file
         .parent()
         .ok_or("Ce fichier n'a pas de dossier parent.")?;
-    for markers in [server.markers, &[".git"]] {
+    // Un marqueur reste un nom de fichier : pas de chemin ni de remontée (`..`).
+    let markers: Vec<&str> = markers
+        .iter()
+        .map(AsRef::as_ref)
+        .filter(|marker| !marker.is_empty() && !marker.contains(['\\', '/']) && *marker != "..")
+        .collect();
+    for markers in [markers.as_slice(), &[".git"]] {
         if let Some(dir) = start
             .ancestors()
             .find(|dir| markers.iter().any(|marker| dir.join(marker).exists()))
@@ -247,11 +257,21 @@ impl LanguageServerState {
     }
 }
 
+/// `markers` : ceux d'un serveur ajouté par l'utilisateur, à la place de ceux du langage.
 #[tauri::command]
-pub fn language_server_root(language: String, path: String) -> Result<String, String> {
+pub fn language_server_root(
+    language: String,
+    path: String,
+    markers: Option<Vec<String>>,
+) -> Result<String, String> {
     crate::resolve_local_path(path.clone())?;
     // Chemin validé tel quel : la forme \\?\ canonique ferait des URI que les serveurs refusent.
-    project_root(&language, Path::new(&path)).map(|root| root.to_string_lossy().into_owned())
+    let file = Path::new(&path);
+    match markers {
+        Some(markers) => root_with(&markers, file),
+        None => project_root(&language, file),
+    }
+    .map(|root| root.to_string_lossy().into_owned())
 }
 
 /// Lance le serveur du langage dans `root`. Chaque message reçu part dans `output` ;
@@ -275,11 +295,41 @@ pub fn start_language_server(
                 server.install
             )
         })?;
+    spawn(&state, &program, args, &root, output)
+}
 
+/// Serveur ajouté par l'utilisateur dans les paramètres : commande et arguments saisis.
+/// Pas de nouveau pouvoir pour le webview : `write_terminal` exécute déjà ce qu'il veut.
+#[tauri::command]
+pub fn start_custom_language_server(
+    state: State<'_, LanguageServerState>,
+    command: String,
+    args: String,
+    root: String,
+    output: Channel<String>,
+) -> Result<u32, String> {
+    crate::resolve_local_path(root.clone())?;
+    let command = command.trim();
+    let program = if command.contains(['\\', '/']) {
+        PathBuf::from(command)
+    } else {
+        find_program(command).ok_or_else(|| format!("{command} est introuvable dans le PATH."))?
+    };
+    let args = crate::formatter::split_command(&args)?;
+    spawn(&state, &program, &args, &root, output)
+}
+
+fn spawn<S: AsRef<std::ffi::OsStr>>(
+    state: &State<'_, LanguageServerState>,
+    program: &Path,
+    args: &[S],
+    root: &str,
+    output: Channel<String>,
+) -> Result<u32, String> {
     const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-    let mut child = Command::new(&program)
+    let mut child = Command::new(program)
         .args(args)
-        .current_dir(&root)
+        .current_dir(root)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
@@ -440,13 +490,30 @@ mod tests {
     }
 
     #[test]
+    fn custom_markers_find_the_root_but_never_leave_it() {
+        let dir = tempfile::tempdir().unwrap();
+        let project = dir.path().join("zig");
+        let src = project.join("src");
+        std::fs::create_dir_all(&src).unwrap();
+        std::fs::write(project.join("build.zig"), "").unwrap();
+        let file = src.join("main.zig");
+
+        assert_eq!(root_with(&["build.zig"], &file).unwrap(), project);
+        // Chemins et `..` ignorés : sans marqueur valable, le dossier du fichier.
+        assert_eq!(root_with(&["..", r"..\build.zig", ""], &file).unwrap(), src);
+    }
+
+    #[test]
     fn every_server_is_listed_with_what_would_be_launched() {
         let listed = list_language_servers();
         assert_eq!(listed.len(), SERVERS.len());
         for info in listed {
             // Trouvé = un des candidats, avec un chemin absolu ; sinon ni l'un ni l'autre.
             assert_eq!(info.program.is_some(), info.path.is_some());
-            assert!(info.program.is_none_or(|name| info.candidates.contains(&name)));
+            assert!(
+                info.program
+                    .is_none_or(|name| info.candidates.contains(&name))
+            );
             assert!(info.path.is_none_or(|path| Path::new(&path).is_absolute()));
         }
         assert!(locate_program("cmd".into()).is_some());

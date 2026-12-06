@@ -1,6 +1,6 @@
 import { Icon } from '@iconify/react';
 import { invoke } from '@tauri-apps/api/core';
-import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react';
 
 import { Modal } from '../ui/Modal';
 import {
@@ -12,6 +12,8 @@ import {
   CURSOR_STYLE,
   CURSOR_STYLES,
   CUSTOM_FORMATTER,
+  CUSTOM_LANGUAGE_SERVERS,
+  customServerKey,
   EDITOR_AUTO_SAVE,
   EDITOR_AUTO_SAVE_DELAY,
   EDITOR_FONT_SIZE,
@@ -28,6 +30,7 @@ import {
   LANGUAGE_SERVER_FORMATTER,
   LETTER_SPACINGS,
   NO_FORMATTER,
+  parseCustomServers,
   parseFormatters,
   SCREEN_READER_MODE,
   SCROLLBACKS,
@@ -41,6 +44,7 @@ import {
   useChoiceSetting,
   useTextSetting,
   type CursorStyle,
+  type CustomLanguageServer,
   type FontWeight,
 } from '../utils/settings';
 import { ZOOM_MAX, ZOOM_MIN, ZOOM_STEP, applyZoom, readZoom } from '../utils/zoom';
@@ -922,6 +926,13 @@ function LanguageServersSetting() {
   // null pendant la recherche dans le PATH.
   const [servers, setServers] = useState<LanguageServerInfo[] | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [stored, setStored] = useTextSetting(CUSTOM_LANGUAGE_SERVERS);
+  const custom = parseCustomServers(stored);
+  const [adding, setAdding] = useState(false);
+
+  function save(next: CustomLanguageServer[]) {
+    setStored(JSON.stringify(next));
+  }
 
   useEffect(() => {
     let active = true;
@@ -933,7 +944,17 @@ function LanguageServersSetting() {
 
   return (
     <section aria-labelledby="language-servers-title">
-      <h3 id="language-servers-title" className="font-medium text-slate-100">Serveurs de langage</h3>
+      <div className="flex items-center justify-between gap-4">
+        <h3 id="language-servers-title" className="font-medium text-slate-100">Serveurs de langage</h3>
+        <button
+          type="button"
+          onClick={() => setAdding(true)}
+          className="flex items-center gap-1.5 rounded-md border border-slate-600 px-2.5 py-1 text-slate-200 hover:border-sky-500 hover:text-sky-200"
+        >
+          <Icon icon="hugeicons:add-01" aria-hidden="true" className="size-4" />
+          Ajouter
+        </button>
+      </div>
       <p id="language-servers-hint" className="mt-1 text-slate-400">
         Complétion, survol, diagnostics et formatage. Cherchés dans le PATH ; un changement s'applique aux fichiers ouverts ensuite.
       </p>
@@ -952,9 +973,146 @@ function LanguageServersSetting() {
               missing={`Introuvable. Installer : ${server.install}`}
             />
           ))}
+          {custom.map(server => (
+            <CustomServerRow
+              key={server.id}
+              server={server}
+              onRemove={() => save(custom.filter(item => item.id !== server.id))}
+            />
+          ))}
         </ul>
       )}
+
+      {adding && (
+        <AddLanguageServerDialog
+          onAdd={server => { save([...custom, server]); setAdding(false); }}
+          onClose={() => setAdding(false)}
+        />
+      )}
     </section>
+  );
+}
+
+// Serveur ajouté : chemin cherché dans le PATH, comme au lancement.
+function CustomServerRow({ server, onRemove }: { server: CustomLanguageServer; onRemove: () => void }) {
+  const [path, setPath] = useState<string | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    invoke<string | null>('locate_program', { name: server.command })
+      .then(found => { if (active) setPath(found); })
+      .catch(() => { if (active) setPath(null); });
+    return () => { active = false; };
+  }, [server.command]);
+
+  const extensions = server.extensions.map(extension => `.${extension}`).join(', ');
+
+  return (
+    <LanguageServerRow
+      settingKey={customServerKey(server)}
+      name={`${server.name} (${extensions})`}
+      program={[server.command, server.args].filter(Boolean).join(' ')}
+      path={path}
+      missing={`${server.command} est introuvable dans le PATH.`}
+    >
+      <button
+        type="button"
+        aria-label={`Retirer le serveur ${server.name}`}
+        title="Retirer"
+        onClick={onRemove}
+        className="grid size-7 shrink-0 place-items-center rounded-full text-slate-400 hover:bg-slate-700 hover:text-slate-100"
+      >
+        <Icon icon="hugeicons:cancel-01" aria-hidden="true" className="size-4" />
+      </button>
+    </LanguageServerRow>
+  );
+}
+
+// Liste saisie « zig, .zon build.zig » → ["zig", "zon", …] (séparateurs : virgules et espaces).
+function splitList(text: string, dropDots = false) {
+  return text.split(/[\s,]+/).map(item => (dropDots ? item.replace(/^\.+/, '') : item).trim()).filter(Boolean);
+}
+
+const SERVER_FIELDS = [
+  { name: 'name', label: 'Nom', placeholder: 'Zig', required: true },
+  { name: 'command', label: 'Commande', placeholder: 'zls', required: true },
+  { name: 'args', label: 'Arguments', placeholder: '--stdio', required: false },
+  { name: 'extensions', label: 'Extensions de fichier', placeholder: 'zig, zon', required: true },
+  { name: 'languageId', label: 'Identifiant de langage LSP', placeholder: 'zig', required: true },
+  { name: 'rootMarkers', label: 'Marqueurs de racine', placeholder: 'build.zig', required: false },
+] as const;
+
+type AddLanguageServerDialogProps = {
+  onAdd: (server: CustomLanguageServer) => void;
+  onClose: () => void;
+};
+
+function AddLanguageServerDialog({ onAdd, onClose }: AddLanguageServerDialogProps) {
+  const [error, setError] = useState<string | null>(null);
+
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const data = new FormData(event.currentTarget);
+    const text = (name: string) => String(data.get(name) ?? '').trim();
+    const extensions = splitList(text('extensions').toLowerCase(), true);
+    if (!text('name') || !text('command') || !text('languageId') || extensions.length === 0) {
+      setError('Nom, commande, extensions et identifiant de langage sont obligatoires.');
+      return;
+    }
+    onAdd({
+      id: crypto.randomUUID(),
+      name: text('name'),
+      command: text('command'),
+      args: text('args'),
+      extensions,
+      languageId: text('languageId'),
+      rootMarkers: splitList(text('rootMarkers')),
+    });
+  }
+
+  return (
+    <Modal labelledBy="add-server-title" describedBy="add-server-hint" onClose={onClose} className="w-[min(32rem,90vw)] p-4">
+      <h3 id="add-server-title" className="text-base font-semibold">Ajouter un serveur de langage</h3>
+      <p id="add-server-hint" className="mt-1 text-slate-400">
+        Le serveur doit parler LSP sur son entrée et sa sortie standard. Il remplace celui prévu pour ces extensions.
+      </p>
+
+      <form onSubmit={submit} noValidate className="mt-4 flex flex-col gap-3">
+        {SERVER_FIELDS.map((field, index) => (
+          <label key={field.name} className="flex flex-col gap-1">
+            <span className="text-slate-200">
+              {field.label}
+              {!field.required && <span className="text-slate-500"> (facultatif)</span>}
+            </span>
+            <input
+              name={field.name}
+              type="text"
+              placeholder={field.placeholder}
+              required={field.required}
+              autoFocus={index === 0}
+              spellCheck={false}
+              autoComplete="off"
+              className="rounded-md border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-slate-100 placeholder:text-slate-500 focus:border-sky-500 focus:outline-none"
+            />
+          </label>
+        ))}
+
+        {error && <p role="alert" className="text-xs text-red-300">{error}</p>}
+
+        <div className="mt-2 flex justify-end gap-2">
+          <button
+            type="button"
+            onClick={onClose}
+            className="rounded-md px-3 py-1.5 text-slate-300 hover:bg-slate-700 hover:text-slate-100"
+          >
+            Annuler
+          </button>
+          <button type="submit" className="rounded-md bg-sky-600 px-3 py-1.5 font-medium text-white hover:bg-sky-500">
+            Ajouter
+          </button>
+        </div>
+      </form>
+    </Modal>
   );
 }
 
