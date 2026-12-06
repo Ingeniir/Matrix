@@ -5,6 +5,8 @@ export const ZOOM_MAX = 2;
 export const ZOOM_STEP = 0.1;
 
 const STORAGE_KEY = 'matrix.zoom';
+/** Émis avec le nouveau niveau à chaque zoom appliqué (paramètres ou raccourci). */
+export const ZOOM_EVENT = 'matrix-zoom';
 
 function clamp(value: number) {
   // Arrondi au pas : 1.1000000001 ne doit pas s'afficher « 110,0000001 % ».
@@ -26,5 +28,6 @@ export async function applyZoom(value: number): Promise<number> {
   const zoom = clamp(value);
   await getCurrentWebview().setZoom(zoom);
   localStorage.setItem(STORAGE_KEY, String(zoom));
+  window.dispatchEvent(new CustomEvent(ZOOM_EVENT, { detail: zoom }));
   return zoom;
 }

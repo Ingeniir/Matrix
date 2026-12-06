@@ -65,7 +65,7 @@ import {
   useActiveTheme,
   type MatrixTheme,
 } from '../utils/theme';
-import { ZOOM_MAX, ZOOM_MIN, ZOOM_STEP, applyZoom, readZoom } from '../utils/zoom';
+import { ZOOM_EVENT, ZOOM_MAX, ZOOM_MIN, ZOOM_STEP, applyZoom, readZoom } from '../utils/zoom';
 
 const SECTIONS = [
   { id: 'general', label: 'Général', icon: 'hugeicons:settings-02' },
@@ -197,6 +197,13 @@ function ZoomSetting() {
     const onCommit = () => commit(Number(input.value));
     input.addEventListener('change', onCommit);
     return () => input.removeEventListener('change', onCommit);
+  }, []);
+
+  // Zoom changé au clavier (Ctrl+= / Ctrl+-) pendant que les paramètres sont ouverts.
+  useEffect(() => {
+    const onZoom = (event: Event) => setZoom((event as CustomEvent<number>).detail);
+    window.addEventListener(ZOOM_EVENT, onZoom);
+    return () => window.removeEventListener(ZOOM_EVENT, onZoom);
   }, []);
 
   const percent = Math.round(zoom * 100);

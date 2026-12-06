@@ -12,6 +12,7 @@ import { CloseFilesContext, OpenFileContext } from './context/openFileContext';
 import { CONFIRM_KILL, HIDE_HIDDEN_FILES, PANEL_OPACITIES, PANEL_OPACITY, useBooleanSetting, useChoiceSetting } from './utils/settings';
 import { useShortcutAction } from './utils/shortcuts';
 import { useActiveTheme, useApplyTheme } from './utils/theme';
+import { ZOOM_STEP, applyZoom, readZoom } from './utils/zoom';
 
 import './App.css';
 
@@ -40,6 +41,9 @@ export default function App() {
   const [revision, setRevision] = useState(0);
   const [explorerVisible, setExplorerVisible] = useState(true);
   useShortcutAction('toggleExplorer', () => setExplorerVisible(visible => !visible));
+  // Même zoom natif que les paramètres, d'un pas (10 %), borné à 50–200 %.
+  useShortcutAction('zoomIn', () => void applyZoom(readZoom() + ZOOM_STEP).catch(() => {}));
+  useShortcutAction('zoomOut', () => void applyZoom(readZoom() - ZOOM_STEP).catch(() => {}));
   // Même réglage que « Masquer les fichiers cachés » des paramètres.
   const [hideHidden, setHideHidden] = useBooleanSetting(HIDE_HIDDEN_FILES, false);
   useShortcutAction('toggleHiddenFiles', () => setHideHidden(!hideHidden));

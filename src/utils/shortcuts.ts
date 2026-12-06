@@ -32,6 +32,8 @@ export const SHORTCUTS = [
   { id: 'swapPaneUp', category: 'panes', label: 'Échanger avec le volet du haut', fallback: 'Ctrl+Alt+ArrowUp' },
   { id: 'swapPaneDown', category: 'panes', label: 'Échanger avec le volet du bas', fallback: 'Ctrl+Alt+ArrowDown' },
   { id: 'clearTerminal', category: 'terminal', label: 'Effacer le terminal', fallback: 'Ctrl+Shift+R' },
+  { id: 'zoomIn', category: 'view', label: 'Zoom avant', fallback: 'Ctrl+=' },
+  { id: 'zoomOut', category: 'view', label: 'Zoom arrière', fallback: 'Ctrl+-' },
   { id: 'toggleExplorer', category: 'view', label: "Afficher / masquer l'explorateur", fallback: 'Ctrl+B' },
   { id: 'toggleHiddenFiles', category: 'view', label: 'Afficher / masquer les fichiers cachés', fallback: 'Ctrl+Shift+.' },
   { id: 'toggleExplorerFocus', category: 'view', label: "Aller à l'explorateur / revenir", fallback: 'Ctrl+Shift+E' },
