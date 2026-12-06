@@ -9,7 +9,14 @@ import { Modal } from "../ui/Modal";
 import { FILE_DRAG_TYPE } from "../context/openFileContext";
 import { runCommand, useShortcutAction, type ShortcutId } from "../utils/shortcuts";
 
-export type TerminalPane = { key: number; cwd: string | null; exited: boolean };
+export type TerminalAgent = 'claude' | 'codex';
+
+export type TerminalPane = {
+  key: number;
+  cwd: string | null;
+  exited: boolean;
+  agent?: TerminalAgent;
+}
 /** Colonne de volets empilés, de haut en bas. */
 export type PaneColumn = { panes: TerminalPane[] };
 type TerminalTab = Extract<WorkspaceTab, { kind: 'terminal' }>;
@@ -52,22 +59,36 @@ type WorkspaceTabsProps = {
 
 const MENU_ID = 'new-tab-menu';
 
-function TerminalIcon() {
+
+function TerminalAgentIcon({ agent }: { agent?: TerminalAgent }) {
+  if (!agent) {
+    return (
+      <svg
+        viewBox="0 0 24 24"
+        aria-hidden="true"
+        className="size-4 shrink-0"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      >
+        <polyline points="4 17 10 11 4 5" />
+        <line x1="12" y1="19" x2="20" y2="19" />
+      </svg>
+    );
+  }
+
+  const isClaude = agent === 'claude';
+  const label = isClaude ? 'Claude code' : 'Codex';
+
   return (
-    <svg
-      viewBox="0 0 24 24"
-      aria-hidden="true"
+    <Icon
+      aria-label={label}
+      icon={isClaude ? "cbi:claude" : "cbi:openai"}
       className="size-4 shrink-0"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    >
-      <polyline points="4 17 10 11 4 5" />
-      <line x1="12" y1="19" x2="20" y2="19" />
-    </svg>
-  );
+    />
+  )
 }
 
 function baseName(path: string) {
@@ -213,7 +234,7 @@ export default function WorkspaceTabs({ tabs, activeKey, onSelect, onClose, onAd
                 >
                   {tab.kind === 'editor'
                     ? <ExplorerIcon name={label} isDir={false} className="size-4" />
-                    : <TerminalIcon />}
+                    : <TerminalAgentIcon agent={paneOf(tab).agent} />}
                   <span className={exited ? 'italic text-slate-500' : preview ? 'italic' : undefined}>
                     {label}
                     {exited && ' (terminé)'}
@@ -312,7 +333,7 @@ export default function WorkspaceTabs({ tabs, activeKey, onSelect, onClose, onAd
           onClick={onAddTerminal}
           className={menuItem}
         >
-          <TerminalIcon />
+          <TerminalAgentIcon />
           Terminal
         </button>
 
@@ -467,7 +488,7 @@ function TabSwitcher({ tabs, selected, onMove, onPick, onClose }: TabSwitcherPro
             >
               {tab.kind === 'editor'
                 ? <ExplorerIcon name={label} isDir={false} className="size-4 shrink-0" />
-                : <TerminalIcon />}
+                : <TerminalAgentIcon agent={paneOf(tab).agent} />}
               <span className="truncate">{label}</span>
               <span className="ml-auto truncate text-xs opacity-60">
                 {tab.kind === 'editor' ? tab.path : paneOf(tab).cwd ?? ''}

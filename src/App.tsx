@@ -447,11 +447,12 @@ export default function App() {
                       focused={pane.key === tab.focus}
                       startCwd={pane.cwd}
                       onCwd={path => {
-                        updatePane(tab.key, pane.key, { cwd: path });
+                        updatePane(tab.key, pane.key, { cwd: path, agent: undefined });
                         if (path) localStorage.setItem(LAST_CWD, path);
                         setRevision(value => value + 1);
                       }}
-                      onExit={() => updatePane(tab.key, pane.key, { exited: true })}
+                      onAgentChange={agent => updatePane(tab.key, pane.key, { agent })}
+                      onExit={() => updatePane(tab.key, pane.key, { exited: true, agent: undefined })}
                       onBusy={busy => {
                         if (busy) busyTerminals.current.add(pane.key);
                         else busyTerminals.current.delete(pane.key);
