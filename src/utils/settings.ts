@@ -56,6 +56,19 @@ export const EDITOR_WORD_WRAP = 'matrix.editor.wordWrap';
 /** Enregistrer un fichier modifié après une seconde d'inactivité. */
 export const EDITOR_AUTO_SAVE = 'matrix.editor.autoSave';
 
+/** Délai d'inactivité avant l'enregistrement automatique, en millisecondes. */
+export const EDITOR_AUTO_SAVE_DELAY = 'matrix.editor.autoSaveDelay';
+export const AUTO_SAVE_DELAY_MIN = 100;
+export const AUTO_SAVE_DELAY_MAX = 60_000;
+export const AUTO_SAVE_DELAY_DEFAULT = 1000;
+
+/** Délai saisi ramené entre les bornes ; vide ou illisible : délai par défaut. */
+export function autoSaveDelay(raw: string) {
+  const value = Math.round(Number(raw));
+  if (raw.trim() === '' || !Number.isFinite(value)) return AUTO_SAVE_DELAY_DEFAULT;
+  return Math.min(AUTO_SAVE_DELAY_MAX, Math.max(AUTO_SAVE_DELAY_MIN, value));
+}
+
 // Prévenir les composants qui lisent un réglage quand un autre le modifie.
 const CHANGE_EVENT = 'matrix-setting-change';
 

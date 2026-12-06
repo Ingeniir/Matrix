@@ -9,13 +9,16 @@ import type { ExplorerEntry } from '../types/explorer';
 import { detectIndent, findLanguage } from '../utils/editorLanguages';
 import { languageServerFor } from '../utils/languageServer';
 import {
+  autoSaveDelay,
   EDITOR_AUTO_SAVE,
+  EDITOR_AUTO_SAVE_DELAY,
   EDITOR_FONT_SIZE,
   EDITOR_FONT_SIZES,
   EDITOR_VIM_MODE,
   EDITOR_WORD_WRAP,
   useBooleanSetting,
   useChoiceSetting,
+  useTextSetting,
 } from '../utils/settings';
 
 // Police du terminal. Posée dans le thème CodeMirror (et non en CSS externe) avec une
@@ -261,6 +264,8 @@ export default function FilePreview({ path, active, revision, onDirtyChange, onC
   const [vimMode] = useBooleanSetting(EDITOR_VIM_MODE, false);
   const [wordWrap] = useBooleanSetting(EDITOR_WORD_WRAP, false);
   const [autoSave] = useBooleanSetting(EDITOR_AUTO_SAVE, true);
+  const [delaySetting] = useTextSetting(EDITOR_AUTO_SAVE_DELAY);
+  const delay = autoSaveDelay(delaySetting);
   // Rempli après la définition de `save` ; lu par les commandes « : » au moment de l'appel.
   const vimRef = useRef<VimActions>({ save: async () => false, close: () => {} });
   // Référence stable : un nouveau tableau à chaque rendu reconfigurerait l'éditeur à chaque frappe.
@@ -395,10 +400,10 @@ export default function FilePreview({ path, active, revision, onDirtyChange, onC
 
     const timer = window.setTimeout(() => {
       void save();
-    }, 1000);
+    }, delay);
 
     return () => window.clearTimeout(timer);
-  }, [autoSave, dirty, saving, saveError, missing, save]);
+  }, [autoSave, delay, dirty, saving, saveError, missing, save]);
 
   return (
     <section aria-label="Aperçu du fichier" className="flex min-h-0 flex-col" onKeyDownCapture={event => {

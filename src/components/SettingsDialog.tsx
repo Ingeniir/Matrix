@@ -4,11 +4,15 @@ import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 
 import { Modal } from '../ui/Modal';
 import {
+  AUTO_SAVE_DELAY_MAX,
+  AUTO_SAVE_DELAY_MIN,
+  autoSaveDelay,
   CONFIRM_KILL,
   CURSOR_BLINK,
   CURSOR_STYLE,
   CURSOR_STYLES,
   EDITOR_AUTO_SAVE,
+  EDITOR_AUTO_SAVE_DELAY,
   EDITOR_FONT_SIZE,
   EDITOR_FONT_SIZES,
   EDITOR_VIM_MODE,
@@ -613,12 +617,54 @@ function EditorSavingSetting() {
         <SwitchRow
           id="auto-save"
           label="Enregistrement automatique"
-          hint="Enregistre le fichier une seconde après la dernière modification. Désactivé : Ctrl+S (ou :w en mode Vim)."
+          hint="Enregistre le fichier après le délai ci-dessous sans modification. Désactivé : Ctrl+S (ou :w en mode Vim)."
           checked={autoSave}
           onChange={setAutoSave}
         />
+        <AutoSaveDelayRow disabled={!autoSave} />
       </div>
     </section>
+  );
+}
+
+function AutoSaveDelayRow({ disabled }: { disabled: boolean }) {
+  const [stored, setStored] = useTextSetting(EDITOR_AUTO_SAVE_DELAY);
+  const delay = autoSaveDelay(stored);
+  const [text, setText] = useState(String(delay));
+
+  // Enregistré en quittant le champ ou avec Entrée, ramené entre les bornes et réaffiché.
+  function commit() {
+    const next = autoSaveDelay(text);
+    setText(String(next));
+    if (next !== delay || stored === '') setStored(String(next));
+  }
+
+  return (
+    <label className="flex items-center justify-between gap-4">
+      <span>
+        <span className="text-slate-200">Délai d'enregistrement</span>
+        <span id="auto-save-delay-hint" className="mt-1 block text-slate-400">
+          Temps sans frappe avant l'enregistrement automatique, de {AUTO_SAVE_DELAY_MIN} à {AUTO_SAVE_DELAY_MAX.toLocaleString('fr-FR')} ms.
+        </span>
+      </span>
+      <span className="flex w-40 shrink-0 items-center gap-2">
+        <input
+          type="number"
+          inputMode="numeric"
+          min={AUTO_SAVE_DELAY_MIN}
+          max={AUTO_SAVE_DELAY_MAX}
+          step={100}
+          value={text}
+          disabled={disabled}
+          onChange={event => setText(event.target.value)}
+          onBlur={commit}
+          onKeyDown={event => { if (event.key === 'Enter') commit(); }}
+          aria-describedby="auto-save-delay-hint"
+          className="min-w-0 flex-1 rounded-md border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-right tabular-nums text-slate-100 [color-scheme:dark] focus:border-sky-500 focus:outline-none disabled:cursor-not-allowed disabled:opacity-50"
+        />
+        <span aria-hidden="true" className="text-slate-400">ms</span>
+      </span>
+    </label>
   );
 }
 
