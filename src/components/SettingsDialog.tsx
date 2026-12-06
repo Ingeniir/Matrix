@@ -18,6 +18,7 @@ import {
   EDITOR_AUTO_SAVE_DELAY,
   EDITOR_FONT_SIZE,
   EDITOR_FONT_SIZES,
+  EDITOR_THEME,
   EDITOR_FORMAT_ON_SAVE,
   EDITOR_FORMATTERS,
   EDITOR_VIM_MODE,
@@ -47,6 +48,7 @@ import {
   type CustomLanguageServer,
   type FontWeight,
 } from '../utils/settings';
+import { DEFAULT_EDITOR_THEME, EDITOR_THEMES, EDITOR_THEME_KEYS } from '../utils/editorThemes';
 import { applyMica, readMica } from '../utils/mica';
 import {
   BUILTIN_THEMES,
@@ -150,6 +152,7 @@ export default function SettingsDialog({ onClose }: { onClose: () => void }) {
         ) : current === 'theme' ? (
           <>
             <ThemeSetting />
+            <EditorThemeSetting />
             <MicaSetting />
           </>
         ) : current === 'editor' ? (
@@ -1457,6 +1460,37 @@ function CreateThemeDialog({ base, onCreate, onClose }: CreateThemeDialogProps) 
         </div>
       </form>
     </Modal>
+  );
+}
+
+function EditorThemeSetting() {
+  const [theme, setTheme] = useChoiceSetting(EDITOR_THEME, EDITOR_THEME_KEYS, DEFAULT_EDITOR_THEME);
+  const group = (dark: boolean) => EDITOR_THEMES.filter(option => option.dark === dark).map(option => (
+    <option key={option.key} value={option.key}>{option.label}</option>
+  ));
+
+  return (
+    <section aria-labelledby="editor-theme-title">
+      <h3 id="editor-theme-title" className="font-medium text-slate-100">Thème de l'éditeur</h3>
+      <div className="mt-3 flex items-center justify-between gap-4">
+        <span>
+          <span id="editor-theme-label" className="text-slate-200">Coloration syntaxique</span>
+          <span id="editor-theme-hint" className="mt-1 block text-slate-400">
+            Couleurs du code dans l'éditeur. Seul le thème par défaut reprend le fond de Matrix.
+          </span>
+        </span>
+        <select
+          aria-labelledby="editor-theme-label"
+          aria-describedby="editor-theme-hint"
+          value={theme}
+          onChange={event => setTheme(event.target.value)}
+          className={`${SELECT_CLASS} max-w-64`}
+        >
+          <optgroup label="Sombres">{group(true)}</optgroup>
+          <optgroup label="Clairs">{group(false)}</optgroup>
+        </select>
+      </div>
+    </section>
   );
 }
 

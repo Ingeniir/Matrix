@@ -26,7 +26,7 @@ Cible actuelle : **Windows uniquement** (PowerShell, chemins `C:\…`).
 | Frontend | React 19, TypeScript 6, Vite 8 (port fixe 1420) |
 | Style | Tailwind CSS v4 via `@tailwindcss/vite` (pas de `tailwind.config`, juste `@import "tailwindcss"` dans `App.css`) |
 | Terminal | `@xterm/xterm` + `@xterm/addon-fit` |
-| Éditeur | `@uiw/react-codemirror` + `@codemirror/language-data` (~140 langages chargés à la demande), thème `@catppuccin/codemirror` (Mocha, fond de l'app conservé) |
+| Éditeur | `@uiw/react-codemirror` + `@codemirror/language-data` (~140 langages chargés à la demande), thèmes `@catppuccin/codemirror` (Mocha par défaut, fond de l'app conservé) et `@uiw/codemirror-themes-all` (choix dans les paramètres, `utils/editorThemes.ts`) |
 | LSP | `@codemirror/lsp-client` (complétion, survol, diagnostics, signature) ↔ serveurs installés par l'utilisateur |
 | Icônes | `@iconify/react`, `@iconify-json/*`, `find-file-icon` |
 | Paquets | **pnpm** |

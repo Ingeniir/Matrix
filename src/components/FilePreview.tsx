@@ -3,7 +3,7 @@ import { invoke } from '@tauri-apps/api/core';
 
 import { indentUnit } from '@codemirror/language';
 import CodeMirror, { EditorState, EditorView, Facet, type Extension } from '@uiw/react-codemirror';
-import { catppuccinMocha } from '@catppuccin/codemirror';
+import { DEFAULT_EDITOR_THEME, EDITOR_THEMES, EDITOR_THEME_KEYS } from '../utils/editorThemes';
 import { Vim, vim } from '@replit/codemirror-vim';
 import type { ExplorerEntry } from '../types/explorer';
 import { detectIndent, findLanguage } from '../utils/editorLanguages';
@@ -15,6 +15,7 @@ import {
   EDITOR_AUTO_SAVE_DELAY,
   EDITOR_FONT_SIZE,
   EDITOR_FONT_SIZES,
+  EDITOR_THEME,
   EDITOR_FORMAT_ON_SAVE,
   EDITOR_FORMATTERS,
   LANGUAGE_SERVER_FORMATTER,
@@ -293,6 +294,8 @@ export default function FilePreview({ path, active, revision, onDirtyChange, onC
   const indent = useMemo(() => detectIndent(original), [original]);
   const [fontSize] = useChoiceSetting(EDITOR_FONT_SIZE, EDITOR_FONT_SIZES, '14');
   const font = useMemo(() => fontTheme(Number(fontSize)), [fontSize]);
+  const [themeKey] = useChoiceSetting(EDITOR_THEME, EDITOR_THEME_KEYS, DEFAULT_EDITOR_THEME);
+  const editorTheme = EDITOR_THEMES.find(theme => theme.key === themeKey) ?? EDITOR_THEMES[0];
   const [vimMode] = useBooleanSetting(EDITOR_VIM_MODE, false);
   const [wordWrap] = useBooleanSetting(EDITOR_WORD_WRAP, false);
   const [autoSave] = useBooleanSetting(EDITOR_AUTO_SAVE, true);
@@ -535,11 +538,13 @@ export default function FilePreview({ path, active, revision, onDirtyChange, onC
               const line = update.state.doc.lineAt(head);
               setCursor({ line: line.number, column: head - line.from + 1 });
             }}
-            // Couleurs Catppuccin Mocha (comme les icônes de l'explorateur) ; le fond reste celui de l'app.
-            theme={catppuccinMocha}
+            theme={editorTheme.extension}
             height="100%"
-            // Fond de la sidebar ; `!` car les styles CodeMirror, hors layer, priment sur Tailwind.
-            className="h-full [&_.cm-editor]:bg-(--matrix-card)! [&_.cm-gutters]:bg-(--matrix-card)! [&_.cm-activeLineGutter]:bg-[#6699ff0b]! [&_.cm-panels]:bg-(--matrix-card)! [&_.cm-panels]:border-slate-700!"
+            // Thème par défaut sur le fond de la sidebar (`!` : les styles CodeMirror, hors layer,
+            // priment sur Tailwind) ; les autres gardent leur propre fond.
+            className={editorTheme.key === DEFAULT_EDITOR_THEME
+              ? 'h-full [&_.cm-editor]:bg-(--matrix-card)! [&_.cm-gutters]:bg-(--matrix-card)! [&_.cm-activeLineGutter]:bg-[#6699ff0b]! [&_.cm-panels]:bg-(--matrix-card)! [&_.cm-panels]:border-slate-700!'
+              : 'h-full'}
           />
         </div>
       )}

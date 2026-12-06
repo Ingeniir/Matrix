@@ -41,9 +41,12 @@ importers:
       '@tauri-apps/plugin-opener':
         specifier: ^2
         version: 2.7.3
+      '@uiw/codemirror-themes-all':
+        specifier: ^4.25.14
+        version: 4.25.14(@codemirror/language@6.13.1)(@codemirror/state@6.7.6)(@codemirror/view@6.44.2)
       '@uiw/react-codemirror':
         specifier: ^4.25.13
-        version: 4.25.13(@babel/runtime@8.1.4)(@codemirror/autocomplete@6.20.4)(@codemirror/language@6.13.1)(@codemirror/lint@6.9.8)(@codemirror/search@6.7.3)(@codemirror/state@6.7.6)(@codemirror/theme-one-dark@6.1.3)(@codemirror/view@6.44.2)(codemirror@6.0.2)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        version: 4.25.13(@babel/runtime@7.29.17)(@codemirror/autocomplete@6.20.4)(@codemirror/language@6.13.1)(@codemirror/lint@6.9.8)(@codemirror/search@6.7.3)(@codemirror/state@6.7.6)(@codemirror/theme-one-dark@6.1.3)(@codemirror/view@6.44.2)(codemirror@6.0.2)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@xterm/addon-fit':
         specifier: ^0.11.0
         version: 0.11.0
@@ -87,8 +90,9 @@ importers:
 
 packages:
 
-  '@babel/runtime@8.1.4':
-    resolution: {integrity: sha512-bJicjBos1Jtm3LT39yhIHiG9aI2MSwnUnRdZi/yms/QfJ4Jl53MzwmvZsdn04RwBhi9Re6Ot8vt5QZTThC5vQA==}
+  '@babel/runtime@7.29.17':
+    resolution: {integrity: sha512-CvlZdpED5dsu21yK0DfpXksJWt1zeW09lY49hp7P9cA5Qedx/QkwEs1PfluSJjijH9i94oT9LmtgGWlPY8ISzw==}
+    engines: {node: '>=6.9.0'}
 
   '@catppuccin/codemirror@1.0.3':
     resolution: {integrity: sha512-P1ZCj4DZVLqr/TNz28m3aaF2Elrikpb8OOnzN0Vyf95Un4pTWTkCSvhbskbnJbnNJ87Rfvt3fXoaUj4o55X30Q==}
@@ -873,6 +877,121 @@ packages:
       '@codemirror/state': '>=6.0.0'
       '@codemirror/view': '>=6.0.0'
 
+  '@uiw/codemirror-theme-abcdef@4.25.14':
+    resolution: {integrity: sha512-Gsq5iLQ1rkvk/Znpa+ZZltG+B9Ky4ntjyiQ7PGBiRwJ+6jP4Lv3ieQboVpjjebYW05dp14gfIa35W+hCZoLwEQ==}
+
+  '@uiw/codemirror-theme-abyss@4.25.14':
+    resolution: {integrity: sha512-64DahtowDNxunGTTCAJWMQnENqhgNInw2MMdlZwPragCTlfG7yKP9yP57pHfrvVZ7oG2MH4+U5FHZ2sid9hQ4w==}
+
+  '@uiw/codemirror-theme-androidstudio@4.25.14':
+    resolution: {integrity: sha512-nZHiEZr8rHcboVdom8wivbXQLvV941JWkNhzu5qzXCsZ3HB3G3YlXeQ9VG1ZfD0O2j5QbXUCaYXm8F0g/3MaCw==}
+
+  '@uiw/codemirror-theme-andromeda@4.25.14':
+    resolution: {integrity: sha512-uyjlSrVET7XlD7FFTmwcSfRcfsqSGdGvVEZNexJhhLw2aXzZE2RVDJByNd71x4mSAc1oQu63OAKAfGaLgt1X1Q==}
+
+  '@uiw/codemirror-theme-atomone@4.25.14':
+    resolution: {integrity: sha512-Yz03fNvgRswA9JmWrPpZKEFqrAt6nqzn1s4kpkiPTTVJCS7IZoYf28wk/Uo+sMYpMyRXWW1Kn9FW3dm82j9uqQ==}
+
+  '@uiw/codemirror-theme-aura@4.25.14':
+    resolution: {integrity: sha512-ZBxhO/8FKY6eGczlmshTfIKcHDFmlvuVcy55dMzBNjcHRgNol2JFY/MIdcde4T6wI30tzhcQHUMpAzDe+mAwFg==}
+
+  '@uiw/codemirror-theme-basic@4.25.14':
+    resolution: {integrity: sha512-IKv161ISzPGDejAVkyBrgalMTPwcQLUcdEIhkzXxVfVAoUXR7x0Zf0ECoVvxM8SCOchbpAyrePrRoUL6/nvKbQ==}
+
+  '@uiw/codemirror-theme-bbedit@4.25.14':
+    resolution: {integrity: sha512-uv+j21RYyjxZ5rumOL0rfkGHaJPQvoNv4UgIhcMwE/MvgFvgeXmkWM4k0mxbAa2nQ8pROXO41/JJpXQqnPxqvw==}
+
+  '@uiw/codemirror-theme-bespin@4.25.14':
+    resolution: {integrity: sha512-fUQnUAEK0a17AUjCQ/tpOku9k2Z2melCBDWzJRtS05jFsXXO4LD6r9vd63xdhO59UptIv9mpsUFnMSKFcy06uQ==}
+
+  '@uiw/codemirror-theme-console@4.25.14':
+    resolution: {integrity: sha512-vo6qFSjTIQnM9vr7NT+TftRGbPyMSZs8tKZ/yjPCkl59v5kfTJcbx86ci87I+qhE7WkS5tlzgY0bPGBNwsV/Mw==}
+
+  '@uiw/codemirror-theme-copilot@4.25.14':
+    resolution: {integrity: sha512-Z3u14tDEmiU0RQOiWFwLawB1Gc6EFEJfpKAjcWCwg+E9iY73IlR+ZwrQjGOSLhC5KnSm/n8dViDio6ktbijHvg==}
+
+  '@uiw/codemirror-theme-darcula@4.25.14':
+    resolution: {integrity: sha512-fyAXMRVeftHBoEdqUZfsHTTigb1D3qlgtgvIpm0R7VZiSH595Ngh1c8xC+0z9G4h/khbKb3eXSSewqO6htVfWA==}
+
+  '@uiw/codemirror-theme-dracula@4.25.14':
+    resolution: {integrity: sha512-PvG0W5x1I7g+Js42z45rKddJBPKV3GUdVdN7zwwx6Y6yOZT0df96HUae+Dj96kqaKo1u7pIDBOzQ5yUt/Vxkcw==}
+
+  '@uiw/codemirror-theme-duotone@4.25.14':
+    resolution: {integrity: sha512-g/gsWbjaQJXSUswHYwK2cJv6z1NxuxNUI7oFasuzANYufNBFti3+0Yop4kMIb5E/aBloOVvKB2HrbfAxseZKFQ==}
+
+  '@uiw/codemirror-theme-eclipse@4.25.14':
+    resolution: {integrity: sha512-67++ZDwTOQJERBuDCK9+/vLYSZeut0SSVIIk40oglFV7/PMqzs5CodgxsXI0a1qwf6O3LSeHFsQ+Q0V5JP9azw==}
+
+  '@uiw/codemirror-theme-github@4.25.14':
+    resolution: {integrity: sha512-IODbB3SXUdB8Ym9Vby8emqlilWp/yTLe4v6hPuwibNyPHx7LDSfcJZExUNS9kReEHE+/+ADeX+r7ycvXEQpqAA==}
+
+  '@uiw/codemirror-theme-gruvbox-dark@4.25.14':
+    resolution: {integrity: sha512-xxISZZFf8C1dPbohLkG/x7P3j+TbWOIVdVPfjjFXwR4MiDsFHf7TS6EYm0ZK4CCheeyW6gMuhcRUzW+az7imIw==}
+
+  '@uiw/codemirror-theme-kimbie@4.25.14':
+    resolution: {integrity: sha512-bUzhuT8OkVa/c48uZw7cajNpy0CfMuQNYh0w0MArd5WyJw+rXY1wM59bzt7J8+jpyAxu3Ie7XxhwVPNLJ9BpLw==}
+
+  '@uiw/codemirror-theme-material@4.25.14':
+    resolution: {integrity: sha512-rENGJQgRjZh1jHfRSgka/PQSoiNmuq68qUW4GTieQXyeVNhaVBQLi6GwgWohS5Jvk3ggk4Kek3fRchhQO9b4Jw==}
+
+  '@uiw/codemirror-theme-monokai-dimmed@4.25.14':
+    resolution: {integrity: sha512-OPpu7foiI/byF4+M6URHmgVtHbjLVtiCyPOFcGffkzK7l7W/lsE7UlKEcCbcTP4UiSN6q256Kph2YiHtCNlhAw==}
+
+  '@uiw/codemirror-theme-monokai@4.25.14':
+    resolution: {integrity: sha512-DjBamu6p17pl9N/Mi+vXAuY82E2g06n7bPU42WaUXalz3CBc8ryWQ36IiyGkz7mZZchxSKTmx6SfIcQOo1rBfA==}
+
+  '@uiw/codemirror-theme-noctis-lilac@4.25.14':
+    resolution: {integrity: sha512-F53pgBTGyX2TizRMNiXF1L3TLxjLwKP1Fjnd5JH+L3he11FzP5dwBly4T21vKOzeML9iaeeXL4RAr4TV0xGMWQ==}
+
+  '@uiw/codemirror-theme-nord@4.25.14':
+    resolution: {integrity: sha512-dgYDfKHefhjwhmqyxd+Shici2OTM9VZmTNdphXY7vLMf8nO60rgnctPWXi0W7mmnBAFw2PIJG7OQaqTZSSk7Sg==}
+
+  '@uiw/codemirror-theme-okaidia@4.25.14':
+    resolution: {integrity: sha512-dfr3Uc+324bubvQVFPQo4WNOShCF8uI+hfgPFiWZqnyOvyUIZq5AeAIQncXqddIzGSqCZPH5r/+402CDkU5nsw==}
+
+  '@uiw/codemirror-theme-quietlight@4.25.14':
+    resolution: {integrity: sha512-3QYpnZLa37SLJG1IyK/Zo43T5T+BmYty9QRefblhfL3s5FXTjd6vRL2bacz6fsj4Y4clcq5vs90S1tXZeZDwFA==}
+
+  '@uiw/codemirror-theme-red@4.25.14':
+    resolution: {integrity: sha512-h+M0jotXDlu7eDl8Jx1K0JCwMU7pfBNbyi/fug8k6QwucWfDOpu/QW8Opgk8yciyW3lNHfdTMlrzkN5akAzN5A==}
+
+  '@uiw/codemirror-theme-solarized@4.25.14':
+    resolution: {integrity: sha512-Kj/T+iaiMeY3ZVxUCcNtNtD57JrJjXTphtgOlD8zc7FOKicAOeq8SuZHK38/nnbLhK7MObrvPpvueKXiFF3g6Q==}
+
+  '@uiw/codemirror-theme-sublime@4.25.14':
+    resolution: {integrity: sha512-MZXllKT18YaxZWUl1VCqzgzNIzhKO8tu3owM3G6c8ekWnaColUnpm78ljep/sUUstX9QOVd4ejGlF6FxpqSHHw==}
+
+  '@uiw/codemirror-theme-tokyo-night-day@4.25.14':
+    resolution: {integrity: sha512-Fnp8bI2xSbOTJBq0HDOOCY5Y6IaI/gzXEw/LNTjLZlmTtk8vMorVXJ8py1rpu3zmEKd7+Lfd5rwYrMStNLtxZg==}
+
+  '@uiw/codemirror-theme-tokyo-night-storm@4.25.14':
+    resolution: {integrity: sha512-vs/h/NtBJypfrzLlY3vACyEG05TdovNmcQrwpsmFSaB/Lg7b0yTPVvhRMinEgSj1FSMCQZ9PmLsWRWwu3ZgwIQ==}
+
+  '@uiw/codemirror-theme-tokyo-night@4.25.14':
+    resolution: {integrity: sha512-atnosO/U/ScKGi+K9/7odNTUCWt5Ooa3/BYoJYNt8SqoaJ++5VRMo2qpZnocgrgxUeZM6MHAP9rZziEUFsQn+w==}
+
+  '@uiw/codemirror-theme-tomorrow-night-blue@4.25.14':
+    resolution: {integrity: sha512-AZgkAbMVcIVY3+sHfpKhbtgLihO+WG3AJKdBdBOdvPYVfSaI3beuBJouWCKzghE7tY2eha/rtQuixBwmWMX0VQ==}
+
+  '@uiw/codemirror-theme-vscode@4.25.14':
+    resolution: {integrity: sha512-oznAbYEvvsI1eFfxYK+tUylvkvohzyUtmioeuPG0kQCUeOH3r1eYhvFuUDwD7BS55z/sU7k6fJlFY2zdXNKG2A==}
+
+  '@uiw/codemirror-theme-white@4.25.14':
+    resolution: {integrity: sha512-K6n5AlhaXxmaOHU36GgN+xGiMVEXf0dssoW0ZOv3H+5hl/ZXeDD71CiekHI8L12f3inhV27Bay8DTn3L00j5aw==}
+
+  '@uiw/codemirror-theme-xcode@4.25.14':
+    resolution: {integrity: sha512-j2RJwlctwXDc8iqNFA/AIwFnMHNwF0t3Q05DLeXTzwVH+a/ZgfOLb3ng5PFleThLaqptKJ1DPFR96DfGnyZe/w==}
+
+  '@uiw/codemirror-themes-all@4.25.14':
+    resolution: {integrity: sha512-+RM4H/qXHU88hGOoz21/Q6YpVu2CbgP9UdgSxKH7tnXJF1Nznq5xDmCOV3/IufdZcY6DhbX19kagVDH4XqKwtg==}
+
+  '@uiw/codemirror-themes@4.25.14':
+    resolution: {integrity: sha512-tYTmyPq0c9CtBIYpRBTOu6BV6r+A2JjkHjBtGXKGEiQ8wJ0P+QmzKH+LnaTnnY6ZZI74B3C2VqYB3Ou78tnrMw==}
+    peerDependencies:
+      '@codemirror/language': '>=6.0.0'
+      '@codemirror/state': '>=6.0.0'
+      '@codemirror/view': '>=6.0.0'
+
   '@uiw/react-codemirror@4.25.13':
     resolution: {integrity: sha512-MPiVnDr6p5u0m75V7l7kkXJvxZjENJ6ua6TVYkgLx9EyDeCT3+TPgLa6si6558DflGfwwk2yhpSi95JfuCwAnA==}
     peerDependencies:
@@ -1214,7 +1333,7 @@ packages:
 
 snapshots:
 
-  '@babel/runtime@8.1.4': {}
+  '@babel/runtime@7.29.17': {}
 
   '@catppuccin/codemirror@1.0.3':
     dependencies:
@@ -2089,9 +2208,407 @@ snapshots:
       '@codemirror/state': 6.7.6
       '@codemirror/view': 6.44.2
 
-  '@uiw/react-codemirror@4.25.13(@babel/runtime@8.1.4)(@codemirror/autocomplete@6.20.4)(@codemirror/language@6.13.1)(@codemirror/lint@6.9.8)(@codemirror/search@6.7.3)(@codemirror/state@6.7.6)(@codemirror/theme-one-dark@6.1.3)(@codemirror/view@6.44.2)(codemirror@6.0.2)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
+  '@uiw/codemirror-theme-abcdef@4.25.14(@codemirror/language@6.13.1)(@codemirror/state@6.7.6)(@codemirror/view@6.44.2)':
     dependencies:
-      '@babel/runtime': 8.1.4
+      '@babel/runtime': 7.29.17
+      '@lezer/highlight': 1.2.5
+      '@uiw/codemirror-themes': 4.25.14(@codemirror/language@6.13.1)(@codemirror/state@6.7.6)(@codemirror/view@6.44.2)
+    transitivePeerDependencies:
+      - '@codemirror/language'
+      - '@codemirror/state'
+      - '@codemirror/view'
+
+  '@uiw/codemirror-theme-abyss@4.25.14(@codemirror/language@6.13.1)(@codemirror/state@6.7.6)(@codemirror/view@6.44.2)':
+    dependencies:
+      '@babel/runtime': 7.29.17
+      '@lezer/highlight': 1.2.5
+      '@uiw/codemirror-themes': 4.25.14(@codemirror/language@6.13.1)(@codemirror/state@6.7.6)(@codemirror/view@6.44.2)
+    transitivePeerDependencies:
+      - '@codemirror/language'
+      - '@codemirror/state'
+      - '@codemirror/view'
+
+  '@uiw/codemirror-theme-androidstudio@4.25.14(@codemirror/language@6.13.1)(@codemirror/state@6.7.6)(@codemirror/view@6.44.2)':
+    dependencies:
+      '@babel/runtime': 7.29.17
+      '@lezer/highlight': 1.2.5
+      '@uiw/codemirror-themes': 4.25.14(@codemirror/language@6.13.1)(@codemirror/state@6.7.6)(@codemirror/view@6.44.2)
+    transitivePeerDependencies:
+      - '@codemirror/language'
+      - '@codemirror/state'
+      - '@codemirror/view'
+
+  '@uiw/codemirror-theme-andromeda@4.25.14(@codemirror/language@6.13.1)(@codemirror/state@6.7.6)(@codemirror/view@6.44.2)':
+    dependencies:
+      '@babel/runtime': 7.29.17
+      '@lezer/highlight': 1.2.5
+      '@uiw/codemirror-themes': 4.25.14(@codemirror/language@6.13.1)(@codemirror/state@6.7.6)(@codemirror/view@6.44.2)
+    transitivePeerDependencies:
+      - '@codemirror/language'
+      - '@codemirror/state'
+      - '@codemirror/view'
+
+  '@uiw/codemirror-theme-atomone@4.25.14(@codemirror/language@6.13.1)(@codemirror/state@6.7.6)(@codemirror/view@6.44.2)':
+    dependencies:
+      '@babel/runtime': 7.29.17
+      '@lezer/highlight': 1.2.5
+      '@uiw/codemirror-themes': 4.25.14(@codemirror/language@6.13.1)(@codemirror/state@6.7.6)(@codemirror/view@6.44.2)
+    transitivePeerDependencies:
+      - '@codemirror/language'
+      - '@codemirror/state'
+      - '@codemirror/view'
+
+  '@uiw/codemirror-theme-aura@4.25.14(@codemirror/language@6.13.1)(@codemirror/state@6.7.6)(@codemirror/view@6.44.2)':
+    dependencies:
+      '@babel/runtime': 7.29.17
+      '@lezer/highlight': 1.2.5
+      '@uiw/codemirror-themes': 4.25.14(@codemirror/language@6.13.1)(@codemirror/state@6.7.6)(@codemirror/view@6.44.2)
+    transitivePeerDependencies:
+      - '@codemirror/language'
+      - '@codemirror/state'
+      - '@codemirror/view'
+
+  '@uiw/codemirror-theme-basic@4.25.14(@codemirror/language@6.13.1)(@codemirror/state@6.7.6)(@codemirror/view@6.44.2)':
+    dependencies:
+      '@babel/runtime': 7.29.17
+      '@lezer/highlight': 1.2.5
+      '@uiw/codemirror-themes': 4.25.14(@codemirror/language@6.13.1)(@codemirror/state@6.7.6)(@codemirror/view@6.44.2)
+    transitivePeerDependencies:
+      - '@codemirror/language'
+      - '@codemirror/state'
+      - '@codemirror/view'
+
+  '@uiw/codemirror-theme-bbedit@4.25.14(@codemirror/language@6.13.1)(@codemirror/state@6.7.6)(@codemirror/view@6.44.2)':
+    dependencies:
+      '@babel/runtime': 7.29.17
+      '@lezer/highlight': 1.2.5
+      '@uiw/codemirror-themes': 4.25.14(@codemirror/language@6.13.1)(@codemirror/state@6.7.6)(@codemirror/view@6.44.2)
+    transitivePeerDependencies:
+      - '@codemirror/language'
+      - '@codemirror/state'
+      - '@codemirror/view'
+
+  '@uiw/codemirror-theme-bespin@4.25.14(@codemirror/language@6.13.1)(@codemirror/state@6.7.6)(@codemirror/view@6.44.2)':
+    dependencies:
+      '@babel/runtime': 7.29.17
+      '@lezer/highlight': 1.2.5
+      '@uiw/codemirror-themes': 4.25.14(@codemirror/language@6.13.1)(@codemirror/state@6.7.6)(@codemirror/view@6.44.2)
+    transitivePeerDependencies:
+      - '@codemirror/language'
+      - '@codemirror/state'
+      - '@codemirror/view'
+
+  '@uiw/codemirror-theme-console@4.25.14(@codemirror/language@6.13.1)(@codemirror/state@6.7.6)(@codemirror/view@6.44.2)':
+    dependencies:
+      '@babel/runtime': 7.29.17
+      '@uiw/codemirror-themes': 4.25.14(@codemirror/language@6.13.1)(@codemirror/state@6.7.6)(@codemirror/view@6.44.2)
+    transitivePeerDependencies:
+      - '@codemirror/language'
+      - '@codemirror/state'
+      - '@codemirror/view'
+
+  '@uiw/codemirror-theme-copilot@4.25.14(@codemirror/language@6.13.1)(@codemirror/state@6.7.6)(@codemirror/view@6.44.2)':
+    dependencies:
+      '@babel/runtime': 7.29.17
+      '@lezer/highlight': 1.2.5
+      '@uiw/codemirror-themes': 4.25.14(@codemirror/language@6.13.1)(@codemirror/state@6.7.6)(@codemirror/view@6.44.2)
+    transitivePeerDependencies:
+      - '@codemirror/language'
+      - '@codemirror/state'
+      - '@codemirror/view'
+
+  '@uiw/codemirror-theme-darcula@4.25.14(@codemirror/language@6.13.1)(@codemirror/state@6.7.6)(@codemirror/view@6.44.2)':
+    dependencies:
+      '@babel/runtime': 7.29.17
+      '@lezer/highlight': 1.2.5
+      '@uiw/codemirror-themes': 4.25.14(@codemirror/language@6.13.1)(@codemirror/state@6.7.6)(@codemirror/view@6.44.2)
+    transitivePeerDependencies:
+      - '@codemirror/language'
+      - '@codemirror/state'
+      - '@codemirror/view'
+
+  '@uiw/codemirror-theme-dracula@4.25.14(@codemirror/language@6.13.1)(@codemirror/state@6.7.6)(@codemirror/view@6.44.2)':
+    dependencies:
+      '@babel/runtime': 7.29.17
+      '@lezer/highlight': 1.2.5
+      '@uiw/codemirror-themes': 4.25.14(@codemirror/language@6.13.1)(@codemirror/state@6.7.6)(@codemirror/view@6.44.2)
+    transitivePeerDependencies:
+      - '@codemirror/language'
+      - '@codemirror/state'
+      - '@codemirror/view'
+
+  '@uiw/codemirror-theme-duotone@4.25.14(@codemirror/language@6.13.1)(@codemirror/state@6.7.6)(@codemirror/view@6.44.2)':
+    dependencies:
+      '@babel/runtime': 7.29.17
+      '@lezer/highlight': 1.2.5
+      '@uiw/codemirror-themes': 4.25.14(@codemirror/language@6.13.1)(@codemirror/state@6.7.6)(@codemirror/view@6.44.2)
+    transitivePeerDependencies:
+      - '@codemirror/language'
+      - '@codemirror/state'
+      - '@codemirror/view'
+
+  '@uiw/codemirror-theme-eclipse@4.25.14(@codemirror/language@6.13.1)(@codemirror/state@6.7.6)(@codemirror/view@6.44.2)':
+    dependencies:
+      '@babel/runtime': 7.29.17
+      '@lezer/highlight': 1.2.5
+      '@uiw/codemirror-themes': 4.25.14(@codemirror/language@6.13.1)(@codemirror/state@6.7.6)(@codemirror/view@6.44.2)
+    transitivePeerDependencies:
+      - '@codemirror/language'
+      - '@codemirror/state'
+      - '@codemirror/view'
+
+  '@uiw/codemirror-theme-github@4.25.14(@codemirror/language@6.13.1)(@codemirror/state@6.7.6)(@codemirror/view@6.44.2)':
+    dependencies:
+      '@babel/runtime': 7.29.17
+      '@lezer/highlight': 1.2.5
+      '@uiw/codemirror-themes': 4.25.14(@codemirror/language@6.13.1)(@codemirror/state@6.7.6)(@codemirror/view@6.44.2)
+    transitivePeerDependencies:
+      - '@codemirror/language'
+      - '@codemirror/state'
+      - '@codemirror/view'
+
+  '@uiw/codemirror-theme-gruvbox-dark@4.25.14(@codemirror/language@6.13.1)(@codemirror/state@6.7.6)(@codemirror/view@6.44.2)':
+    dependencies:
+      '@babel/runtime': 7.29.17
+      '@lezer/highlight': 1.2.5
+      '@uiw/codemirror-themes': 4.25.14(@codemirror/language@6.13.1)(@codemirror/state@6.7.6)(@codemirror/view@6.44.2)
+    transitivePeerDependencies:
+      - '@codemirror/language'
+      - '@codemirror/state'
+      - '@codemirror/view'
+
+  '@uiw/codemirror-theme-kimbie@4.25.14(@codemirror/language@6.13.1)(@codemirror/state@6.7.6)(@codemirror/view@6.44.2)':
+    dependencies:
+      '@babel/runtime': 7.29.17
+      '@lezer/highlight': 1.2.5
+      '@uiw/codemirror-themes': 4.25.14(@codemirror/language@6.13.1)(@codemirror/state@6.7.6)(@codemirror/view@6.44.2)
+    transitivePeerDependencies:
+      - '@codemirror/language'
+      - '@codemirror/state'
+      - '@codemirror/view'
+
+  '@uiw/codemirror-theme-material@4.25.14(@codemirror/language@6.13.1)(@codemirror/state@6.7.6)(@codemirror/view@6.44.2)':
+    dependencies:
+      '@babel/runtime': 7.29.17
+      '@lezer/highlight': 1.2.5
+      '@uiw/codemirror-themes': 4.25.14(@codemirror/language@6.13.1)(@codemirror/state@6.7.6)(@codemirror/view@6.44.2)
+    transitivePeerDependencies:
+      - '@codemirror/language'
+      - '@codemirror/state'
+      - '@codemirror/view'
+
+  '@uiw/codemirror-theme-monokai-dimmed@4.25.14(@codemirror/language@6.13.1)(@codemirror/state@6.7.6)(@codemirror/view@6.44.2)':
+    dependencies:
+      '@babel/runtime': 7.29.17
+      '@lezer/highlight': 1.2.5
+      '@uiw/codemirror-themes': 4.25.14(@codemirror/language@6.13.1)(@codemirror/state@6.7.6)(@codemirror/view@6.44.2)
+    transitivePeerDependencies:
+      - '@codemirror/language'
+      - '@codemirror/state'
+      - '@codemirror/view'
+
+  '@uiw/codemirror-theme-monokai@4.25.14(@codemirror/language@6.13.1)(@codemirror/state@6.7.6)(@codemirror/view@6.44.2)':
+    dependencies:
+      '@babel/runtime': 7.29.17
+      '@lezer/highlight': 1.2.5
+      '@uiw/codemirror-themes': 4.25.14(@codemirror/language@6.13.1)(@codemirror/state@6.7.6)(@codemirror/view@6.44.2)
+    transitivePeerDependencies:
+      - '@codemirror/language'
+      - '@codemirror/state'
+      - '@codemirror/view'
+
+  '@uiw/codemirror-theme-noctis-lilac@4.25.14(@codemirror/language@6.13.1)(@codemirror/state@6.7.6)(@codemirror/view@6.44.2)':
+    dependencies:
+      '@babel/runtime': 7.29.17
+      '@lezer/highlight': 1.2.5
+      '@uiw/codemirror-themes': 4.25.14(@codemirror/language@6.13.1)(@codemirror/state@6.7.6)(@codemirror/view@6.44.2)
+    transitivePeerDependencies:
+      - '@codemirror/language'
+      - '@codemirror/state'
+      - '@codemirror/view'
+
+  '@uiw/codemirror-theme-nord@4.25.14(@codemirror/language@6.13.1)(@codemirror/state@6.7.6)(@codemirror/view@6.44.2)':
+    dependencies:
+      '@babel/runtime': 7.29.17
+      '@lezer/highlight': 1.2.5
+      '@uiw/codemirror-themes': 4.25.14(@codemirror/language@6.13.1)(@codemirror/state@6.7.6)(@codemirror/view@6.44.2)
+    transitivePeerDependencies:
+      - '@codemirror/language'
+      - '@codemirror/state'
+      - '@codemirror/view'
+
+  '@uiw/codemirror-theme-okaidia@4.25.14(@codemirror/language@6.13.1)(@codemirror/state@6.7.6)(@codemirror/view@6.44.2)':
+    dependencies:
+      '@babel/runtime': 7.29.17
+      '@lezer/highlight': 1.2.5
+      '@uiw/codemirror-themes': 4.25.14(@codemirror/language@6.13.1)(@codemirror/state@6.7.6)(@codemirror/view@6.44.2)
+    transitivePeerDependencies:
+      - '@codemirror/language'
+      - '@codemirror/state'
+      - '@codemirror/view'
+
+  '@uiw/codemirror-theme-quietlight@4.25.14(@codemirror/language@6.13.1)(@codemirror/state@6.7.6)(@codemirror/view@6.44.2)':
+    dependencies:
+      '@babel/runtime': 7.29.17
+      '@lezer/highlight': 1.2.5
+      '@uiw/codemirror-themes': 4.25.14(@codemirror/language@6.13.1)(@codemirror/state@6.7.6)(@codemirror/view@6.44.2)
+    transitivePeerDependencies:
+      - '@codemirror/language'
+      - '@codemirror/state'
+      - '@codemirror/view'
+
+  '@uiw/codemirror-theme-red@4.25.14(@codemirror/language@6.13.1)(@codemirror/state@6.7.6)(@codemirror/view@6.44.2)':
+    dependencies:
+      '@babel/runtime': 7.29.17
+      '@lezer/highlight': 1.2.5
+      '@uiw/codemirror-themes': 4.25.14(@codemirror/language@6.13.1)(@codemirror/state@6.7.6)(@codemirror/view@6.44.2)
+    transitivePeerDependencies:
+      - '@codemirror/language'
+      - '@codemirror/state'
+      - '@codemirror/view'
+
+  '@uiw/codemirror-theme-solarized@4.25.14(@codemirror/language@6.13.1)(@codemirror/state@6.7.6)(@codemirror/view@6.44.2)':
+    dependencies:
+      '@babel/runtime': 7.29.17
+      '@lezer/highlight': 1.2.5
+      '@uiw/codemirror-themes': 4.25.14(@codemirror/language@6.13.1)(@codemirror/state@6.7.6)(@codemirror/view@6.44.2)
+    transitivePeerDependencies:
+      - '@codemirror/language'
+      - '@codemirror/state'
+      - '@codemirror/view'
+
+  '@uiw/codemirror-theme-sublime@4.25.14(@codemirror/language@6.13.1)(@codemirror/state@6.7.6)(@codemirror/view@6.44.2)':
+    dependencies:
+      '@babel/runtime': 7.29.17
+      '@lezer/highlight': 1.2.5
+      '@uiw/codemirror-themes': 4.25.14(@codemirror/language@6.13.1)(@codemirror/state@6.7.6)(@codemirror/view@6.44.2)
+    transitivePeerDependencies:
+      - '@codemirror/language'
+      - '@codemirror/state'
+      - '@codemirror/view'
+
+  '@uiw/codemirror-theme-tokyo-night-day@4.25.14(@codemirror/language@6.13.1)(@codemirror/state@6.7.6)(@codemirror/view@6.44.2)':
+    dependencies:
+      '@babel/runtime': 7.29.17
+      '@lezer/highlight': 1.2.5
+      '@uiw/codemirror-themes': 4.25.14(@codemirror/language@6.13.1)(@codemirror/state@6.7.6)(@codemirror/view@6.44.2)
+    transitivePeerDependencies:
+      - '@codemirror/language'
+      - '@codemirror/state'
+      - '@codemirror/view'
+
+  '@uiw/codemirror-theme-tokyo-night-storm@4.25.14(@codemirror/language@6.13.1)(@codemirror/state@6.7.6)(@codemirror/view@6.44.2)':
+    dependencies:
+      '@babel/runtime': 7.29.17
+      '@lezer/highlight': 1.2.5
+      '@uiw/codemirror-themes': 4.25.14(@codemirror/language@6.13.1)(@codemirror/state@6.7.6)(@codemirror/view@6.44.2)
+    transitivePeerDependencies:
+      - '@codemirror/language'
+      - '@codemirror/state'
+      - '@codemirror/view'
+
+  '@uiw/codemirror-theme-tokyo-night@4.25.14(@codemirror/language@6.13.1)(@codemirror/state@6.7.6)(@codemirror/view@6.44.2)':
+    dependencies:
+      '@babel/runtime': 7.29.17
+      '@lezer/highlight': 1.2.5
+      '@uiw/codemirror-themes': 4.25.14(@codemirror/language@6.13.1)(@codemirror/state@6.7.6)(@codemirror/view@6.44.2)
+    transitivePeerDependencies:
+      - '@codemirror/language'
+      - '@codemirror/state'
+      - '@codemirror/view'
+
+  '@uiw/codemirror-theme-tomorrow-night-blue@4.25.14(@codemirror/language@6.13.1)(@codemirror/state@6.7.6)(@codemirror/view@6.44.2)':
+    dependencies:
+      '@babel/runtime': 7.29.17
+      '@lezer/highlight': 1.2.5
+      '@uiw/codemirror-themes': 4.25.14(@codemirror/language@6.13.1)(@codemirror/state@6.7.6)(@codemirror/view@6.44.2)
+    transitivePeerDependencies:
+      - '@codemirror/language'
+      - '@codemirror/state'
+      - '@codemirror/view'
+
+  '@uiw/codemirror-theme-vscode@4.25.14(@codemirror/language@6.13.1)(@codemirror/state@6.7.6)(@codemirror/view@6.44.2)':
+    dependencies:
+      '@babel/runtime': 7.29.17
+      '@lezer/highlight': 1.2.5
+      '@uiw/codemirror-themes': 4.25.14(@codemirror/language@6.13.1)(@codemirror/state@6.7.6)(@codemirror/view@6.44.2)
+    transitivePeerDependencies:
+      - '@codemirror/language'
+      - '@codemirror/state'
+      - '@codemirror/view'
+
+  '@uiw/codemirror-theme-white@4.25.14(@codemirror/language@6.13.1)(@codemirror/state@6.7.6)(@codemirror/view@6.44.2)':
+    dependencies:
+      '@babel/runtime': 7.29.17
+      '@lezer/highlight': 1.2.5
+      '@uiw/codemirror-themes': 4.25.14(@codemirror/language@6.13.1)(@codemirror/state@6.7.6)(@codemirror/view@6.44.2)
+    transitivePeerDependencies:
+      - '@codemirror/language'
+      - '@codemirror/state'
+      - '@codemirror/view'
+
+  '@uiw/codemirror-theme-xcode@4.25.14(@codemirror/language@6.13.1)(@codemirror/state@6.7.6)(@codemirror/view@6.44.2)':
+    dependencies:
+      '@babel/runtime': 7.29.17
+      '@lezer/highlight': 1.2.5
+      '@uiw/codemirror-themes': 4.25.14(@codemirror/language@6.13.1)(@codemirror/state@6.7.6)(@codemirror/view@6.44.2)
+    transitivePeerDependencies:
+      - '@codemirror/language'
+      - '@codemirror/state'
+      - '@codemirror/view'
+
+  '@uiw/codemirror-themes-all@4.25.14(@codemirror/language@6.13.1)(@codemirror/state@6.7.6)(@codemirror/view@6.44.2)':
+    dependencies:
+      '@uiw/codemirror-theme-abcdef': 4.25.14(@codemirror/language@6.13.1)(@codemirror/state@6.7.6)(@codemirror/view@6.44.2)
+      '@uiw/codemirror-theme-abyss': 4.25.14(@codemirror/language@6.13.1)(@codemirror/state@6.7.6)(@codemirror/view@6.44.2)
+      '@uiw/codemirror-theme-androidstudio': 4.25.14(@codemirror/language@6.13.1)(@codemirror/state@6.7.6)(@codemirror/view@6.44.2)
+      '@uiw/codemirror-theme-andromeda': 4.25.14(@codemirror/language@6.13.1)(@codemirror/state@6.7.6)(@codemirror/view@6.44.2)
+      '@uiw/codemirror-theme-atomone': 4.25.14(@codemirror/language@6.13.1)(@codemirror/state@6.7.6)(@codemirror/view@6.44.2)
+      '@uiw/codemirror-theme-aura': 4.25.14(@codemirror/language@6.13.1)(@codemirror/state@6.7.6)(@codemirror/view@6.44.2)
+      '@uiw/codemirror-theme-basic': 4.25.14(@codemirror/language@6.13.1)(@codemirror/state@6.7.6)(@codemirror/view@6.44.2)
+      '@uiw/codemirror-theme-bbedit': 4.25.14(@codemirror/language@6.13.1)(@codemirror/state@6.7.6)(@codemirror/view@6.44.2)
+      '@uiw/codemirror-theme-bespin': 4.25.14(@codemirror/language@6.13.1)(@codemirror/state@6.7.6)(@codemirror/view@6.44.2)
+      '@uiw/codemirror-theme-console': 4.25.14(@codemirror/language@6.13.1)(@codemirror/state@6.7.6)(@codemirror/view@6.44.2)
+      '@uiw/codemirror-theme-copilot': 4.25.14(@codemirror/language@6.13.1)(@codemirror/state@6.7.6)(@codemirror/view@6.44.2)
+      '@uiw/codemirror-theme-darcula': 4.25.14(@codemirror/language@6.13.1)(@codemirror/state@6.7.6)(@codemirror/view@6.44.2)
+      '@uiw/codemirror-theme-dracula': 4.25.14(@codemirror/language@6.13.1)(@codemirror/state@6.7.6)(@codemirror/view@6.44.2)
+      '@uiw/codemirror-theme-duotone': 4.25.14(@codemirror/language@6.13.1)(@codemirror/state@6.7.6)(@codemirror/view@6.44.2)
+      '@uiw/codemirror-theme-eclipse': 4.25.14(@codemirror/language@6.13.1)(@codemirror/state@6.7.6)(@codemirror/view@6.44.2)
+      '@uiw/codemirror-theme-github': 4.25.14(@codemirror/language@6.13.1)(@codemirror/state@6.7.6)(@codemirror/view@6.44.2)
+      '@uiw/codemirror-theme-gruvbox-dark': 4.25.14(@codemirror/language@6.13.1)(@codemirror/state@6.7.6)(@codemirror/view@6.44.2)
+      '@uiw/codemirror-theme-kimbie': 4.25.14(@codemirror/language@6.13.1)(@codemirror/state@6.7.6)(@codemirror/view@6.44.2)
+      '@uiw/codemirror-theme-material': 4.25.14(@codemirror/language@6.13.1)(@codemirror/state@6.7.6)(@codemirror/view@6.44.2)
+      '@uiw/codemirror-theme-monokai': 4.25.14(@codemirror/language@6.13.1)(@codemirror/state@6.7.6)(@codemirror/view@6.44.2)
+      '@uiw/codemirror-theme-monokai-dimmed': 4.25.14(@codemirror/language@6.13.1)(@codemirror/state@6.7.6)(@codemirror/view@6.44.2)
+      '@uiw/codemirror-theme-noctis-lilac': 4.25.14(@codemirror/language@6.13.1)(@codemirror/state@6.7.6)(@codemirror/view@6.44.2)
+      '@uiw/codemirror-theme-nord': 4.25.14(@codemirror/language@6.13.1)(@codemirror/state@6.7.6)(@codemirror/view@6.44.2)
+      '@uiw/codemirror-theme-okaidia': 4.25.14(@codemirror/language@6.13.1)(@codemirror/state@6.7.6)(@codemirror/view@6.44.2)
+      '@uiw/codemirror-theme-quietlight': 4.25.14(@codemirror/language@6.13.1)(@codemirror/state@6.7.6)(@codemirror/view@6.44.2)
+      '@uiw/codemirror-theme-red': 4.25.14(@codemirror/language@6.13.1)(@codemirror/state@6.7.6)(@codemirror/view@6.44.2)
+      '@uiw/codemirror-theme-solarized': 4.25.14(@codemirror/language@6.13.1)(@codemirror/state@6.7.6)(@codemirror/view@6.44.2)
+      '@uiw/codemirror-theme-sublime': 4.25.14(@codemirror/language@6.13.1)(@codemirror/state@6.7.6)(@codemirror/view@6.44.2)
+      '@uiw/codemirror-theme-tokyo-night': 4.25.14(@codemirror/language@6.13.1)(@codemirror/state@6.7.6)(@codemirror/view@6.44.2)
+      '@uiw/codemirror-theme-tokyo-night-day': 4.25.14(@codemirror/language@6.13.1)(@codemirror/state@6.7.6)(@codemirror/view@6.44.2)
+      '@uiw/codemirror-theme-tokyo-night-storm': 4.25.14(@codemirror/language@6.13.1)(@codemirror/state@6.7.6)(@codemirror/view@6.44.2)
+      '@uiw/codemirror-theme-tomorrow-night-blue': 4.25.14(@codemirror/language@6.13.1)(@codemirror/state@6.7.6)(@codemirror/view@6.44.2)
+      '@uiw/codemirror-theme-vscode': 4.25.14(@codemirror/language@6.13.1)(@codemirror/state@6.7.6)(@codemirror/view@6.44.2)
+      '@uiw/codemirror-theme-white': 4.25.14(@codemirror/language@6.13.1)(@codemirror/state@6.7.6)(@codemirror/view@6.44.2)
+      '@uiw/codemirror-theme-xcode': 4.25.14(@codemirror/language@6.13.1)(@codemirror/state@6.7.6)(@codemirror/view@6.44.2)
+      '@uiw/codemirror-themes': 4.25.14(@codemirror/language@6.13.1)(@codemirror/state@6.7.6)(@codemirror/view@6.44.2)
+    transitivePeerDependencies:
+      - '@codemirror/language'
+      - '@codemirror/state'
+      - '@codemirror/view'
+
+  '@uiw/codemirror-themes@4.25.14(@codemirror/language@6.13.1)(@codemirror/state@6.7.6)(@codemirror/view@6.44.2)':
+    dependencies:
+      '@codemirror/language': 6.13.1
+      '@codemirror/state': 6.7.6
+      '@codemirror/view': 6.44.2
+
+  '@uiw/react-codemirror@4.25.13(@babel/runtime@7.29.17)(@codemirror/autocomplete@6.20.4)(@codemirror/language@6.13.1)(@codemirror/lint@6.9.8)(@codemirror/search@6.7.3)(@codemirror/state@6.7.6)(@codemirror/theme-one-dark@6.1.3)(@codemirror/view@6.44.2)(codemirror@6.0.2)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
+    dependencies:
+      '@babel/runtime': 7.29.17
       '@codemirror/commands': 6.11.2
       '@codemirror/state': 6.7.6
       '@codemirror/theme-one-dark': 6.1.3
