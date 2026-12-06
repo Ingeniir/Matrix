@@ -42,6 +42,8 @@ type WorkspaceTabsProps = {
   cwd: string | null;
   /** Crée le fichier `name` dans le dossier courant ; rejette avec un message à afficher. */
   onNewFile: (name: string) => Promise<void>;
+  /** Ouvre un fichier choisi dans la palette. */
+  onOpenFile: (path: string) => void;
   /** Cherche dans l'onglet affiché ; false si rien ne correspond. */
   onFind: (query: string, backwards: boolean, incremental: boolean) => boolean;
   /** Fin de recherche (Échap) : le clavier revient à l'onglet affiché. */
@@ -80,7 +82,7 @@ function labelOf(tab: WorkspaceTab) {
 
 // Barre d'onglets façon VS Code : terminaux et fichiers ouverts, une croix pour
 // fermer, et « + » qui ouvre un menu (popover natif, ancré au bouton).
-export default function WorkspaceTabs({ tabs, activeKey, onSelect, onClose, onAddTerminal, onDropFile, cwd, onNewFile, onFind, onFindDone }: WorkspaceTabsProps) {
+export default function WorkspaceTabs({ tabs, activeKey, onSelect, onClose, onAddTerminal, onDropFile, cwd, onNewFile, onOpenFile, onFind, onFindDone }: WorkspaceTabsProps) {
   // Position d'insertion affichée pendant un glisser-déposer, null sinon.
   const [dropIndex, setDropIndex] = useState<number | null>(null);
   const [newFileOpen, setNewFileOpen] = useState(false);
@@ -330,7 +332,7 @@ export default function WorkspaceTabs({ tabs, activeKey, onSelect, onClose, onAd
     </nav>
 
     {settingsOpen && <SettingsDialog onClose={() => setSettingsOpen(false)} />}
-    {paletteOpen && <CommandPalette onClose={closePalette} />}
+    {paletteOpen && <CommandPalette root={cwd} onClose={closePalette} onOpenFile={onOpenFile} />}
     {switcher !== null && (
       <TabSwitcher
         tabs={tabs}

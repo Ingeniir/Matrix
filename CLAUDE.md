@@ -59,6 +59,7 @@ src-tauri/tests/powershell_pty.rs   test d'intégration PTY (Windows)
 src/
   App.tsx                         Orchestration : onglets (terminaux divisés en volets, fichiers), cwd du volet actif du dernier terminal affiché, confirmation à la fermeture d'un fichier modifié
   components/WorkspaceTabs.tsx    Barre d'onglets façon VS Code (terminaux + fichiers ouverts, ×, « + » avec menu popover natif)
+  components/CommandPalette.tsx   Palette (Ctrl+P) : fichiers du dossier courant (search_project_entries), commandes après « > » (runCommand)
   components/SettingsDialog.tsx   Grand modal des paramètres (bouton ⚙ de la barre de titre), vide pour l'instant
   utils/gitDecorations.ts         Badges Git (A/U/M/D…) partagés, état Git de chaque fichier et dossier de l'arbre
   utils/settings.ts               Réglages booléens (localStorage + useSyncExternalStore), partagés entre paramètres et explorateur

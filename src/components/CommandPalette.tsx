@@ -1,5 +1,8 @@
-import { useState } from 'react';
+import { invoke } from '@tauri-apps/api/core';
+import { useEffect, useState } from 'react';
 
+import ExplorerIcon from '../ExplorerIcon';
+import type { SearchOutcome } from '../types/explorer';
 import { Modal } from '../ui/Modal';
 import { SHORTCUTS, SHORTCUT_CATEGORIES, useShortcutMap, type ShortcutId } from '../utils/shortcuts';
 
@@ -19,17 +22,91 @@ function matches(text: string, query: string) {
   return normalize(query).split(/\s+/).filter(Boolean).every(word => haystack.includes(word));
 }
 
+type Item =
+  | { kind: 'command'; id: ShortcutId; label: string; section: string; keys: string }
+  | { kind: 'file'; id: string; label: string; path: string };
+
+const MAX_FILES = 50;
+
+/** Fichiers dont le nom contient la recherche : noms qui commencent par elle d'abord, puis chemins courts. */
+function useProjectFiles(root: string | null, query: string) {
+  const [files, setFiles] = useState<{ name: string; path: string }[]>([]);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    const needle = query.trim().toLowerCase();
+    if (!root || !needle) {
+      setFiles([]);
+      setError(null);
+      return;
+    }
+    let active = true;
+    // Même recherche que l'explorateur (Rust, thread dédié), après une courte pause de frappe.
+    const timer = window.setTimeout(() => {
+      invoke<SearchOutcome>('search_project_entries', { root, query: needle })
+        .then(({ hits }) => {
+          if (!active) return;
+          const rank = (name: string) => (name.toLowerCase().startsWith(needle) ? 0 : 1);
+          setError(null);
+          setFiles(hits
+            .filter(hit => !hit.isDir)
+            .sort((a, b) => rank(a.name) - rank(b.name) || a.path.length - b.path.length)
+            .slice(0, MAX_FILES));
+        })
+        .catch(err => active && setError(String(err)));
+    }, 120);
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+    };
+  }, [root, query]);
+
+  return { files, error };
+}
+
 type CommandPaletteProps = {
+  /** Dossier où chercher les fichiers (dossier courant du terminal suivi). */
+  root: string | null;
   /** Ferme la palette ; `command` est lancée une fois le focus rendu à l'onglet. */
   onClose: (command?: ShortcutId) => void;
+  onOpenFile: (path: string) => void;
 };
 
-export default function CommandPalette({ onClose }: CommandPaletteProps) {
+// Comme VS Code : un nom cherche un fichier du projet, « > » en tête cherche une commande.
+export default function CommandPalette({ root, onClose, onOpenFile }: CommandPaletteProps) {
   const shortcuts = useShortcutMap();
   const [query, setQuery] = useState('');
   const [selected, setSelected] = useState(0);
-  const results = COMMANDS.filter(command => matches(`${command.section} ${command.label}`, query));
+  const commandMode = query.startsWith('>');
+  const { files, error } = useProjectFiles(commandMode ? null : root, query);
+
+  const results: Item[] = commandMode
+    ? COMMANDS
+      .filter(command => matches(`${command.section} ${command.label}`, query.slice(1)))
+      .map(command => ({ kind: 'command', id: command.id, label: command.label, section: command.section, keys: shortcuts[command.id] }))
+    : files.map(file => ({ kind: 'file', id: file.path, label: file.name, path: file.path }));
   const current = Math.min(selected, results.length - 1);
+
+  function pick(item: Item) {
+    if (item.kind === 'command') {
+      onClose(item.id);
+    } else {
+      onClose();
+      onOpenFile(item.path);
+    }
+  }
+
+  // Chemin affiché relatif au dossier de recherche.
+  const relative = (path: string) => (root && path.toLowerCase().startsWith(root.toLowerCase())
+    ? path.slice(root.length).replace(/^[\\/]/, '')
+    : path);
+
+  const empty = commandMode
+    ? 'Aucune commande trouvée.'
+    : !root ? 'Aucun dossier courant : tape « > » pour les commandes.'
+    : error ? `Recherche impossible : ${error}`
+    : query.trim() ? 'Aucun fichier trouvé.'
+    : 'Tape un nom de fichier, ou « > » pour les commandes.';
 
   return (
     <Modal labelledBy="command-palette-title" onClose={() => onClose()} className="w-[min(36rem,90vw)] self-start mt-[12vh] p-2">
@@ -39,9 +116,9 @@ export default function CommandPalette({ onClose }: CommandPaletteProps) {
         role="combobox"
         aria-expanded="true"
         aria-controls="command-palette-list"
-        aria-activedescendant={results[current] ? `command-${results[current].id}` : undefined}
-        aria-label="Rechercher une commande"
-        placeholder="Rechercher une commande…"
+        aria-activedescendant={results[current] ? `command-${current}` : undefined}
+        aria-label="Rechercher un fichier, ou une commande après « > »"
+        placeholder="Rechercher un fichier (> pour les commandes)"
         spellCheck={false}
         autoComplete="off"
         value={query}
@@ -56,33 +133,43 @@ export default function CommandPalette({ onClose }: CommandPaletteProps) {
             setSelected((current + step + results.length) % results.length);
           } else if (event.key === 'Enter' && results[current]) {
             event.preventDefault();
-            onClose(results[current].id);
+            pick(results[current]);
           }
         }}
         className="w-full rounded-md border border-slate-700 bg-slate-900 px-3 py-2 text-slate-100 placeholder:text-slate-500 focus:border-sky-500 focus:outline-none"
       />
-      <ul id="command-palette-list" role="listbox" aria-label="Commandes" className="mt-2 flex max-h-[50vh] flex-col gap-0.5 overflow-auto">
-        {results.map((command, index) => (
+      <ul id="command-palette-list" role="listbox" aria-label={commandMode ? 'Commandes' : 'Fichiers'} className="mt-2 flex max-h-[50vh] flex-col gap-0.5 overflow-auto">
+        {results.map((item, index) => (
           <li
-            key={command.id}
-            id={`command-${command.id}`}
+            key={item.id}
+            id={`command-${index}`}
             role="option"
             aria-selected={index === current}
             ref={element => { if (index === current) element?.scrollIntoView({ block: 'nearest' }); }}
             onMouseMove={() => setSelected(index)}
-            onClick={() => onClose(command.id)}
+            onClick={() => pick(item)}
             className={`flex cursor-pointer items-center gap-2 rounded-md px-3 py-1.5 ${index === current ? 'bg-sky-700 text-white' : 'text-slate-300'}`}
           >
-            <span className="shrink-0 opacity-60">{command.section} :</span>
-            <span className="truncate">{command.label}</span>
-            {shortcuts[command.id] && (
-              <kbd className="ml-auto shrink-0 rounded border border-current/30 px-1.5 font-mono text-[11px] opacity-80">
-                {shortcuts[command.id]}
-              </kbd>
+            {item.kind === 'command' ? (
+              <>
+                <span className="shrink-0 opacity-60">{item.section} :</span>
+                <span className="truncate">{item.label}</span>
+                {item.keys && (
+                  <kbd className="ml-auto shrink-0 rounded border border-current/30 px-1.5 font-mono text-[11px] opacity-80">
+                    {item.keys}
+                  </kbd>
+                )}
+              </>
+            ) : (
+              <>
+                <ExplorerIcon name={item.label} isDir={false} className="size-4 shrink-0" />
+                <span className="shrink-0">{item.label}</span>
+                <span className="truncate text-xs opacity-60">{relative(item.path)}</span>
+              </>
             )}
           </li>
         ))}
-        {results.length === 0 && <li className="px-3 py-1.5 text-slate-400">Aucune commande trouvée.</li>}
+        {results.length === 0 && <li className="px-3 py-1.5 text-slate-400">{empty}</li>}
       </ul>
     </Modal>
   );
