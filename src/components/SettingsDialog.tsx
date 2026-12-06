@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 
 import { Modal } from '../ui/Modal';
 import {
+  CONFIRM_KILL,
   CURSOR_BLINK,
   CURSOR_STYLE,
   CURSOR_STYLES,
@@ -251,6 +252,7 @@ function TerminalSetting() {
         <LetterSpacingRow />
         <FontSizeRow />
         <ScrollbackRow />
+        <ConfirmKillRow />
       </div>
     </section>
   );
@@ -446,6 +448,20 @@ function FontSizeRow() {
       fallback="14"
       format={value => `${value} px`}
       onChange={setSize}
+    />
+  );
+}
+
+function ConfirmKillRow() {
+  const [confirmKill, setConfirmKill] = useBooleanSetting(CONFIRM_KILL, true);
+
+  return (
+    <SwitchRow
+      id="confirm-kill"
+      label="Confirmer avant d'arrêter un processus"
+      hint="Demande confirmation avant de fermer un onglet terminal dont une commande est encore en cours."
+      checked={confirmKill}
+      onChange={setConfirmKill}
     />
   );
 }

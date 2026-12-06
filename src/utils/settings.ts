@@ -37,6 +37,9 @@ export const FONT_SIZES = Array.from({ length: 25 }, (_, index) => String(8 + in
 export const TERMINAL_SCROLLBACK = 'matrix.terminal.scrollback';
 export const SCROLLBACKS = Array.from({ length: 50 }, (_, index) => String(500 * (index + 1)));
 
+/** Demander confirmation avant de fermer un terminal dont une commande tourne encore. */
+export const CONFIRM_KILL = 'matrix.terminal.confirmKill';
+
 /** Clé du terminal intégré (liste `list_shells`) ; vide = automatique. */
 export const TERMINAL_SHELL = 'matrix.terminal.shell';
 

@@ -62,6 +62,8 @@ type TerminalViewProps = {
   active: boolean;
   onCwd: (cwd: string | null) => void;
   onExit: () => void;
+  /** Une commande tourne (Entrée envoyée) ou le prompt est revenu. */
+  onBusy: (busy: boolean) => void;
   /** Reçoit au montage de quoi écrire dans PowerShell comme au clavier, null au démontage. */
   registerInput: (send: ((data: string) => void) | null) => void;
 };
@@ -69,7 +71,7 @@ type TerminalViewProps = {
 // Une session PowerShell par instance, démarrée au montage et fermée au démontage.
 // Les rappels ne sont lus qu'au montage : le parent ne passe que des mises à jour
 // fonctionnelles (setState(prev => …)), donc une ancienne référence reste correcte.
-export default function TerminalView({ active, onCwd, onExit, registerInput }: TerminalViewProps) {
+export default function TerminalView({ active, onCwd, onExit, onBusy, registerInput }: TerminalViewProps) {
   const host = useRef<HTMLDivElement>(null);
   const terminal = useRef<Terminal | null>(null);
   const fitter = useRef<FitAddon | null>(null);
@@ -139,6 +141,7 @@ export default function TerminalView({ active, onCwd, onExit, registerInput }: T
       if (!mounted || !signal) return;
 
       setReady(true);
+      onBusy(false);
       onCwd(signal[1] || null);
     });
 
@@ -162,6 +165,10 @@ export default function TerminalView({ active, onCwd, onExit, registerInput }: T
     // xterm.js (ou la barre du bas) → PowerShell. Préserver l’ordre des écritures.
     function send(data: string) {
       if (id === null || finished) return;
+
+      // ponytail: « occupé » d'Entrée jusqu'au prompt suivant ; une ligne de continuation
+      // (bloc non fermé) passe pour une commande. Lister les processus enfants serait exact.
+      if (data.includes('\r')) onBusy(true);
 
       const session = id;
       pending = pending
