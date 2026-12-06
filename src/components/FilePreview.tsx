@@ -3,6 +3,7 @@ import { invoke } from '@tauri-apps/api/core';
 
 import { indentUnit } from '@codemirror/language';
 import CodeMirror, { EditorState, EditorView, type Extension } from '@uiw/react-codemirror';
+import { catppuccinMocha } from '@catppuccin/codemirror';
 import type { ExplorerEntry } from '../types/explorer';
 import { detectIndent, findLanguage } from '../utils/editorLanguages';
 import { languageServerFor } from '../utils/languageServer';
@@ -418,7 +419,8 @@ export default function FilePreview({ path, active, revision, onDirtyChange }: F
               const line = update.state.doc.lineAt(head);
               setCursor({ line: line.number, column: head - line.from + 1 });
             }}
-            theme="dark"
+            // Couleurs Catppuccin Mocha (comme les icônes de l'explorateur) ; le fond reste celui de l'app.
+            theme={catppuccinMocha}
             height="100%"
             // Fond de la sidebar ; `!` car les styles CodeMirror, hors layer, priment sur Tailwind.
             className="h-full [&_.cm-editor]:bg-[#001B26]! [&_.cm-gutters]:bg-[#001B26]! [&_.cm-activeLineGutter]:bg-[#6699ff0b]!"
