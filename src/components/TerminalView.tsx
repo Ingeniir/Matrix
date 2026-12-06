@@ -24,6 +24,7 @@ import {
   useChoiceSetting,
   useTextSetting,
 } from '../utils/settings';
+import { useShortcutAction } from '../utils/shortcuts';
 import { DEFAULT_THEME_ID, useActiveTheme, type MatrixTheme } from '../utils/theme';
 
 // Version Nerd Font : garde les icônes d'oh-my-posh/starship et Terminal-Icons.
@@ -242,6 +243,11 @@ export default function TerminalView({ active, focused, onCwd, onExit, onBusy, r
   useEffect(() => {
     if (active && focused) terminal.current?.focus();
   }, [active, focused]);
+
+  // Volet affiché et actif seulement : écran et historique effacés, la ligne du prompt reste.
+  useShortcutAction('clearTerminal', () => {
+    if (active && focused) terminal.current?.clear();
+  });
 
   // Réglages modifiés dans les paramètres : appliqués à chaud, sans relancer PowerShell.
   // xterm ignore une option réaffectée à la même valeur.
