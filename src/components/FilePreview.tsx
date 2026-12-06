@@ -1,10 +1,10 @@
-import { useEffect, useState, useRef, useCallback, useMemo } from 'react';
+import { useEffect, useState, useRef, useCallback, useMemo, type RefObject } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 
 import { indentUnit } from '@codemirror/language';
-import CodeMirror, { EditorState, EditorView, type Extension } from '@uiw/react-codemirror';
+import CodeMirror, { EditorState, EditorView, Facet, type Extension } from '@uiw/react-codemirror';
 import { catppuccinMocha } from '@catppuccin/codemirror';
-import { vim } from '@replit/codemirror-vim';
+import { Vim, vim } from '@replit/codemirror-vim';
 import type { ExplorerEntry } from '../types/explorer';
 import { detectIndent, findLanguage } from '../utils/editorLanguages';
 import { languageServerFor } from '../utils/languageServer';
@@ -21,6 +21,8 @@ function fontTheme(size: number) {
       fontSize: `${size}px`,
       lineHeight: `${Math.round(size * 20 / 14)}px`,
     },
+    // Barre de Vim (mode courant, ligne de commande « : ») dans la police de l'éditeur.
+    '.cm-panels': { fontFamily: EDITOR_FONT, fontSize: `${size}px` },
     // Pas de contour pointillé au focus : le curseur suffit à montrer l'éditeur actif.
     '&.cm-focused': { outline: 'none' },
   });
@@ -157,6 +159,32 @@ function parentOf(path: string) {
   return path.slice(0, Math.max(path.lastIndexOf('\\'), path.lastIndexOf('/')));
 }
 
+// Commandes « : » de Vim, reliées à l'onglet dont l'éditeur les reçoit.
+type VimActions = {
+  /** true si le fichier est enregistré (ou n'avait rien à enregistrer). */
+  save: () => Promise<boolean>;
+  close: (force: boolean) => void;
+};
+const vimActions = Facet.define<RefObject<VimActions>, RefObject<VimActions> | undefined>({
+  combine: values => values[0],
+});
+
+function actionsOf(cm: { cm6?: EditorView }) {
+  return cm.cm6?.state.facet(vimActions)?.current;
+}
+
+function saveAndClose(cm: { cm6?: EditorView }) {
+  const actions = actionsOf(cm);
+  // Fermeture forcée : l'état « modifié » de l'onglet n'est pas encore à jour.
+  void actions?.save().then(saved => { if (saved) actions.close(true); });
+}
+
+// :w enregistre, :q ferme (confirmation si modifié), :q! ferme sans confirmer, :wq et :x les deux.
+Vim.defineEx('write', 'w', cm => { void actionsOf(cm)?.save(); });
+Vim.defineEx('quit', 'q', (cm, params) => actionsOf(cm)?.close(params.argString?.trim() === '!'));
+Vim.defineEx('wq', 'wq', saveAndClose);
+Vim.defineEx('xit', 'x', saveAndClose);
+
 type FilePreviewProps = {
   path: string;
   /** Onglet affiché : c'est là qu'on vérifie le disque. */
@@ -164,9 +192,11 @@ type FilePreviewProps = {
   /** Change à chaque prompt du terminal ou actualisation : relire le disque. */
   revision: number;
   onDirtyChange: (path: string, dirty: boolean) => void;
+  /** Fermer l'onglet ; `force` saute la confirmation d'un fichier modifié. */
+  onClose: (force: boolean) => void;
 }
 
-export default function FilePreview({ path, active, revision, onDirtyChange }: FilePreviewProps) {
+export default function FilePreview({ path, active, revision, onDirtyChange, onClose }: FilePreviewProps) {
   const [preview, setPreview] = useState<Preview>({ status: 'loading' });
   const [draft, setDraft] = useState<string | null>(null);
   const [saving, setSaving] = useState<boolean>(false);
@@ -221,11 +251,13 @@ export default function FilePreview({ path, active, revision, onDirtyChange }: F
   const [fontSize] = useChoiceSetting(EDITOR_FONT_SIZE, EDITOR_FONT_SIZES, '14');
   const font = useMemo(() => fontTheme(Number(fontSize)), [fontSize]);
   const [vimMode] = useBooleanSetting(EDITOR_VIM_MODE, false);
+  // Rempli après la définition de `save` ; lu par les commandes « : » au moment de l'appel.
+  const vimRef = useRef<VimActions>({ save: async () => false, close: () => {} });
   // Référence stable : un nouveau tableau à chaque rendu reconfigurerait l'éditeur à chaque frappe.
   const extensions = useMemo(
     () => [
       // Vim en tête : ses touches doivent passer avant les autres raccourcis.
-      ...(vimMode ? [vim()] : []),
+      ...(vimMode ? [vim({ status: true }), vimActions.of(vimRef)] : []),
       ...baseExtensions,
       font,
       indentUnit.of(indent),
@@ -281,9 +313,9 @@ export default function FilePreview({ path, active, revision, onDirtyChange }: F
   }, [active, revision, path]);
 
   const save = useCallback(async () => {
-    if (preview.status !== 'ready' || !dirty || draft === null || savingRef.current) {
-      return;
-    }
+    if (preview.status !== 'ready') return false;
+    if (!dirty || draft === null) return true;
+    if (savingRef.current) return false;
 
     savingRef.current = true;
     setSaving(true);
@@ -297,18 +329,24 @@ export default function FilePreview({ path, active, revision, onDirtyChange }: F
 
       await invoke<void>('save_project_file', { path, expected, replacement });
 
-      if (!mounted.current) return;
+      if (!mounted.current) return true;
 
       setPreview({ status: 'ready', text: replacement });
 
       onDirtyChange(path, latestDraft.current !== submitted);
+      return true;
     } catch (err) {
       if (mounted.current) setSaveError(String(err));
+      return false;
     } finally {
       savingRef.current = false;
       if (mounted.current) setSaving(false);
     }
   }, [preview, dirty, draft, path, onDirtyChange])
+
+  useEffect(() => {
+    vimRef.current = { save, close: onClose };
+  });
 
   useEffect(() => {
     let active = true;
@@ -434,7 +472,7 @@ export default function FilePreview({ path, active, revision, onDirtyChange }: F
             theme={catppuccinMocha}
             height="100%"
             // Fond de la sidebar ; `!` car les styles CodeMirror, hors layer, priment sur Tailwind.
-            className="h-full [&_.cm-editor]:bg-[#001B26]! [&_.cm-gutters]:bg-[#001B26]! [&_.cm-activeLineGutter]:bg-[#6699ff0b]!"
+            className="h-full [&_.cm-editor]:bg-[#001B26]! [&_.cm-gutters]:bg-[#001B26]! [&_.cm-activeLineGutter]:bg-[#6699ff0b]! [&_.cm-panels]:bg-[#001B26]! [&_.cm-panels]:border-slate-700!"
           />
         </div>
       )}
