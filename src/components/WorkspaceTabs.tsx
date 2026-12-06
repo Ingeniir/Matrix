@@ -37,7 +37,7 @@ export type WorkspaceTab =
   | { kind: 'terminal'; key: number; columns: PaneColumn[]; focus: number }
   | { kind: 'editor'; key: number; path: string; dirty: boolean; preview: boolean }
   /** Différences d'un fichier du dépôt `root` ; `file` relatif, séparé par `/`. */
-  | { kind: 'diff'; key: number; root: string; file: string; staged: boolean; preview: boolean };
+  | { kind: 'diff'; key: number; root: string; file: string; staged: boolean; commit?: string; preview: boolean };
 
 type WorkspaceTabsProps = {
   tabs: WorkspaceTab[];
@@ -99,7 +99,7 @@ function baseName(path: string) {
 
 function labelOf(tab: WorkspaceTab) {
   if (tab.kind === 'editor') return baseName(tab.path);
-  if (tab.kind === 'diff') return `${baseName(tab.file)} (${tab.staged ? 'indexé' : 'modifications'})`;
+  if (tab.kind === 'diff') return `${baseName(tab.file)} (${tab.commit ? tab.commit.slice(0, 7) : tab.staged ? 'indexé' : 'modifications'})`;
   const { cwd } = paneOf(tab);
   return cwd ? baseName(cwd) : 'pwsh';
 }

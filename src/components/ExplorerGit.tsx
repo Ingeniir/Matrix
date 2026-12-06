@@ -4,6 +4,7 @@ import { Icon } from "@iconify/react";
 import ExplorerIcon from "../ExplorerIcon";
 import { commitGit, getCurrentGitBranch, getGitChanges, getLastGitCommit, getUnpushedGitCommits, pullGit, pushGit, pushGitCommit, stageGitPaths, uncommitGit, unstageGitPaths } from "../api/git";
 import { Modal } from "../ui/Modal";
+import GitHistory, { CommitSummary } from "./GitHistory";
 import { GitBranch, GitChangedFile, GitChanges, LastCommit } from "../types/git";
 import { KIND_BADGE } from "../utils/gitDecorations";
 import { OpenDiffContext } from "../context/openFileContext";
@@ -37,6 +38,8 @@ export default function ExplorerGit({ path, revision, onRefresh, className = "" 
   const [git, setGit] = useState<GitBranch | null>(null);
   const [changes, setChanges] = useState<GitChanges | null>(null);
   const [last, setLast] = useState<LastCommit | null>(null);
+  // Clic droit sur le dernier commit : l'historique remplace tout le panneau.
+  const [history, setHistory] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [stageError, setStageError] = useState<string | null>(null);
   const openDiff = useContext(OpenDiffContext);
@@ -141,6 +144,10 @@ export default function ExplorerGit({ path, revision, onRefresh, className = "" 
       aria-label="Git"
       className={`m-2 mr-0 flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg border border-slate-700 bg-(--matrix-panel) text-[13px] text-slate-400 ${className}`}
     >
+      {history && path ? (
+        <GitHistory path={path} root={changes?.root ?? path} revision={revision} onBack={() => setHistory(false)} />
+      ) : (
+      <>
       <header className="flex shrink-0 items-center gap-2 border-b border-slate-700 px-3 py-2">
         <Icon
           icon={git?.isDetached ? "hugeicons:git-commit" : "hugeicons:git-branch"}
@@ -244,6 +251,7 @@ export default function ExplorerGit({ path, revision, onRefresh, className = "" 
             pushing={syncing === "push"}
             onUncommit={uncommit}
             onPush={pushLast}
+            onOpenHistory={() => setHistory(true)}
           />
         )}
         {unpushed && (
@@ -267,41 +275,9 @@ export default function ExplorerGit({ path, revision, onRefresh, className = "" 
           />
         )}
       </div>
+      </>
+      )}
     </section>
-  );
-}
-
-const RELATIVE = new Intl.RelativeTimeFormat("fr", { numeric: "auto" });
-
-// « il y a 5 minutes », « hier »… à partir de secondes Unix.
-function relativeTime(seconds: number): string {
-  const delta = seconds - Date.now() / 1000;
-  const units: [Intl.RelativeTimeFormatUnit, number][] = [
-    ["year", 31536000],
-    ["month", 2592000],
-    ["day", 86400],
-    ["hour", 3600],
-    ["minute", 60],
-  ];
-  for (const [unit, size] of units) {
-    if (Math.abs(delta) >= size) return RELATIVE.format(Math.round(delta / size), unit);
-  }
-  return "à l'instant";
-}
-
-// Résumé, date relative et identifiant court d'un commit.
-function CommitSummary({ commit }: { commit: LastCommit }) {
-  const date = new Date(commit.time * 1000);
-  const short = commit.id.slice(0, 7);
-  return (
-    <div className="min-w-0 flex-1" title={`${short} — ${commit.summary}`}>
-      <p className="truncate text-slate-200">{commit.summary || short}</p>
-      <p className="truncate text-xs text-slate-500">
-        <time dateTime={date.toISOString()} title={date.toLocaleString("fr")}>{relativeTime(commit.time)}</time>
-        {" · "}
-        {short}
-      </p>
-    </div>
   );
 }
 
@@ -315,15 +291,27 @@ function LastCommitBar({
   pushing,
   onUncommit,
   onPush,
+  onOpenHistory,
 }: {
   commit: LastCommit;
   busy: boolean;
   pushing: boolean;
   onUncommit: () => void;
   onPush: () => void;
+  onOpenHistory: () => void;
 }) {
   return (
-    <div className="group flex shrink-0 items-center gap-2 border-t border-slate-700 px-3 py-2">
+    // Clic droit (ou touche Menu) hors des deux boutons : historique.
+    <div
+      tabIndex={0}
+      aria-label={`Dernier commit : ${commit.summary}. Clic droit pour l'historique`}
+      onContextMenu={event => {
+        if ((event.target as Element).closest("button")) return;
+        event.preventDefault();
+        onOpenHistory();
+      }}
+      className="group flex shrink-0 items-center gap-2 border-t border-slate-700 px-3 py-2 outline-none focus-visible:bg-slate-800"
+    >
       <Icon icon="hugeicons:git-commit" className="size-4 shrink-0 text-sky-400" />
       <CommitSummary commit={commit} />
       {!commit.pushed && (

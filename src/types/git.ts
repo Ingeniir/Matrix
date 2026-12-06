@@ -52,6 +52,7 @@ export interface LastCommit {
   /** Identifiant complet (40 caractères). */
   id: string;
   summary: string;
+  author: string;
   /** Secondes depuis l'époque Unix. */
   time: number;
   /** Déjà sur la branche suivie : annulation refusée. */

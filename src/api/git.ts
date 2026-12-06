@@ -1,5 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
-import { FileDiff, GitBranch, GitChanges, LastCommit } from "../types/git";
+import { FileDiff, GitBranch, GitChangedFile, GitChanges, LastCommit } from "../types/git";
 
 export async function initGitRepository(path: string): Promise<void> {
   return invoke<void>("init_git_repository", { path });
@@ -51,6 +51,21 @@ export async function getUnpushedGitCommits(path: string): Promise<LastCommit[]>
 /** Pousse la branche jusqu'au commit `id` inclus ; les plus récents restent locaux. */
 export async function pushGitCommit(path: string, id: string): Promise<void> {
   return invoke<void>("push_git_commit", { path, id });
+}
+
+/** Commits de la branche courante, du plus récent au plus ancien (200 au plus). */
+export async function getGitHistory(path: string): Promise<LastCommit[]> {
+  return invoke<LastCommit[]>("get_git_history", { path });
+}
+
+/** Fichiers touchés par le commit `id` (comparé à son premier parent). */
+export async function getGitCommitFiles(path: string, id: string): Promise<GitChangedFile[]> {
+  return invoke<GitChangedFile[]>("get_git_commit_files", { path, id });
+}
+
+/** Différences de `file` (relatif à la racine) dans le commit `id`. */
+export async function getGitCommitDiff(path: string, id: string, file: string): Promise<FileDiff> {
+  return invoke<FileDiff>("get_git_commit_diff", { path, id, file });
 }
 
 /** Différences de `file` (relatif à la racine) : HEAD → index si `staged`, sinon index → disque. */

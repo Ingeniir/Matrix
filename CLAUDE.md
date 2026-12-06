@@ -110,10 +110,13 @@ src/
 | `install_language_server` | `language` | `()` (lance la commande d'installation prévue dans `SERVERS` : npm, pip, rustup, go, winget) |
 | `locate_program` | `name` | `string \| null` (chemin absolu d'un programme du PATH) |
 | `init_git_repository` | `path` | `()` (dépôt Git sur `main` dans le dossier, ou celui du fichier ; refus si déjà dans un dépôt) |
-| `get_last_git_commit` | `path` | `{ id, summary, time, pushed } \| null` (commit pointé par HEAD) |
+| `get_last_git_commit` | `path` | `{ id, summary, author, time, pushed } \| null` (commit pointé par HEAD) |
 | `uncommit_git` | `path` | `()` (comme `git reset --soft HEAD~1` ; refus si déjà poussé) |
-| `get_unpushed_git_commits` | `path` | `{ id, summary, time, pushed }[]` (commits absents de l'amont, récents d'abord, 200 max) |
+| `get_unpushed_git_commits` | `path` | `{ id, summary, author, time, pushed }[]` (commits absents de l'amont, récents d'abord, 200 max) |
 | `push_git_commit` | `path, id` | `()` (`git push <distant> <id>:<branche>` : jusqu'à ce commit inclus ; sans amont, publie sur `origin`) |
+| `get_git_history` | `path` | `{ id, summary, author, time, pushed }[]` (commits de HEAD, récents d'abord, 200 max) |
+| `get_git_commit_files` | `path, id` | `{ path, kind }[]` (fichiers du commit, comparé à son premier parent) |
+| `get_git_commit_diff` | `path, id, file` | `FileDiff` (différences de `file` dans ce commit) |
 | `list_project_files` | `path` | `{ root, files, truncated }` (racine du dépôt Git sinon `path`, chemins relatifs, 20 000 max ; async) |
 | `search_project_entries` | `root, query` | `{ hits: { name, path, isDir }[], truncated }` (async, thread dédié) |
 

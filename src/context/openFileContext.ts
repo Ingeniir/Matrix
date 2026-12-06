@@ -2,8 +2,8 @@ import { createContext, type DragEvent } from "react";
 
 export const OpenFileContext = createContext<((path: string) => void) | null>(null);
 
-/** Ouvre les différences d'un fichier du dépôt `root` (`file` relatif, indexé ou non). */
-export const OpenDiffContext = createContext<((root: string, file: string, staged: boolean) => void) | null>(null);
+/** Ouvre les différences d'un fichier du dépôt `root` (`file` relatif) : indexé ou non, ou dans le commit `commit`. */
+export const OpenDiffContext = createContext<((root: string, file: string, staged: boolean, commit?: string) => void) | null>(null);
 
 /** Ferme sans confirmation les onglets du fichier `path` ou des fichiers qu'il contient. */
 export const CloseFilesContext = createContext<((path: string) => void) | null>(null);

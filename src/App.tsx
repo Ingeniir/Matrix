@@ -269,14 +269,16 @@ export default function App() {
   }
 
   // Clic dans le panneau Git : différences du fichier, en aperçu comme un fichier.
-  function openDiff(root: string, file: string, staged: boolean) {
-    const existing = tabs.find(tab => tab.kind === 'diff' && tab.root === root && tab.file === file && tab.staged === staged);
+  function openDiff(root: string, file: string, staged: boolean, commit?: string) {
+    const existing = tabs.find(
+      tab => tab.kind === 'diff' && tab.root === root && tab.file === file && tab.staged === staged && tab.commit === commit,
+    );
     if (existing) {
       setTabs(current => current.map(tab => (tab.key === existing.key ? { ...tab, preview: false } : tab)));
       selectTab(existing.key);
       return;
     }
-    showPreview({ kind: 'diff', key: nextKey.current++, root, file, staged, preview: true });
+    showPreview({ kind: 'diff', key: nextKey.current++, root, file, staged, commit, preview: true });
   }
 
   // Comme VS Code : un seul aperçu à la fois (fichier ou différences), le nouveau prend sa place.
@@ -504,7 +506,7 @@ export default function App() {
               </div>
             ) : tab.kind === 'diff' ? (
               <div key={tab.key} className={tab.key === activeKey ? 'grid min-h-0 min-w-0' : 'hidden'}>
-                <DiffView root={tab.root} file={tab.file} staged={tab.staged} revision={revision} />
+                <DiffView root={tab.root} file={tab.file} staged={tab.staged} commit={tab.commit} revision={revision} />
               </div>
             ) : (
               <div key={tab.key} className={tab.key === activeKey ? 'grid min-h-0 min-w-0' : 'hidden'}>

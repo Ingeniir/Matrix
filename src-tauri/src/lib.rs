@@ -56,6 +56,9 @@ pub fn run() {
             uncommit_git,
             get_unpushed_git_commits,
             push_git_commit,
+            get_git_history,
+            get_git_commit_files,
+            get_git_commit_diff,
             get_git_file_diff,
             watch_directory,
             pull_git,
@@ -288,6 +291,26 @@ fn uncommit_git(path: String) -> Result<(), String> {
 fn get_unpushed_git_commits(path: String) -> Result<Vec<git::LastCommit>, String> {
     resolve_local_path(path.clone())?;
     git::unpushed_commits(std::path::Path::new(&path))
+}
+
+#[tauri::command]
+fn get_git_history(path: String) -> Result<Vec<git::LastCommit>, String> {
+    resolve_local_path(path.clone())?;
+    git::history(std::path::Path::new(&path))
+}
+
+/// `id` : identifiant complet, revalidé par `git::commit_files`.
+#[tauri::command]
+fn get_git_commit_files(path: String, id: String) -> Result<Vec<git::ChangedFile>, String> {
+    resolve_local_path(path.clone())?;
+    git::commit_files(std::path::Path::new(&path), &id)
+}
+
+/// `file` : relatif à la racine du dépôt, revalidé par `git::commit_file_diff`.
+#[tauri::command]
+fn get_git_commit_diff(path: String, id: String, file: String) -> Result<git::FileDiff, String> {
+    resolve_local_path(path.clone())?;
+    git::commit_file_diff(std::path::Path::new(&path), &id, &file)
 }
 
 /// `id` : identifiant complet, revalidé par `git::push_commit`.

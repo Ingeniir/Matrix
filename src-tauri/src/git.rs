@@ -299,6 +299,7 @@ pub(crate) struct LastCommit {
     pub id: String,
     /// Première ligne du message.
     pub summary: String,
+    pub author: String,
     /// Secondes depuis l'époque Unix.
     pub time: i64,
     /// Déjà sur la branche suivie : l'annuler réécrirait l'historique distant.
@@ -323,6 +324,7 @@ fn commit_info(commit: &Commit, pushed: bool) -> LastCommit {
     LastCommit {
         id: commit.id().to_string(),
         summary: commit.summary().ok().flatten().unwrap_or("").to_string(),
+        author: String::from_utf8_lossy(commit.author().name_bytes()).into_owned(),
         time: commit.time().seconds(),
         pushed,
     }
@@ -368,15 +370,99 @@ pub(crate) fn unpushed_commits(path: &Path) -> Result<Vec<LastCommit>, String> {
         .collect()
 }
 
+/// Identifiant complet uniquement : jamais d'option ni de nom de référence passé à git.exe.
+fn parse_oid(id: &str) -> Result<git2::Oid, String> {
+    Some(id)
+        .filter(|id| id.len() == 40 && id.bytes().all(|b| b.is_ascii_hexdigit()))
+        .and_then(|id| git2::Oid::from_str(id).ok())
+        .ok_or_else(|| "Identifiant de commit invalide.".to_string())
+}
+
+/// Commits de HEAD, du plus récent au plus ancien (200 au plus), `pushed` renseigné.
+pub(crate) fn history(path: &Path) -> Result<Vec<LastCommit>, String> {
+    let unpushed: std::collections::HashSet<String> =
+        unpushed_commits(path)?.into_iter().map(|c| c.id).collect();
+    let repo = open_repository(path)?;
+    let error = |e: git2::Error| format!("Impossible de lire l'historique : {e}");
+    if repo
+        .head()
+        .is_err_and(|e| e.code() == ErrorCode::UnbornBranch)
+    {
+        return Ok(Vec::new());
+    }
+    let mut walk = repo.revwalk().map_err(error)?;
+    walk.set_sorting(git2::Sort::TOPOLOGICAL | git2::Sort::TIME)
+        .map_err(error)?;
+    walk.push_head().map_err(error)?;
+    walk.take(MAX_UNPUSHED)
+        .map(|oid| {
+            let commit = repo.find_commit(oid.map_err(error)?).map_err(error)?;
+            let pushed = !unpushed.contains(&commit.id().to_string());
+            Ok(commit_info(&commit, pushed))
+        })
+        .collect()
+}
+
+/// Différences d'un commit avec son premier parent (avec l'arbre vide pour le premier commit).
+fn commit_diff<'r>(
+    repo: &'r Repository,
+    id: &str,
+    options: &mut DiffOptions,
+) -> Result<git2::Diff<'r>, String> {
+    let oid = parse_oid(id)?;
+    let error = |e: git2::Error| format!("Impossible de lire le commit : {e}");
+    let commit = repo.find_commit(oid).map_err(error)?;
+    let parent = match commit.parent(0) {
+        Ok(parent) => Some(parent.tree().map_err(error)?),
+        Err(_) => None,
+    };
+    let tree = commit.tree().map_err(error)?;
+    repo.diff_tree_to_tree(parent.as_ref(), Some(&tree), Some(options))
+        .map_err(error)
+}
+
+/// Fichiers touchés par le commit `id`, triés.
+pub(crate) fn commit_files(path: &Path, id: &str) -> Result<Vec<ChangedFile>, String> {
+    let repo = open_repository(path)?;
+    let diff = commit_diff(&repo, id, &mut DiffOptions::new())?;
+    let mut files: Vec<ChangedFile> = diff
+        .deltas()
+        .filter_map(|delta| {
+            let kind = match delta.status() {
+                git2::Delta::Added => ChangeKind::Added,
+                git2::Delta::Deleted => ChangeKind::Deleted,
+                git2::Delta::Renamed => ChangeKind::Renamed,
+                git2::Delta::Typechange => ChangeKind::TypeChanged,
+                _ => ChangeKind::Modified,
+            };
+            let file = delta.new_file().path().or(delta.old_file().path())?;
+            Some(ChangedFile {
+                path: file.to_string_lossy().replace('\\', "/"),
+                kind,
+            })
+        })
+        .collect();
+    files.sort_by(|a, b| a.path.cmp(&b.path));
+    Ok(files)
+}
+
+/// Différences unifiées de `file` (relatif à la racine) dans le commit `id`.
+pub(crate) fn commit_file_diff(path: &Path, id: &str, file: &str) -> Result<FileDiff, String> {
+    if !is_repo_relative(file) {
+        return Err("Chemin invalide dans le dépôt.".into());
+    }
+    let repo = open_repository(path)?;
+    let mut options = DiffOptions::new();
+    options.pathspec(file).disable_pathspec_match(true);
+    let diff = commit_diff(&repo, id, &mut options)?;
+    to_file_diff(&diff)
+}
+
 /// Pousse la branche courante jusqu'à `id` inclus (`git push <distant> <id>:<branche>`) :
 /// les commits plus anciens partent avec lui, les plus récents restent locaux.
 /// Sans amont, la branche est publiée sur `origin` et la suit ensuite.
 pub(crate) fn push_commit(path: &Path, id: &str) -> Result<(), String> {
-    // Identifiant complet uniquement : jamais d'option ni de nom de référence passé à git.exe.
-    let oid = Some(id)
-        .filter(|id| id.len() == 40 && id.bytes().all(|b| b.is_ascii_hexdigit()))
-        .and_then(|id| git2::Oid::from_str(id).ok())
-        .ok_or("Identifiant de commit invalide.")?;
+    let oid = parse_oid(id)?;
     let repo = open_repository(path)?;
     let error = |e: git2::Error| format!("Impossible de pousser : {e}");
     let head = repo.head().map_err(error)?;
@@ -513,7 +599,12 @@ pub(crate) fn file_diff(path: &Path, file: &str, staged: bool) -> Result<FileDif
         repo.diff_index_to_workdir(None, Some(&mut options))
     }
     .map_err(error)?;
+    to_file_diff(&diff)
+}
 
+/// Lignes de toutes les différences de `diff` (une seule entrée attendue), `MAX_DIFF_LINES` au plus.
+fn to_file_diff(diff: &git2::Diff) -> Result<FileDiff, String> {
+    let error = |e: git2::Error| format!("Impossible de calculer les différences : {e}");
     let mut result = FileDiff {
         binary: false,
         hunks: Vec::new(),
@@ -521,7 +612,7 @@ pub(crate) fn file_diff(path: &Path, file: &str, staged: bool) -> Result<FileDif
     };
     let mut count = 0;
     for index in 0..diff.deltas().len() {
-        let Some(patch) = Patch::from_diff(&diff, index).map_err(error)? else {
+        let Some(patch) = Patch::from_diff(diff, index).map_err(error)? else {
             continue;
         };
         if patch.delta().flags().is_binary() {
@@ -801,6 +892,60 @@ mod tests {
         let pushed = last_commit(dir.path()).unwrap().unwrap();
         assert!(pushed.pushed);
         assert!(uncommit(dir.path()).is_err());
+    }
+
+    #[test]
+    fn lists_history_files_and_diff_of_a_commit() {
+        let dir = tempfile::tempdir().unwrap();
+        let repo = Repository::init(dir.path()).unwrap();
+        let mut config = repo.config().unwrap();
+        config.set_str("user.name", "Ada").unwrap();
+        config.set_str("user.email", "ada@example.com").unwrap();
+        assert!(history(dir.path()).unwrap().is_empty());
+
+        std::fs::write(dir.path().join("a.txt"), "un\n").unwrap();
+        stage(dir.path(), &["a.txt".into()]).unwrap();
+        commit(dir.path(), "premier").unwrap();
+        std::fs::write(dir.path().join("a.txt"), "deux\n").unwrap();
+        std::fs::create_dir(dir.path().join("src")).unwrap();
+        std::fs::write(dir.path().join("src").join("b.rs"), "").unwrap();
+        stage(dir.path(), &["a.txt".into(), "src".into()]).unwrap();
+        commit(dir.path(), "second").unwrap();
+
+        let log = history(dir.path()).unwrap();
+        let summaries: Vec<_> = log.iter().map(|c| c.summary.as_str()).collect();
+        assert_eq!(summaries, ["second", "premier"]);
+        assert_eq!(log[0].author, "Ada");
+        assert!(!log[0].pushed);
+
+        assert_eq!(
+            summary(&commit_files(dir.path(), &log[0].id).unwrap()),
+            [
+                ("a.txt", ChangeKind::Modified),
+                ("src/b.rs", ChangeKind::Added)
+            ]
+        );
+        // Premier commit : comparé à l'arbre vide.
+        assert_eq!(
+            summary(&commit_files(dir.path(), &log[1].id).unwrap()),
+            [("a.txt", ChangeKind::Added)]
+        );
+
+        let diff = commit_file_diff(dir.path(), &log[0].id, "a.txt").unwrap();
+        let lines: Vec<_> = diff.hunks[0]
+            .lines
+            .iter()
+            .map(|l| (&l.kind, l.text.as_str()))
+            .collect();
+        assert_eq!(
+            lines,
+            [
+                (&DiffLineKind::Removed, "un"),
+                (&DiffLineKind::Added, "deux")
+            ]
+        );
+        assert!(commit_file_diff(dir.path(), &log[0].id, "../x").is_err());
+        assert!(commit_files(dir.path(), "HEAD").is_err());
     }
 
     #[test]

@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 
-import { getGitFileDiff } from "../api/git";
+import { getGitCommitDiff, getGitFileDiff } from "../api/git";
 import type { DiffLine, FileDiff } from "../types/git";
 import { EDITOR_FONT_SIZE, EDITOR_FONT_SIZES, useChoiceSetting } from "../utils/settings";
 import { EDITOR_FONT } from "./FilePreview";
@@ -12,6 +12,8 @@ type DiffViewProps = {
   file: string;
   /** HEAD → index si vrai, sinon index → disque. */
   staged: boolean;
+  /** Identifiant complet : différences de ce commit avec son parent (`staged` ignoré). */
+  commit?: string;
   /** Change à chaque prompt et après chaque action Git : relit les différences. */
   revision: number;
 };
@@ -34,20 +36,20 @@ const SIGN: Record<DiffLine["kind"], { char: string; color: string }> = {
 };
 
 // Différences unifiées (sans division) d'un fichier, en lecture seule.
-export default function DiffView({ root, file, staged, revision }: DiffViewProps) {
+export default function DiffView({ root, file, staged, commit, revision }: DiffViewProps) {
   const [state, setState] = useState<State>({ status: "loading" });
   const [fontSize] = useChoiceSetting(EDITOR_FONT_SIZE, EDITOR_FONT_SIZES, "14");
 
   useEffect(() => {
     let active = true;
-    getGitFileDiff(root, file, staged).then(
+    (commit ? getGitCommitDiff(root, commit, file) : getGitFileDiff(root, file, staged)).then(
       diff => active && setState({ status: "ready", diff }),
       err => active && setState({ status: "error", message: String(err) }),
     );
     return () => {
       active = false;
     };
-  }, [root, file, staged, revision]);
+  }, [root, file, staged, commit, revision]);
 
   const lines = state.status === "ready" ? state.diff.hunks.flatMap(hunk => hunk.lines) : [];
   const added = lines.filter(line => line.kind === "added").length;
@@ -57,7 +59,7 @@ export default function DiffView({ root, file, staged, revision }: DiffViewProps
     <section aria-label={`Différences : ${file}`} className="flex min-h-0 flex-col bg-(--matrix-panel)">
       <header className="flex shrink-0 items-center gap-3 border-b border-slate-700 px-3 py-1.5 text-xs text-slate-400">
         <span className="min-w-0 truncate text-slate-200" title={file}>{file}</span>
-        <span className="shrink-0">{staged ? "HEAD → index" : "index → disque"}</span>
+        <span className="shrink-0">{commit ? `commit ${commit.slice(0, 7)}` : staged ? "HEAD → index" : "index → disque"}</span>
         {state.status === "ready" && (
           <span className="ml-auto shrink-0 font-semibold">
             <span className="text-emerald-400">+{added}</span> <span className="text-red-400">−{removed}</span>
