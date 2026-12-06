@@ -1,6 +1,6 @@
 import { Icon } from '@iconify/react';
 import { invoke } from '@tauri-apps/api/core';
-import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type SubmitEvent, type KeyboardEvent, type ReactNode } from 'react';
 
 import { Modal } from '../ui/Modal';
 import {
@@ -1050,7 +1050,7 @@ type AddLanguageServerDialogProps = {
 function AddLanguageServerDialog({ onAdd, onClose }: AddLanguageServerDialogProps) {
   const [error, setError] = useState<string | null>(null);
 
-  function submit(event: FormEvent<HTMLFormElement>) {
+  function submit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     const data = new FormData(event.currentTarget);
     const text = (name: string) => String(data.get(name) ?? '').trim();
