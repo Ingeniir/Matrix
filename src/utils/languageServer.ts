@@ -140,7 +140,7 @@ async function connect(
  */
 export async function languageServerFor(path: string): Promise<Extension | null> {
   // Un serveur ajouté par l'utilisateur passe avant celui prévu pour l'extension.
-  const extension = /\.([^.\/]+)$/.exec(path)?.[1].toLowerCase() ?? '';
+  const extension = /\.([^.\\/]+)$/.exec(path)?.[1].toLowerCase() ?? '';
   const custom = parseCustomServers(localStorage.getItem(CUSTOM_LANGUAGE_SERVERS) ?? '')
     .find(server => server.extensions.includes(extension) && isLanguageServerEnabled(customServerKey(server)));
 
