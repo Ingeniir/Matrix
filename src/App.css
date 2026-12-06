@@ -11,7 +11,14 @@
 /* Fond Mica (Windows 11, utils/mica.ts) : la fenêtre est transparente et ces zones
    (fond général = marges, barre d'onglets, barre d'état) laissent voir l'effet.
    Hors couche Tailwind : passe avant les classes bg-* des mêmes éléments. */
-html[data-mica] .mica-clear {
+/* Image de fond (utils/backgroundImage.ts) : portée par html, visible aux mêmes endroits. */
+html[data-background-image] {
+  background-position: center;
+  background-size: cover;
+}
+
+html[data-mica] .mica-clear,
+html[data-background-image] .mica-clear {
   background-color: transparent;
 }
 

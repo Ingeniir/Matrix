@@ -63,6 +63,7 @@ src/
   utils/gitDecorations.ts         Badges Git (A/U/M/D…) partagés, état Git de chaque fichier et dossier de l'arbre
   utils/settings.ts               Réglages booléens (localStorage + useSyncExternalStore), partagés entre paramètres et explorateur
   utils/theme.ts                  Thèmes (16 intégrés + créés/importés au format Matrix) → variables CSS slate/sky/--matrix-* et couleurs xterm
+  utils/backgroundImage.ts        Image de fond (IndexedDB, aucune par défaut) portée par html, zones `mica-clear` transparentes
   utils/mica.ts                   Fond Mica (Windows 11) : effet natif + zones `mica-clear` transparentes (html[data-mica])
   utils/zoom.ts                   Zoom natif du webview (setZoom), mémorisé dans localStorage et réappliqué au démarrage (main.tsx)
   ui/Modal.tsx                    Modal centré dont le voile passe sous la barre d'onglets : la fenêtre reste déplaçable

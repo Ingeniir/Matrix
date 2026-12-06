@@ -48,6 +48,7 @@ import {
   type CustomLanguageServer,
   type FontWeight,
 } from '../utils/settings';
+import { readBackgroundImage, setBackgroundImage } from '../utils/backgroundImage';
 import { DEFAULT_EDITOR_THEME, EDITOR_THEMES, EDITOR_THEME_KEYS } from '../utils/editorThemes';
 import { applyMica, readMica } from '../utils/mica';
 import {
@@ -153,6 +154,7 @@ export default function SettingsDialog({ onClose }: { onClose: () => void }) {
           <>
             <ThemeSetting />
             <EditorThemeSetting />
+            <BackgroundImageSetting />
             <MicaSetting />
           </>
         ) : current === 'editor' ? (
@@ -1490,6 +1492,87 @@ function EditorThemeSetting() {
           <optgroup label="Clairs">{group(false)}</optgroup>
         </select>
       </div>
+    </section>
+  );
+}
+
+function BackgroundImageSetting() {
+  const [preview, setPreview] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const fileInput = useRef<HTMLInputElement>(null);
+
+  function showPreview(image: Blob | undefined) {
+    setPreview(old => {
+      if (old) URL.revokeObjectURL(old);
+      return image ? URL.createObjectURL(image) : null;
+    });
+  }
+
+  useEffect(() => {
+    let active = true;
+    readBackgroundImage().then(image => { if (active) showPreview(image); }).catch(() => {});
+    return () => {
+      active = false;
+      showPreview(undefined);
+    };
+  }, []);
+
+  function change(image: File | null) {
+    setError(null);
+    if (image && !image.type.startsWith('image/')) {
+      setError("Ce fichier n'est pas une image.");
+      return;
+    }
+    setBackgroundImage(image)
+      .then(() => showPreview(image ?? undefined))
+      .catch(err => setError(`Impossible d'enregistrer l'image : ${String(err)}`));
+  }
+
+  return (
+    <section aria-labelledby="background-image-title">
+      <div className="flex items-center justify-between gap-4">
+        <div>
+          <h3 id="background-image-title" className="font-medium text-slate-100">Image de fond</h3>
+          <p className="mt-1 text-slate-400">
+            Visible derrière la barre d'onglets, la barre d'état et les marges. Passe devant le fond Mica.
+          </p>
+        </div>
+        <div className="flex shrink-0 gap-2">
+          {preview && (
+            <button
+              type="button"
+              onClick={() => change(null)}
+              className="flex items-center gap-1.5 rounded-md border border-slate-600 px-2.5 py-1 text-slate-200 hover:border-red-400 hover:text-red-300"
+            >
+              <Icon icon="hugeicons:delete-02" aria-hidden="true" className="size-4" />
+              Retirer
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => fileInput.current?.click()}
+            className="flex items-center gap-1.5 rounded-md border border-slate-600 px-2.5 py-1 text-slate-200 hover:border-sky-500 hover:text-sky-200"
+          >
+            <Icon icon="hugeicons:image-add-01" aria-hidden="true" className="size-4" />
+            {preview ? 'Changer' : 'Ajouter une image'}
+          </button>
+        </div>
+        <input
+          ref={fileInput}
+          type="file"
+          accept="image/*"
+          hidden
+          onChange={event => {
+            const file = event.target.files?.[0];
+            event.target.value = '';
+            if (file) change(file);
+          }}
+        />
+      </div>
+      {error && <p role="alert" className="mt-2 break-words text-xs text-red-300">{error}</p>}
+      {preview && (
+        <img src={preview} alt="Image de fond actuelle" className="mt-3 h-28 w-full rounded-md border border-slate-700 object-cover" />
+      )}
     </section>
   );
 }
