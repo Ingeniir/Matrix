@@ -7,12 +7,14 @@ import {
   CURSOR_BLINK,
   CURSOR_STYLE,
   CURSOR_STYLES,
+  FONT_SIZES,
   FONT_WEIGHTS,
   GIT_DECORATIONS,
   HIDE_HIDDEN_FILES,
   LETTER_SPACINGS,
   SCREEN_READER_MODE,
   TERMINAL_FONT_FAMILY,
+  TERMINAL_FONT_SIZE,
   TERMINAL_FONT_WEIGHT,
   TERMINAL_LETTER_SPACING,
   TERMINAL_SHELL,
@@ -245,6 +247,7 @@ function TerminalSetting() {
         <FontFamilyRow />
         <FontWeightRow />
         <LetterSpacingRow />
+        <FontSizeRow />
       </div>
     </section>
   );
@@ -412,28 +415,70 @@ function FontWeightRow() {
 
 function LetterSpacingRow() {
   const [spacing, setSpacing] = useChoiceSetting(TERMINAL_LETTER_SPACING, LETTER_SPACINGS, '0');
-  const value = Number(spacing);
-  const text = `${value > 0 ? '+' : ''}${value} px`;
+
+  return (
+    <SliderRow
+      id="letter-spacing"
+      label="Espacement des lettres"
+      hint="Écart ajouté entre les caractères, de -4 à +4 pixels."
+      choices={LETTER_SPACINGS}
+      value={spacing}
+      fallback="0"
+      format={value => `${Number(value) > 0 ? '+' : ''}${value} px`}
+      onChange={setSpacing}
+    />
+  );
+}
+
+function FontSizeRow() {
+  const [size, setSize] = useChoiceSetting(TERMINAL_FONT_SIZE, FONT_SIZES, '14');
+
+  return (
+    <SliderRow
+      id="font-size"
+      label="Taille de la police"
+      hint="Taille du texte du terminal, de 8 à 32 pixels."
+      choices={FONT_SIZES}
+      value={size}
+      fallback="14"
+      format={value => `${value} px`}
+      onChange={setSize}
+    />
+  );
+}
+
+type SliderRowProps<T extends string> = {
+  id: string;
+  label: string;
+  hint: string;
+  /** Valeurs entières consécutives, de la plus petite à la plus grande. */
+  choices: readonly T[];
+  value: T;
+  fallback: T;
+  format: (value: T) => string;
+  onChange: (value: T) => void;
+};
+
+// Curseur appliqué tout de suite au terminal, valeur affichée et bouton de réinitialisation.
+function SliderRow<T extends string>({ id, label, hint, choices, value, fallback, format, onChange }: SliderRowProps<T>) {
+  const text = format(value);
 
   return (
     <div className="flex items-center justify-between gap-4">
       <span>
-        <span id="letter-spacing-label" className="text-slate-200">Espacement des lettres</span>
-        <span id="letter-spacing-hint" className="mt-1 block text-slate-400">
-          Écart ajouté entre les caractères, de -4 à +4 pixels.
-        </span>
+        <span id={`${id}-label`} className="text-slate-200">{label}</span>
+        <span id={`${id}-hint`} className="mt-1 block text-slate-400">{hint}</span>
       </span>
       <div className="flex w-64 shrink-0 items-center gap-3">
         <input
           type="range"
-          min={LETTER_SPACINGS[0]}
-          max={LETTER_SPACINGS[LETTER_SPACINGS.length - 1]}
+          min={choices[0]}
+          max={choices[choices.length - 1]}
           step={1}
           value={value}
-          // Valeur bornée par la liste : appliquée tout de suite au terminal.
-          onChange={event => setSpacing(event.target.value as typeof spacing)}
-          aria-labelledby="letter-spacing-label"
-          aria-describedby="letter-spacing-hint"
+          onChange={event => onChange(event.target.value as T)}
+          aria-labelledby={`${id}-label`}
+          aria-describedby={`${id}-hint`}
           aria-valuetext={text}
           className="min-w-0 flex-1 accent-sky-500"
         />
@@ -445,10 +490,10 @@ function LetterSpacingRow() {
         </output>
         <button
           type="button"
-          aria-label="Réinitialiser l'espacement des lettres à 0 px"
-          title="Réinitialiser (0 px)"
-          disabled={value === 0}
-          onClick={() => setSpacing('0')}
+          aria-label={`Réinitialiser « ${label} » à ${format(fallback)}`}
+          title={`Réinitialiser (${format(fallback)})`}
+          disabled={value === fallback}
+          onClick={() => onChange(fallback)}
           className="grid size-7 place-items-center rounded-full text-slate-300 hover:bg-slate-700 hover:text-slate-100 disabled:pointer-events-none disabled:opacity-40"
         >
           <Icon icon="hugeicons:arrow-reload-horizontal" aria-hidden="true" className="size-4" />

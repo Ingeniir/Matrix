@@ -29,6 +29,10 @@ export type FontWeight = (typeof FONT_WEIGHTS)[number];
 export const TERMINAL_LETTER_SPACING = 'matrix.terminal.letterSpacing';
 export const LETTER_SPACINGS = ['-4', '-3', '-2', '-1', '0', '1', '2', '3', '4'] as const;
 
+/** Taille du texte du terminal, en pixels entiers de 8 à 32. */
+export const TERMINAL_FONT_SIZE = 'matrix.terminal.fontSize';
+export const FONT_SIZES = Array.from({ length: 25 }, (_, index) => String(8 + index));
+
 /** Clé du terminal intégré (liste `list_shells`) ; vide = automatique. */
 export const TERMINAL_SHELL = 'matrix.terminal.shell';
 
