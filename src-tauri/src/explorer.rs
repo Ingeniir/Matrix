@@ -188,9 +188,77 @@ pub(crate) fn search(root: &Path, query: &str) -> SearchOutcome {
     }
 }
 
+const MAX_FILES: usize = 20_000;
+
+#[derive(Debug, serde::Serialize)]
+pub(crate) struct FileList {
+    /// Chemins relatifs à la racine, séparateurs Windows.
+    pub files: Vec<String>,
+    /// Vrai si la liste s'est arrêtée sur une limite avant la fin.
+    pub truncated: bool,
+}
+
+/// Tous les fichiers sous `root` (mêmes dossiers ignorés que `search`), pour la
+/// recherche floue de la palette. En largeur d'abord : les fichiers proches d'abord.
+pub(crate) fn list_files(root: &Path) -> FileList {
+    let mut files = Vec::new();
+    let mut visited = 0;
+    let mut pending = std::collections::VecDeque::from([root.to_path_buf()]);
+
+    while let Some(dir) = pending.pop_front() {
+        let Ok(items) = fs::read_dir(&dir) else {
+            continue;
+        };
+        for item in items.flatten() {
+            visited += 1;
+            if visited > MAX_VISITED || files.len() == MAX_FILES {
+                return FileList {
+                    files,
+                    truncated: true,
+                };
+            }
+            let Ok(kind) = item.file_type() else {
+                continue;
+            };
+            let path = item.path();
+            if kind.is_dir() {
+                if !SKIPPED_DIRS.contains(&item.file_name().to_string_lossy().as_ref()) {
+                    pending.push_back(path);
+                }
+            } else if let Ok(relative) = path.strip_prefix(root) {
+                files.push(relative.to_string_lossy().into_owned());
+            }
+        }
+    }
+
+    FileList {
+        files,
+        truncated: false,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn lists_files_relative_to_the_root_without_skipped_folders() {
+        let dir = tempfile::tempdir().unwrap();
+        fs::create_dir_all(dir.path().join("src").join("utils")).unwrap();
+        fs::create_dir_all(dir.path().join("node_modules").join("pkg")).unwrap();
+        fs::write(dir.path().join("README.md"), "").unwrap();
+        fs::write(dir.path().join("src").join("utils").join("theme.ts"), "").unwrap();
+        fs::write(
+            dir.path().join("node_modules").join("pkg").join("index.js"),
+            "",
+        )
+        .unwrap();
+
+        let mut list = list_files(dir.path());
+        list.files.sort();
+        assert_eq!(list.files, ["README.md", r"src\utils\theme.ts"]);
+        assert!(!list.truncated);
+    }
 
     #[test]
     fn lists_project_entries_with_directories_first() {

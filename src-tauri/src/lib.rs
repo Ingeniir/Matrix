@@ -57,6 +57,7 @@ pub fn run() {
             rename_project_entry,
             delete_project_entry,
             search_project_entries,
+            list_project_files,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
@@ -264,6 +265,28 @@ async fn search_project_entries(
     // Thread dédié : un long parcours ne fige pas l'interface.
     tauri::async_runtime::spawn_blocking(move || {
         explorer::search(std::path::Path::new(&root), &query)
+    })
+    .await
+    .map_err(|err| err.to_string())
+}
+
+#[derive(serde::Serialize)]
+struct ProjectFiles {
+    /// Racine du dépôt Git contenant `path`, sinon `path` lui-même.
+    root: String,
+    #[serde(flatten)]
+    list: explorer::FileList,
+}
+
+/// Fichiers du projet de `path`, depuis la racine de son dépôt Git, pour la palette.
+#[tauri::command]
+async fn list_project_files(path: String) -> Result<ProjectFiles, String> {
+    resolve_local_path(path.clone())?;
+    // Chemin validé tel quel (pas sa forme \?\ canonique) : il est renvoyé au webview.
+    tauri::async_runtime::spawn_blocking(move || {
+        let root = git::work_root(std::path::Path::new(&path)).unwrap_or(path);
+        let list = explorer::list_files(std::path::Path::new(&root));
+        ProjectFiles { root, list }
     })
     .await
     .map_err(|err| err.to_string())
