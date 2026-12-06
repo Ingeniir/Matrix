@@ -9,14 +9,85 @@ import { languageServerFor } from '../utils/languageServer';
 
 // Police du terminal. Posée dans le thème CodeMirror (et non en CSS externe) avec une
 // hauteur de ligne entière : l'éditeur la mesure, numéros et lignes restent alignés.
+const EDITOR_FONT = '"JetBrainsMono Nerd Font Mono", "JetBrainsMono Nerd Font", "CaskaydiaMono Nerd Font Mono", Consolas, monospace';
 const fontTheme = EditorView.theme({
   '.cm-scroller': {
-    fontFamily: '"JetBrainsMono Nerd Font Mono", "JetBrainsMono Nerd Font", "CaskaydiaMono Nerd Font Mono", Consolas, monospace',
+    fontFamily: EDITOR_FONT,
     fontSize: '14px', // comme le terminal
     lineHeight: '20px',
   },
   // Pas de contour pointillé au focus : le curseur suffit à montrer l'éditeur actif.
   '&.cm-focused': { outline: 'none' },
+});
+
+// Genre de suggestion (classe `cm-completionIcon-<type>` posée par le client LSP)
+// → lettre et couleur du badge, façon VS Code.
+const COMPLETION_KINDS: Record<string, [letter: string, color: string]> = {
+  function: ['f', '#c586c0'],
+  method: ['m', '#c586c0'],
+  class: ['C', '#ee9d28'],
+  enum: ['E', '#ee9d28'],
+  interface: ['I', '#4fc1ff'],
+  type: ['T', '#4ec9b0'],
+  variable: ['v', '#75beff'],
+  constant: ['c', '#4fc1ff'],
+  property: ['p', '#9cdcfe'],
+  namespace: ['{}', '#dcdcaa'],
+  keyword: ['k', '#94a3b8'],
+  text: ['abc', '#94a3b8'],
+};
+
+// Liste de suggestions, survols et diagnostics : palette sombre de l'app, police de l'éditeur.
+const tooltipTheme = EditorView.theme({
+  '.cm-tooltip': {
+    backgroundColor: '#101418',
+    border: '1px solid #334155', // slate-700
+    borderRadius: '6px',
+    color: '#e2e8f0', // slate-200
+    boxShadow: '0 8px 24px rgb(0 0 0 / 0.45)',
+    overflow: 'hidden',
+    fontFamily: EDITOR_FONT, // hors de .cm-scroller : la police ne s'hérite pas
+  },
+  '.cm-tooltip.cm-tooltip-autocomplete > ul': {
+    fontFamily: EDITOR_FONT,
+    maxHeight: '16rem',
+    minWidth: '18rem',
+    padding: '4px',
+  },
+  '.cm-tooltip.cm-tooltip-autocomplete > ul > li': {
+    display: 'flex',
+    alignItems: 'center',
+    gap: '8px',
+    padding: '2px 6px',
+    borderRadius: '4px',
+    lineHeight: '20px',
+  },
+  '.cm-tooltip-autocomplete ul li[aria-selected]': {
+    backgroundColor: 'rgb(3 105 161 / 0.45)', // sky-700
+    color: '#f1f5f9',
+  },
+  '.cm-completionMatchedText': { textDecoration: 'none', color: '#38bdf8', fontWeight: '600' }, // sky-400
+  '.cm-completionDetail': { marginLeft: 'auto', paddingLeft: '1.5em', color: '#64748b', fontStyle: 'normal' }, // slate-500
+  '.cm-completionIcon': {
+    flex: 'none',
+    boxSizing: 'border-box',
+    minWidth: '1.6em',
+    padding: '0 3px',
+    opacity: '1',
+    textAlign: 'center',
+    fontSize: '11px',
+    fontWeight: '700',
+    lineHeight: '16px',
+    borderRadius: '3px',
+  },
+  // Genre inconnu (snippet, fichier…) : badge neutre plutôt qu'un vide.
+  '.cm-completionIcon:not([class*="cm-completionIcon-"])::after': { content: '"·"', color: '#64748b' },
+  ...Object.fromEntries(Object.entries(COMPLETION_KINDS).map(([kind, [letter, color]]) => [
+    `.cm-completionIcon-${kind}`,
+    { color, backgroundColor: `${color}22`, '&::after': { content: `"${letter}"` } },
+  ])),
+  '.cm-tooltip.cm-completionInfo': { padding: '6px 10px', maxWidth: '28rem' },
+  '.cm-tooltip.cm-completionInfo, .cm-tooltip-hover': { fontSize: '13px', lineHeight: '1.5' },
 });
 
 // Panneau Rechercher/Remplacer (Ctrl+F, fourni par la config de base) en français.
@@ -41,7 +112,7 @@ const frenchPhrases = EditorState.phrases.of({
 });
 
 // Une tabulation s'affiche sur 4 colonnes ; l'unité insérée suit le fichier (detectIndent).
-const baseExtensions = [fontTheme, frenchPhrases, EditorState.tabSize.of(4)];
+const baseExtensions = [fontTheme, tooltipTheme, frenchPhrases, EditorState.tabSize.of(4)];
 
 type Preview =
   | { status: 'loading' }
