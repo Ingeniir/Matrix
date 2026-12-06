@@ -113,6 +113,7 @@ export default function SettingsDialog({ onClose }: { onClose: () => void }) {
             <ZoomSetting />
             <ExplorerSetting />
             <TerminalSetting />
+            <StartupSetting />
           </>
         ) : (
           <p className="m-auto text-slate-400">Aucun paramètre « {section.label} » pour l'instant.</p>
@@ -539,15 +540,58 @@ function SliderRow<T extends string>({ id, label, hint, choices, value, fallback
   );
 }
 
+function StartupSetting() {
+  // État lu dans Windows (clé Run) : l'utilisateur peut aussi le changer ailleurs.
+  const [launchAtLogin, setLaunchAtLogin] = useState<boolean | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    invoke<boolean>('get_launch_at_login')
+      .then(enabled => { if (active) setLaunchAtLogin(enabled); })
+      .catch(err => { if (active) setError(String(err)); });
+    return () => { active = false; };
+  }, []);
+
+  function change(enabled: boolean) {
+    setError(null);
+    invoke<void>('set_launch_at_login', { enabled })
+      .then(() => setLaunchAtLogin(enabled))
+      .catch(err => setError(String(err)));
+  }
+
+  return (
+    <section aria-labelledby="startup-title">
+      <h3 id="startup-title" className="font-medium text-slate-100">Démarrage</h3>
+
+      <div className="mt-3 flex flex-col gap-4">
+        <SwitchRow
+          id="launch-at-login"
+          label="Lancer à l'ouverture de session"
+          hint="Ouvre Matrix automatiquement au démarrage de Windows."
+          checked={launchAtLogin ?? false}
+          disabled={launchAtLogin === null}
+          onChange={change}
+        />
+      </div>
+
+      {error && (
+        <p role="alert" className="mt-2 break-words text-xs text-red-300">{error}</p>
+      )}
+    </section>
+  );
+}
+
 type SwitchRowProps = {
   id: string;
   label: string;
   hint: string;
   checked: boolean;
+  disabled?: boolean;
   onChange: (checked: boolean) => void;
 };
 
-function SwitchRow({ id, label, hint, checked, onChange }: SwitchRowProps) {
+function SwitchRow({ id, label, hint, checked, disabled, onChange }: SwitchRowProps) {
   return (
     <label className="flex cursor-pointer items-center justify-between gap-4">
       <span>
@@ -559,9 +603,10 @@ function SwitchRow({ id, label, hint, checked, onChange }: SwitchRowProps) {
         type="checkbox"
         role="switch"
         checked={checked}
+        disabled={disabled}
         onChange={event => onChange(event.target.checked)}
         aria-describedby={`${id}-hint`}
-        className="relative h-5 w-9 shrink-0 cursor-pointer appearance-none rounded-full bg-slate-600 transition-colors checked:bg-sky-500 before:absolute before:top-0.5 before:left-0.5 before:size-4 before:rounded-full before:bg-white before:transition-transform checked:before:translate-x-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-400 motion-reduce:transition-none motion-reduce:before:transition-none"
+        className="relative h-5 w-9 shrink-0 cursor-pointer appearance-none disabled:cursor-not-allowed disabled:opacity-50 rounded-full bg-slate-600 transition-colors checked:bg-sky-500 before:absolute before:top-0.5 before:left-0.5 before:size-4 before:rounded-full before:bg-white before:transition-transform checked:before:translate-x-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-400 motion-reduce:transition-none motion-reduce:before:transition-none"
       />
     </label>
   );

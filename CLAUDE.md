@@ -21,7 +21,7 @@ Cible actuelle : **Windows uniquement** (PowerShell, chemins `C:\…`).
 
 | Couche | Outils |
 |---|---|
-| Shell desktop | Tauri 2, `tauri-plugin-opener` |
+| Shell desktop | Tauri 2, `tauri-plugin-opener`, `tauri-plugin-autostart` (piloté côté Rust, sans permission webview) |
 | Backend | Rust édition 2024, `portable-pty`, `serde`, `tempfile` |
 | Frontend | React 19, TypeScript 6, Vite 8 (port fixe 1420) |
 | Style | Tailwind CSS v4 via `@tailwindcss/vite` (pas de `tailwind.config`, juste `@import "tailwindcss"` dans `App.css`) |
@@ -80,6 +80,8 @@ src/
 |---|---|---|
 | `start_terminal` | `cols, rows, shell: string \| null, output: Channel<Vec<u8>>` | `u32` (id de session ; `null` = automatique) |
 | `list_shells` | — | `{ key, label }[]` (terminaux installés : pwsh, powershell, cmd, bash de Git) |
+| `get_launch_at_login` | — | `bool` (Matrix lancé à l'ouverture de session) |
+| `set_launch_at_login` | `enabled` | `()` (clé Run du registre via `tauri-plugin-autostart`) |
 | `write_terminal` | `id, data: String` | `()` |
 | `resize_terminal` | `id, cols, rows` | `()` |
 | `close_terminal` | `id` | `()` |
