@@ -84,7 +84,7 @@ src/
 
 | Commande | Arguments | Retour |
 |---|---|---|
-| `start_terminal` | `cols, rows, shell: string \| null, output: Channel<Vec<u8>>` | `u32` (id de session ; `null` = automatique) |
+| `start_terminal` | `cols, rows, shell: string \| null, cwd: string \| null, output: Channel<Vec<u8>>` | `u32` (id de session ; `shell` null = automatique ; `cwd` ignoré s'il n'existe plus) |
 | `list_shells` | — | `{ key, label }[]` (terminaux installés : pwsh, powershell, cmd, bash de Git) |
 | `list_formatters` | `language` | `{ key, label }[]` (formateurs installés pour ce langage : Prettier, rustfmt, Ruff, Black, gofmt, clang-format) |
 | `format_with_formatter` | `key, path, text` | `String` (texte formaté en LF, disque inchangé ; 10 s max) |
@@ -123,6 +123,7 @@ erreurs `Result<T, String>` avec un **message en français lisible par l'utilisa
   `Matrix:CWD:<n°>:<chemin>`. `App.tsx` l'écoute via `term.onTitleChange`, met à jour `cwd` et incrémente
   `revision`, ce qui recharge toutes les `DirectoryList` montées. Le compteur garantit un changement de titre
   même si le chemin ne change pas.
+- **Dernier dossier** : chaque `cd` est mémorisé (`matrix.lastCwd`, localStorage) ; au lancement, le premier terminal y démarre.
 - **Sortie du terminal** : octets bruts via `Channel` ; un message **vide `[]` signale la fin de session**.
 - **Entrées du terminal** : chaînées dans une promesse (`pending`) pour préserver l'ordre.
 - **Chaque `TerminalView` reste monté** (caché si inactif) : changer d'onglet ou ouvrir un fichier ne recrée ni xterm

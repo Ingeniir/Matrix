@@ -76,6 +76,8 @@ type TerminalViewProps = {
   active: boolean;
   /** Volet qui reçoit le clavier quand son onglet s'affiche (un seul par onglet). */
   focused: boolean;
+  /** Dossier de départ de la session (lu au montage) ; null = dossier de l'utilisateur. */
+  startCwd: string | null;
   onCwd: (cwd: string | null) => void;
   onExit: () => void;
   /** Une commande tourne (Entrée envoyée) ou le prompt est revenu. */
@@ -89,7 +91,7 @@ type TerminalViewProps = {
 // Une session PowerShell par instance, démarrée au montage et fermée au démontage.
 // Les rappels ne sont lus qu'au montage : le parent ne passe que des mises à jour
 // fonctionnelles (setState(prev => …)), donc une ancienne référence reste correcte.
-export default function TerminalView({ active, focused, onCwd, onExit, onBusy, registerInput, registerFinder }: TerminalViewProps) {
+export default function TerminalView({ active, focused, startCwd, onCwd, onExit, onBusy, registerInput, registerFinder }: TerminalViewProps) {
   const host = useRef<HTMLDivElement>(null);
   const terminal = useRef<Terminal | null>(null);
   const fitter = useRef<FitAddon | null>(null);
@@ -224,7 +226,7 @@ export default function TerminalView({ active, focused, onCwd, onExit, onBusy, r
     });
     observer.observe(element);
 
-    invoke<number>('start_terminal', { cols: term.cols, rows: term.rows, shell: shell || null, output }).then(
+    invoke<number>('start_terminal', { cols: term.cols, rows: term.rows, shell: shell || null, cwd: startCwd, output }).then(
       value => {
         // Onglet fermé pendant le démarrage : arrêter la session aussitôt.
         if (!mounted) {
