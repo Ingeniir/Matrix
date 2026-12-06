@@ -708,33 +708,21 @@ const SELECT_CLASS = 'min-w-0 flex-1 cursor-pointer rounded-md border border-sla
 
 function LanguageOverrides() {
   const [open, setOpen] = useState(false);
-  const [language, setLanguage] = useState<string>(FORMATTABLE_LANGUAGES[0][0]);
   const [stored, setStored] = useTextSetting(EDITOR_FORMATTERS);
   const choices = parseFormatters(stored);
-  const choice = choices[language] ?? LANGUAGE_SERVER_FORMATTER;
-  // Formateurs installés pour le langage affiché ; null pendant la recherche.
-  const [found, setFound] = useState<FormatterInfo[] | null>(null);
+  const rows = Object.entries(choices);
+  const unused = FORMATTABLE_LANGUAGES.filter(([id]) => !(id in choices));
 
-  useEffect(() => {
-    if (!open) return;
-    let active = true;
-    setFound(null);
-    invoke<FormatterInfo[]>('list_formatters', { language })
-      .then(list => { if (active) setFound(list); })
-      .catch(() => { if (active) setFound([]); });
-    return () => { active = false; };
-  }, [open, language]);
-
-  function choose(key: string) {
-    const next = { ...choices };
-    if (key === LANGUAGE_SERVER_FORMATTER) delete next[language];
-    else next[language] = key;
-    setStored(JSON.stringify(next));
+  // Une ligne par langage, dans l'ordre d'ajout ; changer de langage garde la place de la ligne.
+  function update(language: string, next: [language: string, key: string] | null) {
+    const entries = rows.flatMap(entry => entry[0] !== language ? [entry] : next ? [next] : []);
+    setStored(JSON.stringify(Object.fromEntries(entries)));
   }
 
-  // Choix enregistré mais plus installé : le garder visible.
-  const missing = found !== null && choice !== LANGUAGE_SERVER_FORMATTER && choice !== NO_FORMATTER
-    && !found.some(item => item.key === choice);
+  function add() {
+    const language = unused[0]?.[0];
+    if (language) setStored(JSON.stringify({ ...choices, [language]: LANGUAGE_SERVER_FORMATTER }));
+  }
 
   return (
     <div>
@@ -758,40 +746,105 @@ function LanguageOverrides() {
           <p id="language-overrides-hint" className="text-slate-400">
             Remplace le serveur de langage pour formater à l'enregistrement. Seuls les formateurs installés (dans le PATH) sont proposés.
           </p>
-          <div className="mt-3 flex items-center gap-3">
-            <select
-              value={language}
-              onChange={event => setLanguage(event.target.value)}
-              aria-label="Langage"
-              aria-describedby="language-overrides-hint"
-              className={SELECT_CLASS}
-            >
-              {FORMATTABLE_LANGUAGES.map(([id, label]) => (
-                <option key={id} value={id}>
-                  {label}{choices[id] ? ' •' : ''}
-                </option>
+
+          {rows.length > 0 && (
+            <ul className="mt-3 flex flex-col gap-2">
+              {rows.map(([language, key]) => (
+                <FormatterRow
+                  key={language}
+                  language={language}
+                  formatter={key}
+                  // Langages libres, plus celui de la ligne : deux lignes n'ont jamais le même.
+                  languages={FORMATTABLE_LANGUAGES.filter(([id]) => id === language || !(id in choices))}
+                  onLanguage={next => update(language, [next, key])}
+                  onFormatter={next => update(language, [language, next])}
+                  onRemove={() => update(language, null)}
+                />
               ))}
-            </select>
-            <span aria-hidden="true" className="shrink-0 text-slate-500">→</span>
-            <select
-              value={choice}
-              onChange={event => choose(event.target.value)}
-              disabled={found === null}
-              aria-label="Formateur"
-              aria-describedby="language-overrides-hint"
-              className={`${SELECT_CLASS} disabled:cursor-wait disabled:opacity-60`}
-            >
-              <option value={LANGUAGE_SERVER_FORMATTER}>Serveur de langage</option>
-              {found?.map(item => (
-                <option key={item.key} value={item.key}>{item.label}</option>
-              ))}
-              {missing && <option value={choice}>{choice} (introuvable)</option>}
-              <option value={NO_FORMATTER}>Aucun</option>
-            </select>
-          </div>
+            </ul>
+          )}
+
+          <button
+            type="button"
+            onClick={add}
+            disabled={unused.length === 0}
+            className="mt-3 flex items-center gap-1.5 rounded-md border border-dashed border-slate-600 px-2.5 py-1.5 text-slate-300 hover:border-sky-500 hover:text-sky-200 disabled:pointer-events-none disabled:opacity-40"
+          >
+            <Icon icon="hugeicons:add-01" aria-hidden="true" className="size-4" />
+            Ajouter un langage
+          </button>
         </div>
       )}
     </div>
+  );
+}
+
+type FormatterRowProps = {
+  language: string;
+  formatter: string;
+  languages: readonly (typeof FORMATTABLE_LANGUAGES)[number][];
+  onLanguage: (language: string) => void;
+  onFormatter: (key: string) => void;
+  onRemove: () => void;
+};
+
+function FormatterRow({ language, formatter, languages, onLanguage, onFormatter, onRemove }: FormatterRowProps) {
+  // Formateurs installés pour ce langage ; null pendant la recherche.
+  const [found, setFound] = useState<FormatterInfo[] | null>(null);
+  const label = FORMATTABLE_LANGUAGES.find(([id]) => id === language)?.[1] ?? language;
+
+  useEffect(() => {
+    let active = true;
+    setFound(null);
+    invoke<FormatterInfo[]>('list_formatters', { language })
+      .then(list => { if (active) setFound(list); })
+      .catch(() => { if (active) setFound([]); });
+    return () => { active = false; };
+  }, [language]);
+
+  // Choix enregistré mais plus installé : le garder visible.
+  const missing = found !== null && formatter !== LANGUAGE_SERVER_FORMATTER && formatter !== NO_FORMATTER
+    && !found.some(item => item.key === formatter);
+
+  return (
+    <li className="flex items-center gap-3">
+      <select
+        value={language}
+        onChange={event => onLanguage(event.target.value)}
+        aria-label="Langage"
+        aria-describedby="language-overrides-hint"
+        className={SELECT_CLASS}
+      >
+        {languages.map(([id, name]) => (
+          <option key={id} value={id}>{name}</option>
+        ))}
+      </select>
+      <span aria-hidden="true" className="shrink-0 text-slate-500">→</span>
+      <select
+        value={formatter}
+        onChange={event => onFormatter(event.target.value)}
+        disabled={found === null}
+        aria-label={`Formateur pour ${label}`}
+        aria-describedby="language-overrides-hint"
+        className={`${SELECT_CLASS} disabled:cursor-wait disabled:opacity-60`}
+      >
+        <option value={LANGUAGE_SERVER_FORMATTER}>Serveur de langage</option>
+        {found?.map(item => (
+          <option key={item.key} value={item.key}>{item.label}</option>
+        ))}
+        {missing && <option value={formatter}>{formatter} (introuvable)</option>}
+        <option value={NO_FORMATTER}>Aucun</option>
+      </select>
+      <button
+        type="button"
+        aria-label={`Retirer ${label}`}
+        title="Retirer"
+        onClick={onRemove}
+        className="grid size-7 shrink-0 place-items-center rounded-full text-slate-400 hover:bg-slate-700 hover:text-slate-100"
+      >
+        <Icon icon="hugeicons:cancel-01" aria-hidden="true" className="size-4" />
+      </button>
+    </li>
   );
 }
 
