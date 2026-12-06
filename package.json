@@ -18,6 +18,7 @@
     "@iconify-json/material-icon-theme": "^1.2.77",
     "@iconify/react": "^6.0.4",
     "@radix-ui/react-context-menu": "^2.4.1",
+    "@replit/codemirror-vim": "^6.4.0",
     "@tauri-apps/api": "^2",
     "@tauri-apps/plugin-opener": "^2",
     "@uiw/react-codemirror": "^4.25.13",

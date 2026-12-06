@@ -1,18 +1,37 @@
 import { Icon } from '@iconify/react';
 import { invoke } from '@tauri-apps/api/core';
-import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { useEffect, useRef, useState, type SubmitEvent, type KeyboardEvent, type ReactNode } from 'react';
 
 import { Modal } from '../ui/Modal';
 import {
+  AUTO_SAVE_DELAY_MAX,
+  AUTO_SAVE_DELAY_MIN,
+  autoSaveDelay,
   CONFIRM_KILL,
   CURSOR_BLINK,
   CURSOR_STYLE,
   CURSOR_STYLES,
+  CUSTOM_FORMATTER,
+  CUSTOM_LANGUAGE_SERVERS,
+  customServerKey,
+  EDITOR_AUTO_SAVE,
+  EDITOR_AUTO_SAVE_DELAY,
+  EDITOR_FONT_SIZE,
+  EDITOR_FONT_SIZES,
+  EDITOR_FORMAT_ON_SAVE,
+  EDITOR_FORMATTERS,
+  EDITOR_VIM_MODE,
+  EDITOR_WORD_WRAP,
   FONT_SIZES,
   FONT_WEIGHTS,
   GIT_DECORATIONS,
   HIDE_HIDDEN_FILES,
+  languageServerSetting,
+  LANGUAGE_SERVER_FORMATTER,
   LETTER_SPACINGS,
+  NO_FORMATTER,
+  parseCustomServers,
+  parseFormatters,
   SCREEN_READER_MODE,
   SCROLLBACKS,
   TERMINAL_FONT_FAMILY,
@@ -25,6 +44,7 @@ import {
   useChoiceSetting,
   useTextSetting,
   type CursorStyle,
+  type CustomLanguageServer,
   type FontWeight,
 } from '../utils/settings';
 import { ZOOM_MAX, ZOOM_MIN, ZOOM_STEP, applyZoom, readZoom } from '../utils/zoom';
@@ -114,6 +134,13 @@ export default function SettingsDialog({ onClose }: { onClose: () => void }) {
             <ExplorerSetting />
             <TerminalSetting />
             <StartupSetting />
+          </>
+        ) : current === 'editor' ? (
+          <>
+            <EditorAppearanceSetting />
+            <EditorEditingSetting />
+            <EditorSavingSetting />
+            <LanguageServersSetting />
           </>
         ) : (
           <p className="m-auto text-slate-400">Aucun paramètre « {section.label} » pour l'instant.</p>
@@ -540,6 +567,663 @@ function SliderRow<T extends string>({ id, label, hint, choices, value, fallback
   );
 }
 
+function EditorAppearanceSetting() {
+  const [size, setSize] = useChoiceSetting(EDITOR_FONT_SIZE, EDITOR_FONT_SIZES, '14');
+
+  return (
+    <section aria-labelledby="editor-appearance-title">
+      <h3 id="editor-appearance-title" className="font-medium text-slate-100">Apparence</h3>
+
+      <div className="mt-3 flex flex-col gap-4">
+        <SliderRow
+          id="editor-font-size"
+          label="Taille de la police"
+          hint="Taille du texte de l'éditeur, de 10 à 24 pixels."
+          choices={EDITOR_FONT_SIZES}
+          value={size}
+          fallback="14"
+          format={value => `${value} px`}
+          onChange={setSize}
+        />
+      </div>
+    </section>
+  );
+}
+
+function EditorEditingSetting() {
+  const [vimMode, setVimMode] = useBooleanSetting(EDITOR_VIM_MODE, false);
+  const [wordWrap, setWordWrap] = useBooleanSetting(EDITOR_WORD_WRAP, false);
+
+  return (
+    <section aria-labelledby="editor-editing-title">
+      <h3 id="editor-editing-title" className="font-medium text-slate-100">Édition</h3>
+
+      <div className="mt-3 flex flex-col gap-4">
+        <SwitchRow
+          id="vim-mode"
+          label="Mode Vim"
+          hint="Modes normal, insertion et visuel de Vim dans l'éditeur (Échap pour revenir au mode normal)."
+          checked={vimMode}
+          onChange={setVimMode}
+        />
+        <SwitchRow
+          id="word-wrap"
+          label="Retour à la ligne automatique"
+          hint="Coupe à l'affichage les lignes plus larges que l'éditeur, sans modifier le fichier."
+          checked={wordWrap}
+          onChange={setWordWrap}
+        />
+      </div>
+    </section>
+  );
+}
+
+function EditorSavingSetting() {
+  const [autoSave, setAutoSave] = useBooleanSetting(EDITOR_AUTO_SAVE, true);
+  const [formatOnSave, setFormatOnSave] = useBooleanSetting(EDITOR_FORMAT_ON_SAVE, false);
+
+  return (
+    <section aria-labelledby="editor-saving-title">
+      <h3 id="editor-saving-title" className="font-medium text-slate-100">Enregistrement</h3>
+
+      <div className="mt-3 flex flex-col gap-4">
+        <SwitchRow
+          id="auto-save"
+          label="Enregistrement automatique"
+          hint="Enregistre le fichier après le délai ci-dessous sans modification. Désactivé : Ctrl+S (ou :w en mode Vim)."
+          checked={autoSave}
+          onChange={setAutoSave}
+        />
+        <AutoSaveDelayRow disabled={!autoSave} />
+        <SwitchRow
+          id="format-on-save"
+          label="Formater à l'enregistrement"
+          hint="Met en forme le fichier avant chaque enregistrement, si son serveur de langage sait formater (rust-analyzer, typescript-language-server…). Sans serveur, le fichier est enregistré tel quel."
+          checked={formatOnSave}
+          onChange={setFormatOnSave}
+        />
+        <LanguageOverrides />
+      </div>
+    </section>
+  );
+}
+
+function AutoSaveDelayRow({ disabled }: { disabled: boolean }) {
+  const [stored, setStored] = useTextSetting(EDITOR_AUTO_SAVE_DELAY);
+  const delay = autoSaveDelay(stored);
+  const [text, setText] = useState(String(delay));
+
+  // Enregistré en quittant le champ ou avec Entrée, ramené entre les bornes et réaffiché.
+  function commit() {
+    const next = autoSaveDelay(text);
+    setText(String(next));
+    if (next !== delay || stored === '') setStored(String(next));
+  }
+
+  return (
+    <label className="flex items-center justify-between gap-4">
+      <span>
+        <span className="text-slate-200">Délai d'enregistrement</span>
+        <span id="auto-save-delay-hint" className="mt-1 block text-slate-400">
+          Temps sans frappe avant l'enregistrement automatique, de {AUTO_SAVE_DELAY_MIN} à {AUTO_SAVE_DELAY_MAX.toLocaleString('fr-FR')} ms.
+        </span>
+      </span>
+      <span className="flex w-40 shrink-0 items-center gap-2">
+        <input
+          type="number"
+          inputMode="numeric"
+          min={AUTO_SAVE_DELAY_MIN}
+          max={AUTO_SAVE_DELAY_MAX}
+          step={100}
+          value={text}
+          disabled={disabled}
+          onChange={event => setText(event.target.value)}
+          onBlur={commit}
+          onKeyDown={event => { if (event.key === 'Enter') commit(); }}
+          aria-describedby="auto-save-delay-hint"
+          className="min-w-0 flex-1 rounded-md border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-right tabular-nums text-slate-100 [color-scheme:dark] focus:border-sky-500 focus:outline-none disabled:cursor-not-allowed disabled:opacity-50"
+        />
+        <span aria-hidden="true" className="text-slate-400">ms</span>
+      </span>
+    </label>
+  );
+}
+
+// Langages dont un formateur externe existe (identifiants LSP, comme `languageIdOf`).
+const FORMATTABLE_LANGUAGES = [
+  ['typescript', 'TypeScript'],
+  ['typescriptreact', 'TypeScript React'],
+  ['javascript', 'JavaScript'],
+  ['javascriptreact', 'JavaScript React'],
+  ['json', 'JSON'],
+  ['jsonc', 'JSON avec commentaires'],
+  ['css', 'CSS'],
+  ['scss', 'SCSS'],
+  ['less', 'Less'],
+  ['html', 'HTML'],
+  ['vue', 'Vue'],
+  ['python', 'Python'],
+  ['rust', 'Rust'],
+  ['go', 'Go'],
+  ['c', 'C'],
+  ['cpp', 'C++'],
+] as const;
+
+type FormatterInfo = { key: string; label: string };
+
+const SELECT_CLASS = 'min-w-0 flex-1 cursor-pointer rounded-md border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-slate-100 [color-scheme:dark] focus:border-sky-500 focus:outline-none';
+
+function LanguageOverrides() {
+  const [open, setOpen] = useState(false);
+  const [stored, setStored] = useTextSetting(EDITOR_FORMATTERS);
+  const choices = parseFormatters(stored);
+  const rows = Object.entries(choices);
+  const unused = FORMATTABLE_LANGUAGES.filter(([id]) => !(id in choices));
+
+  // Une ligne par langage, dans l'ordre d'ajout ; changer de langage garde la place de la ligne.
+  function update(language: string, next: [language: string, key: string] | null) {
+    const entries = rows.flatMap(entry => entry[0] !== language ? [entry] : next ? [next] : []);
+    setStored(JSON.stringify(Object.fromEntries(entries)));
+  }
+
+  function add() {
+    const language = unused[0]?.[0];
+    if (language) setStored(JSON.stringify({ ...choices, [language]: LANGUAGE_SERVER_FORMATTER }));
+  }
+
+  return (
+    <div>
+      <button
+        type="button"
+        aria-expanded={open}
+        aria-controls="language-overrides"
+        onClick={() => setOpen(value => !value)}
+        className="flex items-center gap-1.5 rounded-md px-2 py-1 -ml-2 text-sky-300 hover:bg-slate-700 hover:text-sky-200"
+      >
+        <Icon
+          icon="hugeicons:chevron-right"
+          aria-hidden="true"
+          className={`size-4 transition-transform motion-reduce:transition-none ${open ? 'rotate-90' : ''}`}
+        />
+        Formateur par langage
+      </button>
+
+      {open && (
+        <div id="language-overrides" className="mt-2 rounded-md border border-slate-700 bg-slate-900/50 p-3">
+          <p id="language-overrides-hint" className="text-slate-400">
+            Remplace le serveur de langage pour formater à l'enregistrement. Seuls les formateurs installés (dans le PATH) sont proposés.
+            Commande personnalisée : <code className="text-slate-300">{'{file}'}</code> désigne le fichier
+            (une copie, dans son dossier) ; sans <code className="text-slate-300">{'{file}'}</code>, le texte passe par l'entrée standard.
+          </p>
+
+          {rows.length > 0 && (
+            <ul className="mt-3 flex flex-col gap-2">
+              {rows.map(([language, key]) => (
+                <FormatterRow
+                  key={language}
+                  language={language}
+                  formatter={key}
+                  // Langages libres, plus celui de la ligne : deux lignes n'ont jamais le même.
+                  languages={FORMATTABLE_LANGUAGES.filter(([id]) => id === language || !(id in choices))}
+                  onLanguage={next => update(language, [next, key])}
+                  onFormatter={next => update(language, [language, next])}
+                  onRemove={() => update(language, null)}
+                />
+              ))}
+            </ul>
+          )}
+
+          <button
+            type="button"
+            onClick={add}
+            disabled={unused.length === 0}
+            className="mt-3 flex items-center gap-1.5 rounded-md border border-dashed border-slate-600 px-2.5 py-1.5 text-slate-300 hover:border-sky-500 hover:text-sky-200 disabled:pointer-events-none disabled:opacity-40"
+          >
+            <Icon icon="hugeicons:add-01" aria-hidden="true" className="size-4" />
+            Ajouter un langage
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+type FormatterRowProps = {
+  language: string;
+  formatter: string;
+  languages: readonly (typeof FORMATTABLE_LANGUAGES)[number][];
+  onLanguage: (language: string) => void;
+  onFormatter: (key: string) => void;
+  onRemove: () => void;
+};
+
+function FormatterRow({ language, formatter, languages, onLanguage, onFormatter, onRemove }: FormatterRowProps) {
+  // Formateurs installés pour ce langage ; null pendant la recherche.
+  const [found, setFound] = useState<FormatterInfo[] | null>(null);
+  const label = FORMATTABLE_LANGUAGES.find(([id]) => id === language)?.[1] ?? language;
+
+  useEffect(() => {
+    let active = true;
+    setFound(null);
+    invoke<FormatterInfo[]>('list_formatters', { language })
+      .then(list => { if (active) setFound(list); })
+      .catch(() => { if (active) setFound([]); });
+    return () => { active = false; };
+  }, [language]);
+
+  const custom = formatter.startsWith(CUSTOM_FORMATTER);
+  // Choix enregistré mais plus installé : le garder visible.
+  const missing = found !== null && !custom && formatter !== LANGUAGE_SERVER_FORMATTER && formatter !== NO_FORMATTER
+    && !found.some(item => item.key === formatter);
+
+  return (
+    <li className="flex items-center gap-3">
+      <select
+        value={language}
+        onChange={event => onLanguage(event.target.value)}
+        aria-label="Langage"
+        aria-describedby="language-overrides-hint"
+        className={SELECT_CLASS}
+      >
+        {languages.map(([id, name]) => (
+          <option key={id} value={id}>{name}</option>
+        ))}
+      </select>
+      <span aria-hidden="true" className="shrink-0 text-slate-500">→</span>
+      {custom ? (
+        <CustomCommand
+          label={label}
+          command={formatter.slice(CUSTOM_FORMATTER.length)}
+          onCommand={command => onFormatter(CUSTOM_FORMATTER + command)}
+          onList={() => onFormatter(LANGUAGE_SERVER_FORMATTER)}
+        />
+      ) : (
+      <select
+        value={formatter}
+        onChange={event => onFormatter(event.target.value)}
+        disabled={found === null}
+        aria-label={`Formateur pour ${label}`}
+        aria-describedby="language-overrides-hint"
+        className={`${SELECT_CLASS} disabled:cursor-wait disabled:opacity-60`}
+      >
+        <option value={LANGUAGE_SERVER_FORMATTER}>Serveur de langage</option>
+        {found?.map(item => (
+          <option key={item.key} value={item.key}>{item.label}</option>
+        ))}
+        {missing && <option value={formatter}>{formatter} (introuvable)</option>}
+        <option value={NO_FORMATTER}>Aucun</option>
+        <option value={CUSTOM_FORMATTER}>Commande personnalisée…</option>
+      </select>
+      )}
+      <button
+        type="button"
+        aria-label={`Retirer ${label}`}
+        title="Retirer"
+        onClick={onRemove}
+        className="grid size-7 shrink-0 place-items-center rounded-full text-slate-400 hover:bg-slate-700 hover:text-slate-100"
+      >
+        <Icon icon="hugeicons:cancel-01" aria-hidden="true" className="size-4" />
+      </button>
+    </li>
+  );
+}
+
+type CustomCommandProps = {
+  label: string;
+  command: string;
+  onCommand: (command: string) => void;
+  onList: () => void;
+};
+
+// Remplace la liste des formateurs : la commande est enregistrée en quittant le champ ou avec Entrée.
+function CustomCommand({ label, command, onCommand, onList }: CustomCommandProps) {
+  const [text, setText] = useState(command);
+
+  function commit() {
+    if (text.trim() !== command) onCommand(text.trim());
+  }
+
+  return (
+    <span className="flex min-w-0 flex-1 items-center gap-1">
+      <input
+        type="text"
+        value={text}
+        // Saisie demandée juste après le choix « Commande personnalisée… ».
+        autoFocus={command === ''}
+        placeholder="ruff format {file}"
+        spellCheck={false}
+        autoComplete="off"
+        onChange={event => setText(event.target.value)}
+        onBlur={commit}
+        onKeyDown={event => { if (event.key === 'Enter') commit(); }}
+        aria-label={`Commande de formatage pour ${label}`}
+        aria-describedby="language-overrides-hint"
+        className="min-w-0 flex-1 rounded-md border border-slate-700 bg-slate-900 px-2.5 py-1.5 font-['JetBrainsMono_Nerd_Font_Mono','CaskaydiaMono_Nerd_Font_Mono',Consolas,monospace] text-slate-100 placeholder:text-slate-500 focus:border-sky-500 focus:outline-none"
+      />
+      <button
+        type="button"
+        aria-label={`Revenir à la liste des formateurs pour ${label}`}
+        title="Revenir à la liste"
+        onClick={onList}
+        className="grid size-7 shrink-0 place-items-center rounded-full text-slate-400 hover:bg-slate-700 hover:text-slate-100"
+      >
+        <Icon icon="hugeicons:arrow-reload-horizontal" aria-hidden="true" className="size-4" />
+      </button>
+    </span>
+  );
+}
+
+type LanguageServerInfo = {
+  key: string;
+  label: string;
+  program: string | null;
+  path: string | null;
+  candidates: string[];
+  install: string;
+};
+
+function LanguageServersSetting() {
+  // null pendant la recherche dans le PATH.
+  const [servers, setServers] = useState<LanguageServerInfo[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [stored, setStored] = useTextSetting(CUSTOM_LANGUAGE_SERVERS);
+  const custom = parseCustomServers(stored);
+  const [adding, setAdding] = useState(false);
+
+  function save(next: CustomLanguageServer[]) {
+    setStored(JSON.stringify(next));
+  }
+
+  // Relu après une installation : le serveur installé doit passer au vert.
+  const [detection, setDetection] = useState(0);
+  useEffect(() => {
+    let active = true;
+    invoke<LanguageServerInfo[]>('list_language_servers')
+      .then(list => { if (active) setServers(list); })
+      .catch(err => { if (active) setError(String(err)); });
+    return () => { active = false; };
+  }, [detection]);
+
+  return (
+    <section aria-labelledby="language-servers-title">
+      <div className="flex items-center justify-between gap-4">
+        <h3 id="language-servers-title" className="font-medium text-slate-100">Serveurs de langage</h3>
+        <button
+          type="button"
+          onClick={() => setAdding(true)}
+          className="flex items-center gap-1.5 rounded-md border border-slate-600 px-2.5 py-1 text-slate-200 hover:border-sky-500 hover:text-sky-200"
+        >
+          <Icon icon="hugeicons:add-01" aria-hidden="true" className="size-4" />
+          Ajouter
+        </button>
+      </div>
+      <p id="language-servers-hint" className="mt-1 text-slate-400">
+        Complétion, survol, diagnostics et formatage. Cherchés dans le PATH ; un changement s'applique aux fichiers ouverts ensuite.
+      </p>
+
+      {servers === null && !error && <p className="mt-3 text-slate-400" role="status">Recherche des serveurs installés…</p>}
+      {error && <p role="alert" className="mt-3 break-words text-xs text-red-300">{error}</p>}
+      {servers && (
+        <ul className="mt-3 flex flex-col gap-2">
+          {servers.map(server => (
+            <LanguageServerRow
+              key={server.key}
+              settingKey={server.key}
+              name={server.label}
+              program={server.program ?? server.candidates.join(', ')}
+              path={server.path}
+              missing="Introuvable dans le PATH."
+              install={server.install}
+              onInstall={() => invoke<void>('install_language_server', { language: server.key })
+                .finally(() => setDetection(value => value + 1))}
+            />
+          ))}
+          {custom.map(server => (
+            <CustomServerRow
+              key={server.id}
+              server={server}
+              onRemove={() => save(custom.filter(item => item.id !== server.id))}
+            />
+          ))}
+        </ul>
+      )}
+
+      {adding && (
+        <AddLanguageServerDialog
+          onAdd={server => { save([...custom, server]); setAdding(false); }}
+          onClose={() => setAdding(false)}
+        />
+      )}
+    </section>
+  );
+}
+
+// Serveur ajouté : chemin cherché dans le PATH, comme au lancement.
+function CustomServerRow({ server, onRemove }: { server: CustomLanguageServer; onRemove: () => void }) {
+  const [path, setPath] = useState<string | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    invoke<string | null>('locate_program', { name: server.command })
+      .then(found => { if (active) setPath(found); })
+      .catch(() => { if (active) setPath(null); });
+    return () => { active = false; };
+  }, [server.command]);
+
+  const extensions = server.extensions.map(extension => `.${extension}`).join(', ');
+
+  return (
+    <LanguageServerRow
+      settingKey={customServerKey(server)}
+      name={`${server.name} (${extensions})`}
+      program={[server.command, server.args].filter(Boolean).join(' ')}
+      path={path}
+      missing={`${server.command} est introuvable dans le PATH.`}
+    >
+      <button
+        type="button"
+        aria-label={`Retirer le serveur ${server.name}`}
+        title="Retirer"
+        onClick={onRemove}
+        className="grid size-7 shrink-0 place-items-center rounded-full text-slate-400 hover:bg-slate-700 hover:text-slate-100"
+      >
+        <Icon icon="hugeicons:cancel-01" aria-hidden="true" className="size-4" />
+      </button>
+    </LanguageServerRow>
+  );
+}
+
+// Liste saisie « zig, .zon build.zig » → ["zig", "zon", …] (séparateurs : virgules et espaces).
+function splitList(text: string, dropDots = false) {
+  return text.split(/[\s,]+/).map(item => (dropDots ? item.replace(/^\.+/, '') : item).trim()).filter(Boolean);
+}
+
+const SERVER_FIELDS = [
+  { name: 'name', label: 'Nom', placeholder: 'Zig', required: true },
+  { name: 'command', label: 'Commande', placeholder: 'zls', required: true },
+  { name: 'args', label: 'Arguments', placeholder: '--stdio', required: false },
+  { name: 'extensions', label: 'Extensions de fichier', placeholder: 'zig, zon', required: true },
+  { name: 'languageId', label: 'Identifiant de langage LSP', placeholder: 'zig', required: true },
+  { name: 'rootMarkers', label: 'Marqueurs de racine', placeholder: 'build.zig', required: false },
+] as const;
+
+type AddLanguageServerDialogProps = {
+  onAdd: (server: CustomLanguageServer) => void;
+  onClose: () => void;
+};
+
+function AddLanguageServerDialog({ onAdd, onClose }: AddLanguageServerDialogProps) {
+  const [error, setError] = useState<string | null>(null);
+
+  function submit(event: SubmitEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const data = new FormData(event.currentTarget);
+    const text = (name: string) => String(data.get(name) ?? '').trim();
+    const extensions = splitList(text('extensions').toLowerCase(), true);
+    if (!text('name') || !text('command') || !text('languageId') || extensions.length === 0) {
+      setError('Nom, commande, extensions et identifiant de langage sont obligatoires.');
+      return;
+    }
+    onAdd({
+      id: crypto.randomUUID(),
+      name: text('name'),
+      command: text('command'),
+      args: text('args'),
+      extensions,
+      languageId: text('languageId'),
+      rootMarkers: splitList(text('rootMarkers')),
+    });
+  }
+
+  return (
+    <Modal labelledBy="add-server-title" describedBy="add-server-hint" onClose={onClose} className="w-[min(32rem,90vw)] p-4">
+      <h3 id="add-server-title" className="text-base font-semibold">Ajouter un serveur de langage</h3>
+      <p id="add-server-hint" className="mt-1 text-slate-400">
+        Le serveur doit parler LSP sur son entrée et sa sortie standard. Il remplace celui prévu pour ces extensions.
+      </p>
+
+      <form onSubmit={submit} noValidate className="mt-4 flex flex-col gap-3">
+        {SERVER_FIELDS.map((field, index) => (
+          <label key={field.name} className="flex flex-col gap-1">
+            <span className="text-slate-200">
+              {field.label}
+              {!field.required && <span className="text-slate-500"> (facultatif)</span>}
+            </span>
+            <input
+              name={field.name}
+              type="text"
+              placeholder={field.placeholder}
+              required={field.required}
+              autoFocus={index === 0}
+              spellCheck={false}
+              autoComplete="off"
+              className="rounded-md border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-slate-100 placeholder:text-slate-500 focus:border-sky-500 focus:outline-none"
+            />
+          </label>
+        ))}
+
+        {error && <p role="alert" className="text-xs text-red-300">{error}</p>}
+
+        <div className="mt-2 flex justify-end gap-2">
+          <button
+            type="button"
+            onClick={onClose}
+            className="rounded-md px-3 py-1.5 text-slate-300 hover:bg-slate-700 hover:text-slate-100"
+          >
+            Annuler
+          </button>
+          <button type="submit" className="rounded-md bg-sky-600 px-3 py-1.5 font-medium text-white hover:bg-sky-500">
+            Ajouter
+          </button>
+        </div>
+      </form>
+    </Modal>
+  );
+}
+
+type LanguageServerRowProps = {
+  settingKey: string;
+  name: string;
+  /** Programme lancé (ou candidats si rien n'est installé). */
+  program: string;
+  path: string | null;
+  /** Texte affiché à la place du chemin quand le programme est introuvable. */
+  missing: string;
+  /** Commande d'installation, proposée tant que le programme est introuvable. */
+  install?: string;
+  onInstall?: () => Promise<void>;
+  children?: ReactNode;
+};
+
+function LanguageServerRow({ settingKey, name, program, path, missing, install, onInstall, children }: LanguageServerRowProps) {
+  const [enabled, setEnabled] = useBooleanSetting(languageServerSetting(settingKey), true);
+  const [installing, setInstalling] = useState(false);
+  const [installed, setInstalled] = useState(false);
+  const [installError, setInstallError] = useState<string | null>(null);
+
+  function runInstall() {
+    if (!onInstall) return;
+    setInstalling(true);
+    setInstallError(null);
+    onInstall()
+      .then(() => setInstalled(true))
+      .catch(err => setInstallError(String(err)))
+      .finally(() => setInstalling(false));
+  }
+
+  const id = `language-server-${settingKey.replace(/[^\w-]/g, '-')}`;
+  const status = !path ? 'introuvable' : enabled ? 'détecté et actif' : 'désactivé';
+
+  return (
+    // Un encadré par serveur : nom et voyant à gauche, interrupteur tout à droite, détails dessous.
+    <li className="rounded-md border border-slate-700 bg-slate-900/40 px-3 py-2.5">
+      <div className="flex items-center gap-2">
+        <span id={`${id}-name`} className="min-w-0 truncate text-slate-200">{name}</span>
+        <span
+          role="img"
+          aria-label={status}
+          title={status}
+          className={`size-2 shrink-0 rounded-full ${!path ? 'bg-amber-400' : enabled ? 'bg-emerald-400' : 'bg-slate-500'}`}
+        />
+        <span className="flex-1" />
+        {children}
+        <input
+          type="checkbox"
+          role="switch"
+          checked={enabled}
+          onChange={event => setEnabled(event.target.checked)}
+          aria-labelledby={`${id}-name`}
+          aria-describedby={`${id}-details`}
+          className={SWITCH_CLASS}
+        />
+      </div>
+      <div id={`${id}-details`} className="mt-1 text-xs">
+        <span className="block text-slate-300">{program}</span>
+        <span className="block break-all font-['JetBrainsMono_Nerd_Font_Mono','CaskaydiaMono_Nerd_Font_Mono',Consolas,monospace] text-slate-500">
+          {path ?? missing}
+        </span>
+      </div>
+
+      {!path && install && onInstall && (
+        <div className="mt-2 flex items-center gap-3 border-t border-slate-700/60 pt-2 text-xs">
+          <p id={`${id}-install`} className="min-w-0 flex-1 text-slate-400">
+            Installation :{' '}
+            <code className="break-all font-['JetBrainsMono_Nerd_Font_Mono','CaskaydiaMono_Nerd_Font_Mono',Consolas,monospace] text-slate-300">
+              {install}
+            </code>
+            {installed && !installing && (
+              // Le PATH de Matrix date de son lancement : un nouveau dossier n'y est pas encore.
+              <span role="status" className="mt-1 block text-amber-300">
+                Installé, mais pas encore trouvé : redémarre Matrix pour relire le PATH.
+              </span>
+            )}
+          </p>
+          <button
+            type="button"
+            onClick={runInstall}
+            disabled={installing}
+            aria-describedby={`${id}-install`}
+            className="flex shrink-0 items-center gap-1.5 rounded-md bg-sky-600 px-2.5 py-1 font-medium text-white hover:bg-sky-500 disabled:cursor-wait disabled:opacity-70"
+          >
+            {installing ? (
+              <span
+                aria-hidden="true"
+                className="size-3 animate-spin rounded-full border-2 border-white/40 border-t-white motion-reduce:animate-none"
+              />
+            ) : (
+              <Icon icon="hugeicons:add-01" aria-hidden="true" className="size-3.5" />
+            )}
+            {installing ? 'Installation…' : 'Installer'}
+          </button>
+        </div>
+      )}
+      {installError && (
+        <p role="alert" className="mt-2 break-words text-xs text-red-300">{installError}</p>
+      )}
+    </li>
+  );
+}
+
 function StartupSetting() {
   // État lu dans Windows (clé Run) : l'utilisateur peut aussi le changer ailleurs.
   const [launchAtLogin, setLaunchAtLogin] = useState<boolean | null>(null);
@@ -582,6 +1266,9 @@ function StartupSetting() {
   );
 }
 
+// Case à cocher native dessinée en interrupteur.
+const SWITCH_CLASS = 'relative h-5 w-9 shrink-0 cursor-pointer appearance-none disabled:cursor-not-allowed disabled:opacity-50 rounded-full bg-slate-600 transition-colors checked:bg-sky-500 before:absolute before:top-0.5 before:left-0.5 before:size-4 before:rounded-full before:bg-white before:transition-transform checked:before:translate-x-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-400 motion-reduce:transition-none motion-reduce:before:transition-none';
+
 type SwitchRowProps = {
   id: string;
   label: string;
@@ -606,7 +1293,7 @@ function SwitchRow({ id, label, hint, checked, disabled, onChange }: SwitchRowPr
         disabled={disabled}
         onChange={event => onChange(event.target.checked)}
         aria-describedby={`${id}-hint`}
-        className="relative h-5 w-9 shrink-0 cursor-pointer appearance-none disabled:cursor-not-allowed disabled:opacity-50 rounded-full bg-slate-600 transition-colors checked:bg-sky-500 before:absolute before:top-0.5 before:left-0.5 before:size-4 before:rounded-full before:bg-white before:transition-transform checked:before:translate-x-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-400 motion-reduce:transition-none motion-reduce:before:transition-none"
+        className={SWITCH_CLASS}
       />
     </label>
   );

@@ -50,6 +50,7 @@ Avant de déclarer une tâche finie : `pnpm build` et `cargo test` passent.
 src-tauri/src/
   lib.rs        Builder Tauri, enregistrement des commandes, resolve_local_path (garde-fou des chemins)
   terminal.rs   Sessions PTY PowerShell par id (une par onglet) : start/write/resize/close_terminal, toutes fermées à la destruction de la fenêtre
+  formatter.rs  Formateurs en ligne de commande (liste fermée, stdin → stdout, cherchés dans le PATH)
   lsp.rs        Serveurs de langage de l'utilisateur (liste fermée, cherchés dans le PATH), racine du projet, cadrage Content-Length
   explorer.rs   list_directory : dossiers d'abord, puis tri par nom
   editor.rs     read_text_file / save_text_file (limite 2 Mio, UTF-8, sans octet nul, écriture atomique)
@@ -80,6 +81,9 @@ src/
 |---|---|---|
 | `start_terminal` | `cols, rows, shell: string \| null, output: Channel<Vec<u8>>` | `u32` (id de session ; `null` = automatique) |
 | `list_shells` | — | `{ key, label }[]` (terminaux installés : pwsh, powershell, cmd, bash de Git) |
+| `list_formatters` | `language` | `{ key, label }[]` (formateurs installés pour ce langage : Prettier, rustfmt, Ruff, Black, gofmt, clang-format) |
+| `format_with_formatter` | `key, path, text` | `String` (texte formaté en LF, disque inchangé ; 10 s max) |
+| `format_with_command` | `command, path, text` | `String` (commande de l'utilisateur sans shell ; `{file}` = copie temporaire dans le dossier, sinon stdin → stdout) |
 | `get_launch_at_login` | — | `bool` (Matrix lancé à l'ouverture de session) |
 | `set_launch_at_login` | `enabled` | `()` (clé Run du registre via `tauri-plugin-autostart`) |
 | `write_terminal` | `id, data: String` | `()` |
@@ -90,10 +94,14 @@ src/
 | `save_project_file` | `path, expected, replacement` | `()` |
 | `create_project_file` | `parent, name` | `()` (refus si le nom existe) |
 | `create_project_directory` | `parent, name` | `()` (refus si le nom existe) |
-| `language_server_root` | `language, path` | `String` (dossier du projet du fichier) |
+| `language_server_root` | `language, path, markers?` | `String` (dossier du projet du fichier ; `markers` = ceux d'un serveur ajouté) |
 | `start_language_server` | `language, root, output: Channel<String>` | `u32` (id ; message `""` = serveur arrêté) |
 | `write_language_server` | `id, message` | `()` |
 | `stop_language_server` | `id` | `()` |
+| `list_language_servers` | — | `{ key, label, program, path, candidates, install }[]` (serveurs prévus, celui trouvé dans le PATH) |
+| `start_custom_language_server` | `command, args, root, output: Channel<String>` | `u32` (serveur ajouté dans les paramètres, sans shell) |
+| `install_language_server` | `language` | `()` (lance la commande d'installation prévue dans `SERVERS` : npm, pip, rustup, go, winget) |
+| `locate_program` | `name` | `string \| null` (chemin absolu d'un programme du PATH) |
 | `search_project_entries` | `root, query` | `{ hits: { name, path, isDir }[], truncated }` (async, thread dédié) |
 
 Toute nouvelle commande : déclarée dans `generate_handler!` de `lib.rs`, arguments en camelCase côté TS,
@@ -125,6 +133,8 @@ erreurs `Result<T, String>` avec un **message en français lisible par l'utilisa
   Conséquence : du code exécuté dans le webview peut lire/écrire n'importe quel fichier de l'utilisateur.
   D'où la CSP à poser et l'interdiction de charger du contenu distant ou d'injecter du HTML non fiable.
 - Serveurs de langage : le webview n'envoie qu'une **clé** de `SERVERS` (`lsp.rs`), jamais un programme ni des arguments.
+  Exceptions assumées : `format_with_command` et `start_custom_language_server` exécutent une commande
+  saisie dans les paramètres (sans shell) ; `write_terminal` donne déjà ce pouvoir au webview.
   Le Markdown des survols passe par `sanitizeHTML` (`languageServer.ts`) avant d'être affiché.
 - Capabilities (`src-tauri/capabilities/default.json`) au strict minimum ; justifier toute permission ajoutée.
   `core:webview:allow-set-webview-zoom` : zoom natif des paramètres (le CSS `zoom` fausse les mesures de xterm et CodeMirror).

@@ -133,10 +133,10 @@ export default function App() {
     selectTab(tab.key, [tab]);
   }
 
-  function closeTab(key: number) {
+  function closeTab(key: number, force = false) {
     const closing = tabs.find(tab => tab.key === key);
     if (
-      closing?.kind === 'editor' && closing.dirty &&
+      !force && closing?.kind === 'editor' && closing.dirty &&
       !window.confirm(`Fermer ${closing.path.split(/[\\/]/).pop()} et abandonner ses modifications ?`)
     ) {
       return;
@@ -254,7 +254,7 @@ export default function App() {
               />
             ) : (
               <div key={tab.key} className={tab.key === activeKey ? 'grid min-h-0 min-w-0' : 'hidden'}>
-                <FilePreview path={tab.path} active={tab.key === activeKey} revision={revision} onDirtyChange={markDirty} />
+                <FilePreview path={tab.path} active={tab.key === activeKey} revision={revision} onDirtyChange={markDirty} onClose={force => closeTab(tab.key, force)} />
               </div>
             ))}
 

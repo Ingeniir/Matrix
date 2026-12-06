@@ -1,3 +1,4 @@
+use serde::Serialize;
 use std::collections::HashMap;
 use std::io::{BufRead, BufReader, Write};
 use std::os::windows::process::CommandExt;
@@ -10,6 +11,8 @@ use tauri::{State, ipc::Channel};
 /// il ne peut jamais lancer un programme arbitraire.
 struct Server {
     key: &'static str,
+    /// Langages servis, affichés dans les paramètres.
+    label: &'static str,
     /// Essayés dans l'ordre : le premier présent dans le PATH de l'utilisateur.
     commands: &'static [(&'static str, &'static [&'static str])],
     /// Fichiers qui marquent la racine du projet, cherchés en remontant depuis le fichier.
@@ -20,18 +23,21 @@ struct Server {
 const SERVERS: &[Server] = &[
     Server {
         key: "typescript",
+        label: "TypeScript / JavaScript",
         commands: &[("typescript-language-server", &["--stdio"])],
         markers: &["tsconfig.json", "jsconfig.json", "package.json"],
         install: "npm install -g typescript-language-server typescript",
     },
     Server {
-        key: "vue",
-        commands: &[("vue-language-server", &["--stdio"])],
-        markers: &["package.json"],
-        install: "npm install -g @vue/language-server",
+        key: "rust",
+        label: "Rust",
+        commands: &[("rust-analyzer", &[])],
+        markers: &["Cargo.toml"],
+        install: "rustup component add rust-analyzer",
     },
     Server {
         key: "python",
+        label: "Python",
         commands: &[
             ("basedpyright-langserver", &["--stdio"]),
             ("pyright-langserver", &["--stdio"]),
@@ -47,42 +53,200 @@ const SERVERS: &[Server] = &[
         install: "pip install basedpyright",
     },
     Server {
-        key: "rust",
-        commands: &[("rust-analyzer", &[])],
-        markers: &["Cargo.toml"],
-        install: "rustup component add rust-analyzer",
+        key: "ruff",
+        label: "Ruff (Python)",
+        commands: &[("ruff", &["server"])],
+        markers: &["pyproject.toml", "ruff.toml", ".ruff.toml"],
+        // Diagnostics et formatage Python ; pris si aucun serveur Python complet ne répond.
+        install: "pip install ruff",
     },
     Server {
         key: "go",
+        label: "Go",
         commands: &[("gopls", &[])],
         markers: &["go.mod"],
         install: "go install golang.org/x/tools/gopls@latest",
     },
     Server {
         key: "c",
+        label: "C / C++",
         commands: &[("clangd", &[])],
         markers: &["compile_commands.json", "CMakeLists.txt", ".clangd"],
-        install: "winget install LLVM.LLVM",
+        // Sans les accords : winget attendrait une réponse qu'aucune console ne peut donner.
+        install: "winget install -e --id LLVM.LLVM --accept-source-agreements --accept-package-agreements",
+    },
+    Server {
+        key: "zig",
+        label: "Zig",
+        commands: &[("zls", &[])],
+        markers: &["build.zig", "build.zig.zon"],
+        install: "winget install -e --id zigtools.zls --accept-source-agreements --accept-package-agreements",
+    },
+    Server {
+        key: "lua",
+        label: "Lua",
+        commands: &[("lua-language-server", &[])],
+        markers: &[".luarc.json", ".luarc.jsonc", ".stylua.toml"],
+        install: "winget install -e --id LuaLS.lua-language-server --accept-source-agreements --accept-package-agreements",
+    },
+    Server {
+        key: "ruby",
+        label: "Ruby",
+        commands: &[("ruby-lsp", &[]), ("solargraph", &["stdio"])],
+        markers: &["Gemfile", ".ruby-version"],
+        install: "gem install ruby-lsp",
+    },
+    Server {
+        key: "php",
+        label: "PHP",
+        commands: &[
+            ("intelephense", &["--stdio"]),
+            ("phpactor", &["language-server"]),
+        ],
+        markers: &["composer.json"],
+        install: "npm install -g intelephense",
+    },
+    Server {
+        key: "yaml",
+        label: "YAML",
+        commands: &[("yaml-language-server", &["--stdio"])],
+        markers: &[],
+        install: "npm install -g yaml-language-server",
+    },
+    Server {
+        key: "shell",
+        label: "Shell",
+        commands: &[("bash-language-server", &["start"])],
+        markers: &[],
+        install: "npm install -g bash-language-server",
+    },
+    Server {
+        key: "json",
+        label: "JSON",
+        commands: &[("vscode-json-language-server", &["--stdio"])],
+        markers: &["package.json"],
+        install: "npm install -g vscode-langservers-extracted",
     },
     Server {
         key: "css",
+        label: "CSS",
         commands: &[("vscode-css-language-server", &["--stdio"])],
         markers: &["package.json"],
         install: "npm install -g vscode-langservers-extracted",
     },
     Server {
         key: "html",
+        label: "HTML",
         commands: &[("vscode-html-language-server", &["--stdio"])],
         markers: &["package.json"],
         install: "npm install -g vscode-langservers-extracted",
     },
     Server {
-        key: "json",
-        commands: &[("vscode-json-language-server", &["--stdio"])],
+        key: "svelte",
+        label: "Svelte",
+        commands: &[("svelteserver", &["--stdio"])],
+        markers: &["svelte.config.js", "package.json"],
+        install: "npm install -g svelte-language-server",
+    },
+    Server {
+        key: "vue",
+        label: "Vue",
+        commands: &[("vue-language-server", &["--stdio"])],
         markers: &["package.json"],
-        install: "npm install -g vscode-langservers-extracted",
+        install: "npm install -g @vue/language-server",
+    },
+    Server {
+        key: "swift",
+        label: "Swift",
+        commands: &[("sourcekit-lsp", &[])],
+        markers: &["Package.swift"],
+        // sourcekit-lsp est livré avec la chaîne d'outils Swift.
+        install: "winget install -e --id Swift.Toolchain --accept-source-agreements --accept-package-agreements",
     },
 ];
+
+/// Serveur prévu et ce qui en est installé sur cet ordinateur.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ServerInfo {
+    key: &'static str,
+    label: &'static str,
+    /// Programme trouvé (le premier des candidats présent dans le PATH).
+    program: Option<&'static str>,
+    /// Son chemin absolu.
+    path: Option<String>,
+    candidates: Vec<&'static str>,
+    install: &'static str,
+}
+
+/// Serveurs de langage prévus, avec celui que `start_language_server` lancerait.
+#[tauri::command]
+pub fn list_language_servers() -> Vec<ServerInfo> {
+    SERVERS
+        .iter()
+        .map(|server| {
+            let found = server
+                .commands
+                .iter()
+                .find_map(|(name, _)| find_program(name).map(|path| (*name, path)));
+            ServerInfo {
+                key: server.key,
+                label: server.label,
+                program: found.as_ref().map(|(name, _)| *name),
+                path: found.map(|(_, path)| path.to_string_lossy().into_owned()),
+                candidates: server.commands.iter().map(|(name, _)| *name).collect(),
+                install: server.install,
+            }
+        })
+        .collect()
+}
+
+/// Lance la commande d'installation prévue pour ce serveur (npm, pip, rustup, go, winget),
+/// sans shell. Le webview n'envoie qu'une clé de `SERVERS`.
+#[tauri::command]
+pub async fn install_language_server(language: String) -> Result<(), String> {
+    let server = server(&language)?;
+    tauri::async_runtime::spawn_blocking(move || install(server.install))
+        .await
+        .map_err(|err| err.to_string())?
+}
+
+fn install(command: &str) -> Result<(), String> {
+    let words = crate::formatter::split_command(command)?;
+    let (name, args) = words.split_first().ok_or("Commande d'installation vide.")?;
+    let program = find_program(name)
+        .ok_or_else(|| format!("{name} est introuvable dans le PATH : installe-le d'abord."))?;
+
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+    // ponytail: pas de délai maximal (winget télécharge LLVM, plusieurs minutes) ni de progression.
+    let output = Command::new(&program)
+        .args(args)
+        .stdin(Stdio::null())
+        .creation_flags(CREATE_NO_WINDOW)
+        .output()
+        .map_err(|err| format!("Impossible de lancer {name} : {err}"))?;
+    if output.status.success() {
+        return Ok(());
+    }
+    // Dernière ligne utile de l'erreur (ou de la sortie, winget n'écrit que là).
+    let text = [output.stderr, output.stdout]
+        .iter()
+        .map(|bytes| String::from_utf8_lossy(bytes).into_owned())
+        .collect::<Vec<_>>()
+        .join("\n");
+    let reason = text
+        .lines()
+        .map(str::trim)
+        .rfind(|line| !line.is_empty())
+        .unwrap_or("erreur inconnue");
+    Err(format!("L'installation a échoué ({command}) : {reason}"))
+}
+
+/// Chemin absolu d'un programme du PATH (serveur ajouté par l'utilisateur), s'il existe.
+#[tauri::command]
+pub fn locate_program(name: String) -> Option<String> {
+    find_program(&name).map(|path| path.to_string_lossy().into_owned())
+}
 
 fn server(key: &str) -> Result<&'static Server, String> {
     SERVERS
@@ -94,11 +258,21 @@ fn server(key: &str) -> Result<&'static Server, String> {
 /// Dossier du projet d'un fichier : le plus proche contenant un marqueur du langage,
 /// sinon un dépôt Git, sinon le dossier du fichier.
 pub(crate) fn project_root(key: &str, file: &Path) -> Result<PathBuf, String> {
-    let server = server(key)?;
+    root_with(server(key)?.markers, file)
+}
+
+/// Même recherche avec les marqueurs d'un serveur ajouté par l'utilisateur.
+fn root_with<S: AsRef<str>>(markers: &[S], file: &Path) -> Result<PathBuf, String> {
     let start = file
         .parent()
         .ok_or("Ce fichier n'a pas de dossier parent.")?;
-    for markers in [server.markers, &[".git"]] {
+    // Un marqueur reste un nom de fichier : pas de chemin ni de remontée (`..`).
+    let markers: Vec<&str> = markers
+        .iter()
+        .map(AsRef::as_ref)
+        .filter(|marker| !marker.is_empty() && !marker.contains(['\\', '/']) && *marker != "..")
+        .collect();
+    for markers in [markers.as_slice(), &[".git"]] {
         if let Some(dir) = start
             .ancestors()
             .find(|dir| markers.iter().any(|marker| dir.join(marker).exists()))
@@ -111,7 +285,7 @@ pub(crate) fn project_root(key: &str, file: &Path) -> Result<PathBuf, String> {
 
 /// Cherche un programme dans le PATH comme le fait PowerShell, y compris les
 /// scripts `.cmd` installés par npm (que `Command::new` seul ne trouve pas).
-fn find_program(name: &str) -> Option<PathBuf> {
+pub(crate) fn find_program(name: &str) -> Option<PathBuf> {
     let paths = std::env::var_os("PATH")?;
     std::env::split_paths(&paths).find_map(|dir| {
         ["exe", "cmd", "bat"]
@@ -193,11 +367,21 @@ impl LanguageServerState {
     }
 }
 
+/// `markers` : ceux d'un serveur ajouté par l'utilisateur, à la place de ceux du langage.
 #[tauri::command]
-pub fn language_server_root(language: String, path: String) -> Result<String, String> {
+pub fn language_server_root(
+    language: String,
+    path: String,
+    markers: Option<Vec<String>>,
+) -> Result<String, String> {
     crate::resolve_local_path(path.clone())?;
     // Chemin validé tel quel : la forme \\?\ canonique ferait des URI que les serveurs refusent.
-    project_root(&language, Path::new(&path)).map(|root| root.to_string_lossy().into_owned())
+    let file = Path::new(&path);
+    match markers {
+        Some(markers) => root_with(&markers, file),
+        None => project_root(&language, file),
+    }
+    .map(|root| root.to_string_lossy().into_owned())
 }
 
 /// Lance le serveur du langage dans `root`. Chaque message reçu part dans `output` ;
@@ -221,11 +405,41 @@ pub fn start_language_server(
                 server.install
             )
         })?;
+    spawn(&state, &program, args, &root, output)
+}
 
+/// Serveur ajouté par l'utilisateur dans les paramètres : commande et arguments saisis.
+/// Pas de nouveau pouvoir pour le webview : `write_terminal` exécute déjà ce qu'il veut.
+#[tauri::command]
+pub fn start_custom_language_server(
+    state: State<'_, LanguageServerState>,
+    command: String,
+    args: String,
+    root: String,
+    output: Channel<String>,
+) -> Result<u32, String> {
+    crate::resolve_local_path(root.clone())?;
+    let command = command.trim();
+    let program = if command.contains(['\\', '/']) {
+        PathBuf::from(command)
+    } else {
+        find_program(command).ok_or_else(|| format!("{command} est introuvable dans le PATH."))?
+    };
+    let args = crate::formatter::split_command(&args)?;
+    spawn(&state, &program, &args, &root, output)
+}
+
+fn spawn<S: AsRef<std::ffi::OsStr>>(
+    state: &State<'_, LanguageServerState>,
+    program: &Path,
+    args: &[S],
+    root: &str,
+    output: Channel<String>,
+) -> Result<u32, String> {
     const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-    let mut child = Command::new(&program)
+    let mut child = Command::new(program)
         .args(args)
-        .current_dir(&root)
+        .current_dir(root)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
@@ -383,6 +597,49 @@ mod tests {
         let _ = child.kill();
         let _ = child.wait();
         assert!(reply.contains("completionProvider"), "{reply}");
+    }
+
+    #[test]
+    fn custom_markers_find_the_root_but_never_leave_it() {
+        let dir = tempfile::tempdir().unwrap();
+        let project = dir.path().join("zig");
+        let src = project.join("src");
+        std::fs::create_dir_all(&src).unwrap();
+        std::fs::write(project.join("build.zig"), "").unwrap();
+        let file = src.join("main.zig");
+
+        assert_eq!(root_with(&["build.zig"], &file).unwrap(), project);
+        // Chemins et `..` ignorés : sans marqueur valable, le dossier du fichier.
+        assert_eq!(root_with(&["..", r"..\build.zig", ""], &file).unwrap(), src);
+    }
+
+    #[test]
+    fn installers_must_be_in_the_path() {
+        let error = install("matrix-introuvable install zls").unwrap_err();
+        assert!(error.starts_with("matrix-introuvable est introuvable"));
+        assert!(
+            install("cmd /c exit 3")
+                .unwrap_err()
+                .starts_with("L'installation a échoué")
+        );
+        assert!(install("cmd /c exit 0").is_ok());
+    }
+
+    #[test]
+    fn every_server_is_listed_with_what_would_be_launched() {
+        let listed = list_language_servers();
+        assert_eq!(listed.len(), SERVERS.len());
+        for info in listed {
+            // Trouvé = un des candidats, avec un chemin absolu ; sinon ni l'un ni l'autre.
+            assert_eq!(info.program.is_some(), info.path.is_some());
+            assert!(
+                info.program
+                    .is_none_or(|name| info.candidates.contains(&name))
+            );
+            assert!(info.path.is_none_or(|path| Path::new(&path).is_absolute()));
+        }
+        assert!(locate_program("cmd".into()).is_some());
+        assert!(locate_program("matrix-introuvable".into()).is_none());
     }
 
     #[test]

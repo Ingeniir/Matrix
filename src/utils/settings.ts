@@ -43,6 +43,98 @@ export const CONFIRM_KILL = 'matrix.terminal.confirmKill';
 /** Clé du terminal intégré (liste `list_shells`) ; vide = automatique. */
 export const TERMINAL_SHELL = 'matrix.terminal.shell';
 
+/** Taille du texte de l'éditeur, en pixels entiers de 10 à 24. */
+export const EDITOR_FONT_SIZE = 'matrix.editor.fontSize';
+export const EDITOR_FONT_SIZES = Array.from({ length: 15 }, (_, index) => String(10 + index));
+
+/** Raccourcis et modes de Vim dans l'éditeur. */
+export const EDITOR_VIM_MODE = 'matrix.editor.vimMode';
+
+/** Retour à la ligne automatique des lignes trop longues dans l'éditeur. */
+export const EDITOR_WORD_WRAP = 'matrix.editor.wordWrap';
+
+/** Enregistrer un fichier modifié après une seconde d'inactivité. */
+export const EDITOR_AUTO_SAVE = 'matrix.editor.autoSave';
+
+/** Délai d'inactivité avant l'enregistrement automatique, en millisecondes. */
+export const EDITOR_AUTO_SAVE_DELAY = 'matrix.editor.autoSaveDelay';
+export const AUTO_SAVE_DELAY_MIN = 100;
+export const AUTO_SAVE_DELAY_MAX = 60_000;
+export const AUTO_SAVE_DELAY_DEFAULT = 1000;
+
+/** Délai saisi ramené entre les bornes ; vide ou illisible : délai par défaut. */
+export function autoSaveDelay(raw: string) {
+  const value = Math.round(Number(raw));
+  if (raw.trim() === '' || !Number.isFinite(value)) return AUTO_SAVE_DELAY_DEFAULT;
+  return Math.min(AUTO_SAVE_DELAY_MAX, Math.max(AUTO_SAVE_DELAY_MIN, value));
+}
+
+/** Formater le fichier par son serveur de langage avant chaque enregistrement. */
+export const EDITOR_FORMAT_ON_SAVE = 'matrix.editor.formatOnSave';
+
+/** Formateur choisi par langage (identifiant LSP → clé de `list_formatters`), en JSON. */
+export const EDITOR_FORMATTERS = 'matrix.editor.formatters';
+/** Sans choix pour un langage : son serveur de langage formate. */
+export const LANGUAGE_SERVER_FORMATTER = 'lsp';
+export const NO_FORMATTER = 'none';
+/** Préfixe d'une commande saisie par l'utilisateur (`custom:ruff format {file}`). */
+export const CUSTOM_FORMATTER = 'custom:';
+
+/** Choix enregistrés ; un JSON illisible ou mal formé ne donne aucun choix. */
+export function parseFormatters(raw: string): Record<string, string> {
+  try {
+    const value: unknown = JSON.parse(raw || '{}');
+    if (typeof value !== 'object' || value === null || Array.isArray(value)) return {};
+    return Object.fromEntries(Object.entries(value).filter(([, key]) => typeof key === 'string'));
+  } catch {
+    return {};
+  }
+}
+
+/** Interrupteur d'un serveur de langage (`list_language_servers` ou ajouté), actif par défaut. */
+export function languageServerSetting(key: string) {
+  return `matrix.editor.languageServer.${key}`;
+}
+
+export function isLanguageServerEnabled(key: string) {
+  return localStorage.getItem(languageServerSetting(key)) !== 'false';
+}
+
+/** Serveur de langage ajouté par l'utilisateur (commande lancée par `start_custom_language_server`). */
+export type CustomLanguageServer = {
+  id: string;
+  name: string;
+  command: string;
+  args: string;
+  /** Sans point, en minuscules. */
+  extensions: string[];
+  languageId: string;
+  rootMarkers: string[];
+};
+
+export const CUSTOM_LANGUAGE_SERVERS = 'matrix.editor.customLanguageServers';
+
+/** Clé de l'interrupteur d'un serveur ajouté (voir `languageServerSetting`). */
+export function customServerKey(server: CustomLanguageServer) {
+  return `custom-${server.id}`;
+}
+
+/** Serveurs ajoutés ; les entrées illisibles ou incomplètes sont ignorées. */
+export function parseCustomServers(raw: string): CustomLanguageServer[] {
+  const strings = (value: unknown): value is string[] =>
+    Array.isArray(value) && value.every(item => typeof item === 'string');
+  try {
+    const value: unknown = JSON.parse(raw || '[]');
+    if (!Array.isArray(value)) return [];
+    return value.filter((item): item is CustomLanguageServer =>
+      typeof item === 'object' && item !== null
+      && ['id', 'name', 'command', 'args', 'languageId'].every(field => typeof item[field] === 'string')
+      && strings(item.extensions) && strings(item.rootMarkers));
+  } catch {
+    return [];
+  }
+}
+
 // Prévenir les composants qui lisent un réglage quand un autre le modifie.
 const CHANGE_EVENT = 'matrix-setting-change';
 

@@ -1,6 +1,14 @@
 import { Channel, invoke } from '@tauri-apps/api/core';
-import { LSPClient, languageServerExtensions, type Transport } from '@codemirror/lsp-client';
-import type { Extension } from '@uiw/react-codemirror';
+import { getIndentUnit, indentUnit } from '@codemirror/language';
+import { LSPClient, LSPPlugin, languageServerExtensions, type Transport } from '@codemirror/lsp-client';
+import type { EditorView, Extension } from '@uiw/react-codemirror';
+
+import {
+  CUSTOM_LANGUAGE_SERVERS,
+  customServerKey,
+  isLanguageServerEnabled,
+  parseCustomServers,
+} from './settings';
 
 // Extension → identifiant de langage LSP.
 const LANGUAGE_IDS: Record<string, string> = {
@@ -14,14 +22,25 @@ const LANGUAGE_IDS: Record<string, string> = {
   css: 'css', scss: 'scss', less: 'less',
   html: 'html', htm: 'html',
   json: 'json', jsonc: 'jsonc',
+  zig: 'zig', zon: 'zig',
+  lua: 'lua',
+  rb: 'ruby', rake: 'ruby', gemspec: 'ruby',
+  php: 'php',
+  yaml: 'yaml', yml: 'yaml',
+  sh: 'shellscript', bash: 'shellscript',
+  svelte: 'svelte',
+  swift: 'swift',
 };
 
-// Identifiant de langage → clé du serveur côté Rust (`SERVERS` dans lsp.rs).
-const SERVERS: Record<string, string> = {
-  typescript: 'typescript', typescriptreact: 'typescript',
-  javascript: 'typescript', javascriptreact: 'typescript',
-  vue: 'vue', python: 'python', rust: 'rust', go: 'go', c: 'c', cpp: 'c',
-  css: 'css', scss: 'css', less: 'css', html: 'html', json: 'json', jsonc: 'json',
+// Identifiant de langage → clés des serveurs côté Rust (`SERVERS` dans lsp.rs),
+// essayées dans l'ordre : Ruff ne sert Python que si aucun serveur complet ne démarre.
+const SERVERS: Record<string, string[]> = {
+  typescript: ['typescript'], typescriptreact: ['typescript'],
+  javascript: ['typescript'], javascriptreact: ['typescript'],
+  vue: ['vue'], svelte: ['svelte'], python: ['python', 'ruff'], rust: ['rust'], go: ['go'],
+  c: ['c'], cpp: ['c'], zig: ['zig'], lua: ['lua'], ruby: ['ruby'], php: ['php'],
+  yaml: ['yaml'], shellscript: ['shell'], swift: ['swift'],
+  css: ['css'], scss: ['css'], less: ['css'], html: ['html'], json: ['json'], jsonc: ['json'],
 };
 
 export function languageIdOf(path: string): string | undefined {
@@ -64,7 +83,11 @@ export function sanitizeHTML(html: string): string {
 // quand son dernier onglet se ferme demanderait de compter les fichiers ouverts.
 const clients = new Map<string, Promise<LSPClient>>();
 
-async function connect(key: string, server: string, root: string): Promise<LSPClient> {
+async function connect(
+  key: string,
+  root: string,
+  start: (output: Channel<string>) => Promise<number>,
+): Promise<LSPClient> {
   const handlers = new Set<(message: string) => void>();
   const output = new Channel<string>();
   let client: LSPClient | undefined;
@@ -79,7 +102,7 @@ async function connect(key: string, server: string, root: string): Promise<LSPCl
     for (const handler of handlers) handler(message);
   };
 
-  const id = await invoke<number>('start_language_server', { language: server, root, output });
+  const id = await start(output);
 
   // Écritures chaînées : l'ordre des messages JSON-RPC doit être préservé.
   let pending = Promise.resolve();
@@ -116,18 +139,86 @@ async function connect(key: string, server: string, root: string): Promise<LSPCl
  * null : aucun serveur prévu pour ce type de fichier.
  */
 export async function languageServerFor(path: string): Promise<Extension | null> {
-  const languageId = languageIdOf(path);
-  const server = languageId && SERVERS[languageId];
-  if (!languageId || !server) return null;
+  // Un serveur ajouté par l'utilisateur passe avant celui prévu pour l'extension.
+  const extension = /\.([^.\\/]+)$/.exec(path)?.[1].toLowerCase() ?? '';
+  const custom = parseCustomServers(localStorage.getItem(CUSTOM_LANGUAGE_SERVERS) ?? '')
+    .find(server => server.extensions.includes(extension) && isLanguageServerEnabled(customServerKey(server)));
 
-  const root = await invoke<string>('language_server_root', { language: server, path });
+  if (custom) {
+    const root = await invoke<string>('language_server_root', {
+      language: custom.languageId, path, markers: custom.rootMarkers,
+    });
+    const { command, args } = custom;
+    const client = await clientFor(customServerKey(custom), root,
+      output => invoke<number>('start_custom_language_server', { command, args, root, output }));
+    return client.plugin(fileUri(path), custom.languageId);
+  }
+
+  const languageId = languageIdOf(path);
+  const servers = (languageId && SERVERS[languageId]?.filter(isLanguageServerEnabled)) || [];
+  if (!languageId || servers.length === 0) return null;
+
+  // Premier serveur qui démarre ; l'erreur du premier essayé si aucun ne démarre.
+  let failure: unknown;
+  for (const server of servers) {
+    try {
+      const root = await invoke<string>('language_server_root', { language: server, path });
+      const client = await clientFor(server, root,
+        output => invoke<number>('start_language_server', { language: server, root, output }));
+      return client.plugin(fileUri(path), languageId);
+    } catch (err) {
+      failure ??= err;
+    }
+  }
+  throw failure;
+}
+
+// Client partagé par (serveur, projet) ; un échec est oublié pour réessayer à la prochaine ouverture.
+function clientFor(server: string, root: string, start: (output: Channel<string>) => Promise<number>) {
   const key = `${server}|${root.toLowerCase()}`;
   let client = clients.get(key);
   if (!client) {
-    client = connect(key, server, root);
+    client = connect(key, root, start);
     clients.set(key, client);
-    // Échec (serveur absent…) : réessayé à la prochaine ouverture, après installation.
     client.catch(() => clients.delete(key));
   }
-  return (await client).plugin(fileUri(path), languageId);
+  return client;
+
+}
+
+type Position = { line: number; character: number };
+type TextEdit = { range: { start: Position; end: Position }; newText: string };
+
+// Au-delà, on enregistre sans attendre un serveur bloqué : la sauvegarde prime.
+const FORMAT_TIMEOUT_MS = 3000;
+
+/**
+ * Formate le document par son serveur de langage, s'il en a un qui sait formater.
+ * Rien n'est appliqué si le texte a changé pendant la requête, ni en cas d'erreur.
+ */
+export async function formatWithLanguageServer(view: EditorView): Promise<void> {
+  const plugin = LSPPlugin.get(view);
+  if (!plugin?.client.serverCapabilities?.documentFormattingProvider) return;
+
+  plugin.client.sync();
+  const doc = view.state.doc;
+  const request = plugin.client.request<unknown, TextEdit[] | null>('textDocument/formatting', {
+    textDocument: { uri: plugin.uri },
+    options: {
+      tabSize: getIndentUnit(view.state),
+      insertSpaces: !view.state.facet(indentUnit).includes('\t'),
+    },
+  });
+  const timeout = new Promise<null>(resolve => window.setTimeout(() => resolve(null), FORMAT_TIMEOUT_MS));
+  const edits = await Promise.race([request, timeout]).catch(() => null);
+
+  if (!edits?.length || view.state.doc !== doc) return;
+  view.dispatch({
+    changes: edits.map(edit => ({
+      from: plugin.fromPosition(edit.range.start, doc),
+      to: plugin.fromPosition(edit.range.end, doc),
+      insert: edit.newText,
+    })),
+    userEvent: 'format',
+  });
 }

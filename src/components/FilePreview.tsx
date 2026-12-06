@@ -1,25 +1,49 @@
-import { useEffect, useState, useRef, useCallback, useMemo } from 'react';
+import { useEffect, useState, useRef, useCallback, useMemo, type RefObject } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 
 import { indentUnit } from '@codemirror/language';
-import CodeMirror, { EditorState, EditorView, type Extension } from '@uiw/react-codemirror';
+import CodeMirror, { EditorState, EditorView, Facet, type Extension } from '@uiw/react-codemirror';
 import { catppuccinMocha } from '@catppuccin/codemirror';
+import { Vim, vim } from '@replit/codemirror-vim';
 import type { ExplorerEntry } from '../types/explorer';
 import { detectIndent, findLanguage } from '../utils/editorLanguages';
-import { languageServerFor } from '../utils/languageServer';
+import { formatWithLanguageServer, languageIdOf, languageServerFor } from '../utils/languageServer';
+import {
+  autoSaveDelay,
+  CUSTOM_FORMATTER,
+  EDITOR_AUTO_SAVE,
+  EDITOR_AUTO_SAVE_DELAY,
+  EDITOR_FONT_SIZE,
+  EDITOR_FONT_SIZES,
+  EDITOR_FORMAT_ON_SAVE,
+  EDITOR_FORMATTERS,
+  LANGUAGE_SERVER_FORMATTER,
+  NO_FORMATTER,
+  parseFormatters,
+  EDITOR_VIM_MODE,
+  EDITOR_WORD_WRAP,
+  useBooleanSetting,
+  useChoiceSetting,
+  useTextSetting,
+} from '../utils/settings';
 
 // Police du terminal. Posée dans le thème CodeMirror (et non en CSS externe) avec une
 // hauteur de ligne entière : l'éditeur la mesure, numéros et lignes restent alignés.
 const EDITOR_FONT = '"JetBrainsMono Nerd Font Mono", "JetBrainsMono Nerd Font", "CaskaydiaMono Nerd Font Mono", Consolas, monospace';
-const fontTheme = EditorView.theme({
-  '.cm-scroller': {
-    fontFamily: EDITOR_FONT,
-    fontSize: '14px', // comme le terminal
-    lineHeight: '20px',
-  },
-  // Pas de contour pointillé au focus : le curseur suffit à montrer l'éditeur actif.
-  '&.cm-focused': { outline: 'none' },
-});
+// Taille réglable (14 px par défaut, comme le terminal) ; interligne ≈ 1,43 arrondi au pixel.
+function fontTheme(size: number) {
+  return EditorView.theme({
+    '.cm-scroller': {
+      fontFamily: EDITOR_FONT,
+      fontSize: `${size}px`,
+      lineHeight: `${Math.round(size * 20 / 14)}px`,
+    },
+    // Barre de Vim (mode courant, ligne de commande « : ») dans la police de l'éditeur.
+    '.cm-panels': { fontFamily: EDITOR_FONT, fontSize: `${size}px` },
+    // Pas de contour pointillé au focus : le curseur suffit à montrer l'éditeur actif.
+    '&.cm-focused': { outline: 'none' },
+  });
+}
 
 // Genre de suggestion (classe `cm-completionIcon-<type>` posée par le client LSP)
 // → lettre et couleur du badge, façon VS Code.
@@ -127,7 +151,7 @@ const frenchPhrases = EditorState.phrases.of({
 });
 
 // Une tabulation s'affiche sur 4 colonnes ; l'unité insérée suit le fichier (detectIndent).
-const baseExtensions = [fontTheme, tooltipTheme, frenchPhrases, EditorState.tabSize.of(4)];
+const baseExtensions = [tooltipTheme, frenchPhrases, EditorState.tabSize.of(4)];
 
 type Preview =
   | { status: 'loading' }
@@ -152,6 +176,58 @@ function parentOf(path: string) {
   return path.slice(0, Math.max(path.lastIndexOf('\\'), path.lastIndexOf('/')));
 }
 
+// Commandes « : » de Vim, reliées à l'onglet dont l'éditeur les reçoit.
+type VimActions = {
+  /** true si le fichier est enregistré (ou n'avait rien à enregistrer). */
+  save: () => Promise<boolean>;
+  close: (force: boolean) => void;
+};
+const vimActions = Facet.define<RefObject<VimActions>, RefObject<VimActions> | undefined>({
+  combine: values => values[0],
+});
+
+function actionsOf(cm: { cm6?: EditorView }) {
+  return cm.cm6?.state.facet(vimActions)?.current;
+}
+
+function saveAndClose(cm: { cm6?: EditorView }) {
+  const actions = actionsOf(cm);
+  // Fermeture forcée : l'état « modifié » de l'onglet n'est pas encore à jour.
+  void actions?.save().then(saved => { if (saved) actions.close(true); });
+}
+
+// :w enregistre, :q ferme (confirmation si modifié), :q! ferme sans confirmer, :wq et :x les deux.
+Vim.defineEx('write', 'w', cm => { void actionsOf(cm)?.save(); });
+Vim.defineEx('quit', 'q', (cm, params) => actionsOf(cm)?.close(params.argString?.trim() === '!'));
+Vim.defineEx('wq', 'wq', saveAndClose);
+Vim.defineEx('xit', 'x', saveAndClose);
+
+// Formateur externe (Prettier, rustfmt, commande perso…) : seule la partie modifiée est
+// remplacée, le curseur reste en place. Rien n'est appliqué si le texte a changé entre-temps.
+async function formatWithCommand(view: EditorView, formatter: string, path: string) {
+  const doc = view.state.doc;
+  const before = doc.toString();
+  const command = formatter.startsWith(CUSTOM_FORMATTER) ? formatter.slice(CUSTOM_FORMATTER.length).trim() : null;
+  if (command === '') return;
+  const after = command === null
+    ? await invoke<string>('format_with_formatter', { key: formatter, path, text: before })
+    : await invoke<string>('format_with_command', { command, path, text: before });
+  if (after === before || view.state.doc !== doc) return;
+
+  let start = 0;
+  while (start < before.length && start < after.length && before[start] === after[start]) start++;
+  let end = 0;
+  while (
+    end < before.length - start && end < after.length - start
+    && before[before.length - 1 - end] === after[after.length - 1 - end]
+  ) end++;
+
+  view.dispatch({
+    changes: { from: start, to: before.length - end, insert: after.slice(start, after.length - end) },
+    userEvent: 'format',
+  });
+}
+
 type FilePreviewProps = {
   path: string;
   /** Onglet affiché : c'est là qu'on vérifie le disque. */
@@ -159,9 +235,11 @@ type FilePreviewProps = {
   /** Change à chaque prompt du terminal ou actualisation : relire le disque. */
   revision: number;
   onDirtyChange: (path: string, dirty: boolean) => void;
+  /** Fermer l'onglet ; `force` saute la confirmation d'un fichier modifié. */
+  onClose: (force: boolean) => void;
 }
 
-export default function FilePreview({ path, active, revision, onDirtyChange }: FilePreviewProps) {
+export default function FilePreview({ path, active, revision, onDirtyChange, onClose }: FilePreviewProps) {
   const [preview, setPreview] = useState<Preview>({ status: 'loading' });
   const [draft, setDraft] = useState<string | null>(null);
   const [saving, setSaving] = useState<boolean>(false);
@@ -213,15 +291,34 @@ export default function FilePreview({ path, active, revision, onDirtyChange }: F
 
   // Tab et l'auto-indentation reprennent l'indentation du fichier (2 espaces, tabulation…).
   const indent = useMemo(() => detectIndent(original), [original]);
+  const [fontSize] = useChoiceSetting(EDITOR_FONT_SIZE, EDITOR_FONT_SIZES, '14');
+  const font = useMemo(() => fontTheme(Number(fontSize)), [fontSize]);
+  const [vimMode] = useBooleanSetting(EDITOR_VIM_MODE, false);
+  const [wordWrap] = useBooleanSetting(EDITOR_WORD_WRAP, false);
+  const [autoSave] = useBooleanSetting(EDITOR_AUTO_SAVE, true);
+  const [formatOnSave] = useBooleanSetting(EDITOR_FORMAT_ON_SAVE, false);
+  const [formattersSetting] = useTextSetting(EDITOR_FORMATTERS);
+  const formatter = parseFormatters(formattersSetting)[languageIdOf(path) ?? ''] ?? LANGUAGE_SERVER_FORMATTER;
+  // Échec du formateur : l'enregistrement se fait quand même, l'erreur reste affichée en bas.
+  const [formatError, setFormatError] = useState<string | null>(null);
+  const view = useRef<EditorView | null>(null);
+  const [delaySetting] = useTextSetting(EDITOR_AUTO_SAVE_DELAY);
+  const delay = autoSaveDelay(delaySetting);
+  // Rempli après la définition de `save` ; lu par les commandes « : » au moment de l'appel.
+  const vimRef = useRef<VimActions>({ save: async () => false, close: () => {} });
   // Référence stable : un nouveau tableau à chaque rendu reconfigurerait l'éditeur à chaque frappe.
   const extensions = useMemo(
     () => [
+      // Vim en tête : ses touches doivent passer avant les autres raccourcis.
+      ...(vimMode ? [vim({ status: true }), vimActions.of(vimRef)] : []),
       ...baseExtensions,
+      font,
+      ...(wordWrap ? [EditorView.lineWrapping] : []),
       indentUnit.of(indent),
       ...(language ? [language] : []),
       ...(lsp.extension ? [lsp.extension] : []),
     ],
-    [indent, language, lsp.extension],
+    [vimMode, font, wordWrap, indent, language, lsp.extension],
   );
 
   // Dernier état connu, lu par la vérification du disque sans la relancer à chaque frappe.
@@ -270,34 +367,52 @@ export default function FilePreview({ path, active, revision, onDirtyChange }: F
   }, [active, revision, path]);
 
   const save = useCallback(async () => {
-    if (preview.status !== 'ready' || !dirty || draft === null || savingRef.current) {
-      return;
-    }
+    if (preview.status !== 'ready') return false;
+    if (!dirty || draft === null) return true;
+    if (savingRef.current) return false;
 
     savingRef.current = true;
     setSaving(true);
     setSaveError(null);
 
-    const submitted = draft;
+    let submitted = draft;
 
     try {
+      // Le formatage passe par l'éditeur (onChange) : le texte à écrire est relu dans la vue.
+      if (formatOnSave && view.current && formatter !== NO_FORMATTER) {
+        try {
+          if (formatter === LANGUAGE_SERVER_FORMATTER) await formatWithLanguageServer(view.current);
+          else await formatWithCommand(view.current, formatter, path);
+          if (mounted.current) setFormatError(null);
+        } catch (err) {
+          if (mounted.current) setFormatError(String(err));
+        }
+        submitted = view.current.state.doc.toString();
+      }
+
       const expected = preview.text
       const replacement = textForDisk(submitted, expected);
 
       await invoke<void>('save_project_file', { path, expected, replacement });
 
-      if (!mounted.current) return;
+      if (!mounted.current) return true;
 
       setPreview({ status: 'ready', text: replacement });
 
       onDirtyChange(path, latestDraft.current !== submitted);
+      return true;
     } catch (err) {
       if (mounted.current) setSaveError(String(err));
+      return false;
     } finally {
       savingRef.current = false;
       if (mounted.current) setSaving(false);
     }
-  }, [preview, dirty, draft, path, onDirtyChange])
+  }, [preview, dirty, draft, path, onDirtyChange, formatOnSave, formatter])
+
+  useEffect(() => {
+    vimRef.current = { save, close: onClose };
+  });
 
   useEffect(() => {
     let active = true;
@@ -331,14 +446,14 @@ export default function FilePreview({ path, active, revision, onDirtyChange }: F
   }
 
   useEffect(() => {
-    if (!dirty || saving || saveError !== null || missing) return;
+    if (!autoSave || !dirty || saving || saveError !== null || missing) return;
 
     const timer = window.setTimeout(() => {
       void save();
-    }, 1000);
+    }, delay);
 
     return () => window.clearTimeout(timer);
-  }, [dirty, saving, saveError, missing, save]);
+  }, [autoSave, delay, dirty, saving, saveError, missing, save]);
 
   return (
     <section aria-label="Aperçu du fichier" className="flex min-h-0 flex-col" onKeyDownCapture={event => {
@@ -413,6 +528,7 @@ export default function FilePreview({ path, active, revision, onDirtyChange }: F
               onDirtyChange(path, value !== original);
             }}
             extensions={extensions}
+            onCreateEditor={created => { view.current = created; }}
             onUpdate={update => {
               if (!update.selectionSet && !update.docChanged) return;
               const head = update.state.selection.main.head;
@@ -423,7 +539,7 @@ export default function FilePreview({ path, active, revision, onDirtyChange }: F
             theme={catppuccinMocha}
             height="100%"
             // Fond de la sidebar ; `!` car les styles CodeMirror, hors layer, priment sur Tailwind.
-            className="h-full [&_.cm-editor]:bg-[#001B26]! [&_.cm-gutters]:bg-[#001B26]! [&_.cm-activeLineGutter]:bg-[#6699ff0b]!"
+            className="h-full [&_.cm-editor]:bg-[#001B26]! [&_.cm-gutters]:bg-[#001B26]! [&_.cm-activeLineGutter]:bg-[#6699ff0b]! [&_.cm-panels]:bg-[#001B26]! [&_.cm-panels]:border-slate-700!"
           />
         </div>
       )}
@@ -436,6 +552,11 @@ export default function FilePreview({ path, active, revision, onDirtyChange }: F
           {lsp.error && (
             <span className="text-amber-300" title={lsp.error} aria-label={`Serveur de langage indisponible : ${lsp.error}`}>
               LSP indisponible
+            </span>
+          )}
+          {formatError && (
+            <span className="text-amber-300" title={formatError} aria-label={`Formatage impossible : ${formatError}`}>
+              Formatage échoué
             </span>
           )}
         </footer>
