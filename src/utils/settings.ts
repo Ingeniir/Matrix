@@ -25,6 +25,9 @@ export const TERMINAL_FONT_WEIGHT = 'matrix.terminal.fontWeight';
 export const FONT_WEIGHTS = ['100', '200', '300', '400', '500', '600', '700', '800', '900'] as const;
 export type FontWeight = (typeof FONT_WEIGHTS)[number];
 
+/** Clé du terminal intégré (liste `list_shells`) ; vide = automatique. */
+export const TERMINAL_SHELL = 'matrix.terminal.shell';
+
 // Prévenir les composants qui lisent un réglage quand un autre le modifie.
 const CHANGE_EVENT = 'matrix-setting-change';
 

@@ -78,7 +78,8 @@ src/
 
 | Commande | Arguments | Retour |
 |---|---|---|
-| `start_terminal` | `cols, rows, output: Channel<Vec<u8>>` | `u32` (id de session) |
+| `start_terminal` | `cols, rows, shell: string \| null, output: Channel<Vec<u8>>` | `u32` (id de session ; `null` = automatique) |
+| `list_shells` | — | `{ key, label }[]` (terminaux installés : pwsh, powershell, cmd, bash de Git) |
 | `write_terminal` | `id, data: String` | `()` |
 | `resize_terminal` | `id, cols, rows` | `()` |
 | `close_terminal` | `id` | `()` |

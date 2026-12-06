@@ -13,6 +13,7 @@ import {
   SCREEN_READER_MODE,
   TERMINAL_FONT_FAMILY,
   TERMINAL_FONT_WEIGHT,
+  TERMINAL_SHELL,
   useBooleanSetting,
   useChoiceSetting,
   useTextSetting,
@@ -73,6 +74,8 @@ export default function TerminalView({ active, onCwd, onExit, registerInput }: T
   const [cursorStyle] = useChoiceSetting(CURSOR_STYLE, CURSOR_STYLES, 'bar');
   const [fontFamily] = useTextSetting(TERMINAL_FONT_FAMILY);
   const [fontWeight] = useChoiceSetting(TERMINAL_FONT_WEIGHT, FONT_WEIGHTS, '400');
+  // Lu au montage seulement : changer de terminal ne touche pas aux onglets ouverts.
+  const [shell] = useTextSetting(TERMINAL_SHELL);
 
   useEffect(() => {
     const element = host.current;
@@ -168,7 +171,7 @@ export default function TerminalView({ active, onCwd, onExit, registerInput }: T
     });
     observer.observe(element);
 
-    invoke<number>('start_terminal', { cols: term.cols, rows: term.rows, output }).then(
+    invoke<number>('start_terminal', { cols: term.cols, rows: term.rows, shell: shell || null, output }).then(
       value => {
         // Onglet fermé pendant le démarrage : arrêter la session aussitôt.
         if (!mounted) {
@@ -248,7 +251,7 @@ export default function TerminalView({ active, onCwd, onExit, registerInput }: T
             aria-hidden="true"
             className="size-6 animate-spin rounded-full border-2 border-slate-600 border-t-sky-400 motion-reduce:animate-none"
           />
-          Chargement de PowerShell…
+          Chargement du terminal…
         </div>
       )}
     </div>

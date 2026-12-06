@@ -1,4 +1,5 @@
 import { Icon } from '@iconify/react';
+import { invoke } from '@tauri-apps/api/core';
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 
 import { Modal } from '../ui/Modal';
@@ -12,6 +13,7 @@ import {
   SCREEN_READER_MODE,
   TERMINAL_FONT_FAMILY,
   TERMINAL_FONT_WEIGHT,
+  TERMINAL_SHELL,
   useBooleanSetting,
   useChoiceSetting,
   useTextSetting,
@@ -222,6 +224,7 @@ function TerminalSetting() {
       <h3 id="terminal-title" className="font-medium text-slate-100">Terminal</h3>
 
       <div className="mt-3 flex flex-col gap-4">
+        <ShellRow />
         <SwitchRow
           id="screen-reader"
           label="Prise en charge des lecteurs d'écran"
@@ -320,6 +323,48 @@ function FontFamilyRow() {
         onKeyDown={event => { if (event.key === 'Enter') commit(event.currentTarget.value); }}
         className="w-64 shrink-0 rounded-md border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-slate-100 placeholder:text-slate-500 focus:border-sky-500 focus:outline-none"
       />
+    </label>
+  );
+}
+
+type ShellInfo = { key: string; label: string };
+
+function ShellRow() {
+  const [shell, setShell] = useTextSetting(TERMINAL_SHELL);
+  const [shells, setShells] = useState<ShellInfo[]>([]);
+
+  // Terminaux installés sur cet ordinateur, cherchés par le backend.
+  useEffect(() => {
+    let active = true;
+    invoke<ShellInfo[]>('list_shells')
+      .then(found => { if (active) setShells(found); })
+      .catch(() => { /* liste vide : seul « Automatique » reste proposé */ });
+    return () => { active = false; };
+  }, []);
+
+  // Choix enregistré mais plus détecté (désinstallé) : le garder visible.
+  const missing = shell !== '' && shells.length > 0 && !shells.some(item => item.key === shell);
+
+  return (
+    <label className="flex items-center justify-between gap-4">
+      <span>
+        <span className="text-slate-200">Terminal intégré</span>
+        <span id="shell-hint" className="mt-1 block text-slate-400">
+          Shell lancé dans les nouveaux onglets. Automatique : PowerShell 7, sinon Windows PowerShell.
+        </span>
+      </span>
+      <select
+        value={shell}
+        onChange={event => setShell(event.target.value)}
+        aria-describedby="shell-hint"
+        className="w-64 shrink-0 cursor-pointer rounded-md border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-slate-100 [color-scheme:dark] focus:border-sky-500 focus:outline-none"
+      >
+        <option value="">Automatique</option>
+        {shells.map(item => (
+          <option key={item.key} value={item.key}>{item.label}</option>
+        ))}
+        {missing && <option value={shell}>{shell} (introuvable)</option>}
+      </select>
     </label>
   );
 }

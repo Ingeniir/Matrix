@@ -22,6 +22,7 @@ pub fn run() {
             terminal::write_terminal,
             terminal::resize_terminal,
             terminal::close_terminal,
+            terminal::list_shells,
             lsp::language_server_root,
             lsp::start_language_server,
             lsp::write_language_server,
