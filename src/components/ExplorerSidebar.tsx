@@ -7,7 +7,9 @@ import { Icon } from "@iconify/react";
 import { CloseFilesContext, OpenFileContext, fileDragProps } from '../context/openFileContext';
 import type { ExplorerEntry, SearchOutcome } from '../types/explorer';
 import { ButtonContextMenu, type MenuAction } from '../ui/ButtonContextMenu';
-import { HIDE_HIDDEN_FILES, useBooleanSetting } from '../utils/settings';
+import { GIT_DECORATIONS, HIDE_HIDDEN_FILES, useBooleanSetting } from '../utils/settings';
+import { KIND_BADGE, buildDecorations, pathKey, type GitDecorations } from '../utils/gitDecorations';
+import { getGitChanges } from '../api/git';
 
 type ExplorerSidebarProps = {
   cwd: string | null;
@@ -21,6 +23,9 @@ type ExplorerSidebarProps = {
 // Un dossier fermé n’a pas de DirectoryList montée.
 const RefreshContext = createContext({ revision: 0, refresh: () => { } });
 
+// État Git des entrées, null hors dépôt ou si les décorations sont désactivées.
+const GitDecorationsContext = createContext<GitDecorations | null>(null);
+
 export default function ExplorerSidebar({
   cwd,
   revision,
@@ -32,6 +37,22 @@ export default function ExplorerSidebar({
   // null : recherche fermée.
   const [search, setSearch] = useState<string | null>(null);
   const query = search?.trim() ?? '';
+
+  // Un seul appel Git par révision pour tout l'arbre ; hors dépôt, l'appel échoue : pas de décoration.
+  const [showGit] = useBooleanSetting(GIT_DECORATIONS, true);
+  const [decorations, setDecorations] = useState<GitDecorations | null>(null);
+  useEffect(() => {
+    if (!cwd || !showGit) {
+      setDecorations(null);
+      return;
+    }
+    let active = true;
+    getGitChanges(cwd).then(
+      changes => { if (active) setDecorations(buildDecorations(changes)); },
+      () => { if (active) setDecorations(null); },
+    );
+    return () => { active = false; };
+  }, [cwd, revision, showGit]);
 
   const toolButton = 'rounded p-1 text-lg text-slate-300 hover:bg-slate-800 disabled:opacity-40';
 
@@ -130,12 +151,14 @@ export default function ExplorerSidebar({
       )}
 
       <RefreshContext.Provider value={{ revision, refresh: onRefresh }}>
-        {/* L'arbre reste monté pendant la recherche : ses dossiers dépliés sont conservés. */}
-        <div className={query ? 'hidden' : undefined}>
-          {cwd && <DirectoryList key={cwd} path={cwd} />}
-        </div>
+        <GitDecorationsContext.Provider value={decorations}>
+          {/* L'arbre reste monté pendant la recherche : ses dossiers dépliés sont conservés. */}
+          <div className={query ? 'hidden' : undefined}>
+            {cwd && <DirectoryList key={cwd} path={cwd} />}
+          </div>
 
-        {cwd && query && <SearchResults root={cwd} query={query} />}
+          {cwd && query && <SearchResults root={cwd} query={query} />}
+        </GitDecorationsContext.Provider>
       </RefreshContext.Provider>
     </aside>
   );
@@ -324,6 +347,7 @@ function EntryRow({
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const openFile = useContext(OpenFileContext);
   const closeFiles = useContext(CloseFilesContext);
+  const decorations = useContext(GitDecorationsContext);
   const { refresh } = useContext(RefreshContext);
 
   const childPath = joinPath(parent, entry.name);
@@ -415,12 +439,24 @@ function EntryRow({
   // Fond gardé pendant que le menu de la ligne est ouvert.
   const rowClass = 'flex w-full min-w-0 items-center gap-2 rounded py-0.5 text-left hover:bg-slate-800 data-[state=open]:bg-slate-800';
 
+  // Façon VS Code : nom coloré, lettre d'état pour un fichier, point pour un dossier qui en contient.
+  const gitKind = entry.isDir ? decorations?.folders.get(pathKey(childPath)) : decorations?.files.get(pathKey(childPath));
+  const badge = gitKind && KIND_BADGE[gitKind];
+
   const label = (
     <>
       <ExplorerIcon name={entry.name} isDir={entry.isDir} />
-      <span className="truncate" title={entry.name}>
+      <span className={`truncate ${badge?.color ?? ''}`} title={badge ? `${entry.name} — ${badge.label}` : entry.name}>
         {entry.name}
       </span>
+      {badge && (
+        <span
+          aria-label={entry.isDir ? 'Contient des changements Git' : badge.label}
+          className={`ml-auto shrink-0 pr-1 text-xs font-semibold ${badge.color}`}
+        >
+          {entry.isDir ? '•' : badge.letter}
+        </span>
+      )}
     </>
   );
 

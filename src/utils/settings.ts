@@ -3,6 +3,9 @@ import { useCallback, useSyncExternalStore } from 'react';
 /** Masquer dans l'explorateur les entrées cachées (.git, .env, attribut Windows). */
 export const HIDE_HIDDEN_FILES = 'matrix.explorer.hideHidden';
 
+/** Colorer et marquer dans l'explorateur les fichiers modifiés selon Git. */
+export const GIT_DECORATIONS = 'matrix.explorer.gitDecorations';
+
 // Prévenir les composants qui lisent un réglage quand un autre le modifie.
 const CHANGE_EVENT = 'matrix-setting-change';
 
