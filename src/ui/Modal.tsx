@@ -25,8 +25,11 @@ export function Modal({ labelledBy, describedBy, onClose, className, children }:
     // Le focus entre dans le modal, sauf si un champ (autoFocus) l'a déjà pris.
     if (!panel.current?.contains(document.activeElement)) panel.current?.focus();
 
+    // Modal ouvert dans un autre : seul le dernier du document (le plus haut) se ferme.
     function onKeyDown(event: KeyboardEvent) {
-      if (event.key === 'Escape') close.current();
+      if (event.key !== 'Escape') return;
+      const dialogs = document.querySelectorAll('[role="dialog"]');
+      if (dialogs[dialogs.length - 1] === panel.current) close.current();
     }
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
