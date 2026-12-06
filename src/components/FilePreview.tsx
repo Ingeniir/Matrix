@@ -7,19 +7,23 @@ import { catppuccinMocha } from '@catppuccin/codemirror';
 import type { ExplorerEntry } from '../types/explorer';
 import { detectIndent, findLanguage } from '../utils/editorLanguages';
 import { languageServerFor } from '../utils/languageServer';
+import { EDITOR_FONT_SIZE, EDITOR_FONT_SIZES, useChoiceSetting } from '../utils/settings';
 
 // Police du terminal. Posée dans le thème CodeMirror (et non en CSS externe) avec une
 // hauteur de ligne entière : l'éditeur la mesure, numéros et lignes restent alignés.
 const EDITOR_FONT = '"JetBrainsMono Nerd Font Mono", "JetBrainsMono Nerd Font", "CaskaydiaMono Nerd Font Mono", Consolas, monospace';
-const fontTheme = EditorView.theme({
-  '.cm-scroller': {
-    fontFamily: EDITOR_FONT,
-    fontSize: '14px', // comme le terminal
-    lineHeight: '20px',
-  },
-  // Pas de contour pointillé au focus : le curseur suffit à montrer l'éditeur actif.
-  '&.cm-focused': { outline: 'none' },
-});
+// Taille réglable (14 px par défaut, comme le terminal) ; interligne ≈ 1,43 arrondi au pixel.
+function fontTheme(size: number) {
+  return EditorView.theme({
+    '.cm-scroller': {
+      fontFamily: EDITOR_FONT,
+      fontSize: `${size}px`,
+      lineHeight: `${Math.round(size * 20 / 14)}px`,
+    },
+    // Pas de contour pointillé au focus : le curseur suffit à montrer l'éditeur actif.
+    '&.cm-focused': { outline: 'none' },
+  });
+}
 
 // Genre de suggestion (classe `cm-completionIcon-<type>` posée par le client LSP)
 // → lettre et couleur du badge, façon VS Code.
@@ -127,7 +131,7 @@ const frenchPhrases = EditorState.phrases.of({
 });
 
 // Une tabulation s'affiche sur 4 colonnes ; l'unité insérée suit le fichier (detectIndent).
-const baseExtensions = [fontTheme, tooltipTheme, frenchPhrases, EditorState.tabSize.of(4)];
+const baseExtensions = [tooltipTheme, frenchPhrases, EditorState.tabSize.of(4)];
 
 type Preview =
   | { status: 'loading' }
@@ -213,15 +217,18 @@ export default function FilePreview({ path, active, revision, onDirtyChange }: F
 
   // Tab et l'auto-indentation reprennent l'indentation du fichier (2 espaces, tabulation…).
   const indent = useMemo(() => detectIndent(original), [original]);
+  const [fontSize] = useChoiceSetting(EDITOR_FONT_SIZE, EDITOR_FONT_SIZES, '14');
+  const font = useMemo(() => fontTheme(Number(fontSize)), [fontSize]);
   // Référence stable : un nouveau tableau à chaque rendu reconfigurerait l'éditeur à chaque frappe.
   const extensions = useMemo(
     () => [
       ...baseExtensions,
+      font,
       indentUnit.of(indent),
       ...(language ? [language] : []),
       ...(lsp.extension ? [lsp.extension] : []),
     ],
-    [indent, language, lsp.extension],
+    [font, indent, language, lsp.extension],
   );
 
   // Dernier état connu, lu par la vérification du disque sans la relancer à chaque frappe.

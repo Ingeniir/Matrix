@@ -8,6 +8,8 @@ import {
   CURSOR_BLINK,
   CURSOR_STYLE,
   CURSOR_STYLES,
+  EDITOR_FONT_SIZE,
+  EDITOR_FONT_SIZES,
   FONT_SIZES,
   FONT_WEIGHTS,
   GIT_DECORATIONS,
@@ -115,6 +117,8 @@ export default function SettingsDialog({ onClose }: { onClose: () => void }) {
             <TerminalSetting />
             <StartupSetting />
           </>
+        ) : current === 'editor' ? (
+          <EditorAppearanceSetting />
         ) : (
           <p className="m-auto text-slate-400">Aucun paramètre « {section.label} » pour l'instant.</p>
         )}
@@ -537,6 +541,29 @@ function SliderRow<T extends string>({ id, label, hint, choices, value, fallback
         </button>
       </div>
     </div>
+  );
+}
+
+function EditorAppearanceSetting() {
+  const [size, setSize] = useChoiceSetting(EDITOR_FONT_SIZE, EDITOR_FONT_SIZES, '14');
+
+  return (
+    <section aria-labelledby="editor-appearance-title">
+      <h3 id="editor-appearance-title" className="font-medium text-slate-100">Apparence</h3>
+
+      <div className="mt-3 flex flex-col gap-4">
+        <SliderRow
+          id="editor-font-size"
+          label="Taille de la police"
+          hint="Taille du texte de l'éditeur, de 10 à 24 pixels."
+          choices={EDITOR_FONT_SIZES}
+          value={size}
+          fallback="14"
+          format={value => `${value} px`}
+          onChange={setSize}
+        />
+      </div>
+    </section>
   );
 }
 
