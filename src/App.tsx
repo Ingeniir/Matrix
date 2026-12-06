@@ -40,6 +40,28 @@ export default function App() {
   const [revision, setRevision] = useState(0);
   const [explorerVisible, setExplorerVisible] = useState(true);
   useShortcutAction('toggleExplorer', () => setExplorerVisible(visible => !visible));
+
+  // Focus dans l'explorateur (affiché au besoin) sur sa première entrée, puis retour à
+  // l'élément qui l'avait avant (terminal, éditeur).
+  const explorer = useRef<HTMLDivElement>(null);
+  const focusBeforeExplorer = useRef<Element | null>(null);
+  useShortcutAction('toggleExplorerFocus', () => {
+    const container = explorer.current;
+    if (!container) return;
+    if (container.contains(document.activeElement)) {
+      const previous = focusBeforeExplorer.current;
+      if (previous instanceof HTMLElement && previous.isConnected) previous.focus();
+      return;
+    }
+    focusBeforeExplorer.current = document.activeElement;
+    setExplorerVisible(true);
+    // Après l'affichage : un élément masqué (display: none) ne peut pas prendre le focus.
+    requestAnimationFrame(() => {
+      const entry = container.querySelector<HTMLElement>('ul button')
+        ?? container.querySelector<HTMLElement>('button:not(:disabled)');
+      entry?.focus();
+    });
+  });
   const [confirmKill] = useBooleanSetting(CONFIRM_KILL, true);
   // Terminaux dont une commande tourne : lus seulement à la fermeture, pas d'affichage.
   const busyTerminals = useRef(new Set<number>());
@@ -368,7 +390,7 @@ export default function App() {
 
       <div className={`grid min-h-0 flex-1 ${explorerVisible ? 'grid-cols-[minmax(9rem,22%)_minmax(0,1fr)]' : 'grid-cols-[minmax(0,1fr)]'}`}>
         {/* Masqué mais monté : dossiers dépliés et panneau Git choisi sont conservés. */}
-        <div className={explorerVisible ? 'contents' : 'hidden'}>
+        <div ref={explorer} className={explorerVisible ? 'contents' : 'hidden'}>
           <OpenFileContext.Provider value={openFile}>
             <CloseFilesContext.Provider value={closeFilesUnder}>
               <ExplorerTabs

@@ -33,6 +33,7 @@ export const SHORTCUTS = [
   { id: 'swapPaneDown', category: 'panes', label: 'Échanger avec le volet du bas', fallback: 'Ctrl+Alt+ArrowDown' },
   { id: 'clearTerminal', category: 'terminal', label: 'Effacer le terminal', fallback: 'Ctrl+Shift+R' },
   { id: 'toggleExplorer', category: 'view', label: "Afficher / masquer l'explorateur", fallback: 'Ctrl+B' },
+  { id: 'toggleExplorerFocus', category: 'view', label: "Aller à l'explorateur / revenir", fallback: 'Ctrl+Shift+E' },
 ] as const;
 
 export type ShortcutId = (typeof SHORTCUTS)[number]['id'];
