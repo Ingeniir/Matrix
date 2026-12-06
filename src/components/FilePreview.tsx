@@ -65,7 +65,7 @@ const COMPLETION_KINDS: Record<string, [letter: string, color: string]> = {
 // Liste de suggestions, survols et diagnostics : palette sombre de l'app, police de l'éditeur.
 const tooltipTheme = EditorView.theme({
   '.cm-tooltip': {
-    backgroundColor: '#101418',
+    backgroundColor: 'var(--matrix-popover)',
     border: '1px solid #334155', // slate-700
     borderRadius: '6px',
     color: '#e2e8f0', // slate-200
@@ -539,7 +539,7 @@ export default function FilePreview({ path, active, revision, onDirtyChange, onC
             theme={catppuccinMocha}
             height="100%"
             // Fond de la sidebar ; `!` car les styles CodeMirror, hors layer, priment sur Tailwind.
-            className="h-full [&_.cm-editor]:bg-[#001B26]! [&_.cm-gutters]:bg-[#001B26]! [&_.cm-activeLineGutter]:bg-[#6699ff0b]! [&_.cm-panels]:bg-[#001B26]! [&_.cm-panels]:border-slate-700!"
+            className="h-full [&_.cm-editor]:bg-(--matrix-card)! [&_.cm-gutters]:bg-(--matrix-card)! [&_.cm-activeLineGutter]:bg-[#6699ff0b]! [&_.cm-panels]:bg-(--matrix-card)! [&_.cm-panels]:border-slate-700!"
           />
         </div>
       )}

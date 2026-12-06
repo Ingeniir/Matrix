@@ -266,7 +266,7 @@ export default function TerminalView({ active, onCwd, onExit, onBusy, registerIn
       role="tabpanel"
       aria-label="Terminal"
       aria-busy={!ready}
-      className={active ? 'relative grid min-h-0 min-w-0 grid-rows-[minmax(0,1fr)] bg-[#001B26] p-3' : 'hidden'}
+      className={active ? 'relative grid min-h-0 min-w-0 grid-rows-[minmax(0,1fr)] bg-(--matrix-terminal) p-3' : 'hidden'}
     >
       {/* Pas de padding ici : FitAddon mesure ce div sans retirer son padding,
           ce qui donnait des lignes en trop, coupées en bas. */}
@@ -275,7 +275,7 @@ export default function TerminalView({ active, onCwd, onExit, onBusy, registerIn
       {!ready && (
         <div
           role="status"
-          className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-[#001B26] text-sm text-slate-400"
+          className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-(--matrix-terminal) text-sm text-slate-400"
         >
           <span
             aria-hidden="true"

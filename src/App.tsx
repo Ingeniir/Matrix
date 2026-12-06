@@ -233,7 +233,7 @@ export default function App() {
         <div className="flex min-h-0 min-w-0 flex-col p-2">
           {/* Tous les onglets restent montés : changer d'onglet ne recrée ni
               xterm.js ni PowerShell, et ne perd pas un brouillon non enregistré. */}
-          <div className="grid min-h-0 min-w-0 flex-1 grid-rows-[minmax(0,1fr)] overflow-hidden rounded-lg border border-slate-700 bg-[#001B26]">
+          <div className="grid min-h-0 min-w-0 flex-1 grid-rows-[minmax(0,1fr)] overflow-hidden rounded-lg border border-slate-700 bg-(--matrix-card)">
             {tabs.map(tab => tab.kind === 'terminal' ? (
               <TerminalView
                 key={tab.key}

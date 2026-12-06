@@ -1,5 +1,13 @@
 @import "tailwindcss";
 
+/* Couleurs propres à Matrix, hors palette Tailwind ; un thème les remplace (utils/theme.ts),
+   comme les --color-slate-* et --color-sky-* qu'emploient les classes utilitaires. */
+:root {
+  --matrix-card: #001b26;
+  --matrix-popover: #101418;
+  --matrix-terminal: #001b26;
+}
+
 /* Fond Mica (Windows 11, utils/mica.ts) : la fenêtre est transparente et ces zones
    (fond général = marges, barre d'onglets, barre d'état) laissent voir l'effet.
    Hors couche Tailwind : passe avant les classes bg-* des mêmes éléments. */
