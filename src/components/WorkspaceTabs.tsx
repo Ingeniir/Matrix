@@ -1,5 +1,5 @@
 import { Icon } from "@iconify/react";
-import { Fragment, useRef, useState, type DragEvent } from "react";
+import { Fragment, useEffect, useRef, useState, type DragEvent } from "react";
 
 import ExplorerIcon from "../ExplorerIcon";
 import WindowControls from "./WindowControls";
@@ -65,6 +65,18 @@ export default function WorkspaceTabs({ tabs, activeKey, onSelect, onClose, onAd
   useShortcutAction('openSettings', () => setSettingsOpen(true));
   // Comme « + » › Éditeur : demande le nom du fichier à créer.
   useShortcutAction('newEditorTab', () => setNewFileOpen(true));
+
+  // Sélecteur d'onglets (façon Ctrl+Tab) : index surligné, null = fermé.
+  const [switcher, setSwitcher] = useState<number | null>(null);
+  function moveSwitcher(step: number) {
+    setSwitcher(index => {
+      if (tabs.length === 0) return null;
+      const start = index ?? Math.max(0, tabs.findIndex(tab => tab.key === activeKey));
+      return (start + step + tabs.length) % tabs.length;
+    });
+  }
+  useShortcutAction('nextTab', () => moveSwitcher(1));
+  useShortcutAction('previousTab', () => moveSwitcher(-1));
   const [newFileError, setNewFileError] = useState<string | null>(null);
   const nameRef = useRef<HTMLInputElement>(null);
 
@@ -245,6 +257,19 @@ export default function WorkspaceTabs({ tabs, activeKey, onSelect, onClose, onAd
     </nav>
 
     {settingsOpen && <SettingsDialog onClose={() => setSettingsOpen(false)} />}
+    {switcher !== null && (
+      <TabSwitcher
+        tabs={tabs}
+        selected={switcher}
+        onMove={moveSwitcher}
+        onPick={index => {
+          setSwitcher(null);
+          const tab = tabs[index];
+          if (tab) onSelect(tab.key);
+        }}
+        onClose={() => setSwitcher(null)}
+      />
+    )}
 
     {newFileOpen && (
       <Modal
@@ -303,5 +328,79 @@ export default function WorkspaceTabs({ tabs, activeKey, onSelect, onClose, onAd
       </Modal>
     )}
     </>
+  );
+}
+
+type TabSwitcherProps = {
+  tabs: WorkspaceTab[];
+  selected: number;
+  onMove: (step: number) => void;
+  onPick: (index: number) => void;
+  onClose: () => void;
+};
+
+// Liste des onglets ouverts. Relâcher toutes les touches de modification (ou Entrée, ou un
+// clic) ouvre l'onglet surligné ; les flèches déplacent ; Échap ferme (Modal).
+function TabSwitcher({ tabs, selected, onMove, onPick, onClose }: TabSwitcherProps) {
+  const latest = useRef({ selected, onMove, onPick });
+  useEffect(() => {
+    latest.current = { selected, onMove, onPick };
+  });
+
+  useEffect(() => {
+    function onKeyUp(event: KeyboardEvent) {
+      // Dernière touche de modification relâchée : fin du geste. Pas sur une flèche relâchée.
+      const modifier = ['Control', 'Shift', 'Alt', 'Meta'].includes(event.key);
+      if (modifier && !event.ctrlKey && !event.shiftKey && !event.altKey && !event.metaKey) {
+        latest.current.onPick(latest.current.selected);
+      }
+    }
+    function onKeyDown(event: KeyboardEvent) {
+      const step = event.key === 'ArrowDown' ? 1 : event.key === 'ArrowUp' ? -1 : 0;
+      if (step) latest.current.onMove(step);
+      else if (event.key === 'Enter') latest.current.onPick(latest.current.selected);
+      else return;
+      event.preventDefault();
+      event.stopPropagation();
+    }
+    window.addEventListener('keyup', onKeyUp);
+    window.addEventListener('keydown', onKeyDown, true);
+    return () => {
+      window.removeEventListener('keyup', onKeyUp);
+      window.removeEventListener('keydown', onKeyDown, true);
+    };
+  }, []);
+
+  return (
+    <Modal labelledBy="tab-switcher-title" onClose={onClose} className="w-[min(26rem,90vw)] p-2">
+      <h2 id="tab-switcher-title" className="px-2 pt-1 pb-2 text-xs font-medium text-slate-400">Onglets ouverts</h2>
+      <ul role="listbox" aria-labelledby="tab-switcher-title" aria-activedescendant={`tab-switcher-${selected}`} className="flex max-h-[60vh] flex-col gap-0.5 overflow-auto">
+        {tabs.map((tab, index) => {
+          const label = labelOf(tab);
+          return (
+            <li
+              key={tab.key}
+              id={`tab-switcher-${index}`}
+              role="option"
+              aria-selected={index === selected}
+              ref={element => { if (index === selected) element?.scrollIntoView({ block: 'nearest' }); }}
+              onClick={() => onPick(index)}
+              className={`flex cursor-pointer items-center gap-2 rounded-md px-3 py-1.5 ${
+                index === selected ? 'bg-sky-700 text-white' : 'text-slate-300 hover:bg-slate-700'
+              }`}
+            >
+              {tab.kind === 'editor'
+                ? <ExplorerIcon name={label} isDir={false} className="size-4 shrink-0" />
+                : <TerminalIcon />}
+              <span className="truncate">{label}</span>
+              <span className="ml-auto truncate text-xs opacity-60">
+                {tab.kind === 'editor' ? tab.path : tab.cwd ?? ''}
+              </span>
+            </li>
+          );
+        })}
+      </ul>
+      <p className="px-2 pt-2 text-xs text-slate-500">Relâche les touches pour ouvrir · ↑↓ pour choisir · Échap pour annuler</p>
+    </Modal>
   );
 }
