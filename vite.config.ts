@@ -14,16 +14,21 @@ const host = process.env.TAURI_DEV_HOST;
  */
 function hugeicons(): Plugin {
   const id = "virtual:hugeicons";
+  // Chemins absolus : en dev, un chemin relatif passé à addWatchFile est pris pour un import.
+  let root = "";
   return {
     name: "matrix-hugeicons",
+    configResolved: config => {
+      root = config.root;
+    },
     resolveId: source => (source === id ? `\0${id}` : null),
     load(resolved) {
       if (resolved !== `\0${id}`) return null;
-      const set = JSON.parse(readFileSync("node_modules/@iconify-json/hugeicons/icons.json", "utf8"));
+      const set = JSON.parse(readFileSync(`${root}/node_modules/@iconify-json/hugeicons/icons.json`, "utf8"));
       const names = new Set<string>();
-      for (const file of readdirSync("src", { recursive: true }) as string[]) {
+      for (const file of readdirSync(`${root}/src`, { recursive: true }) as string[]) {
         if (!/\.tsx?$/.test(file)) continue;
-        const path = `src/${file}`;
+        const path = `${root}/src/${file.replaceAll("\\", "/")}`;
         this.addWatchFile(path);
         for (const [, name] of readFileSync(path, "utf8").matchAll(/hugeicons:([a-z0-9-]+)/g)) names.add(name);
       }
