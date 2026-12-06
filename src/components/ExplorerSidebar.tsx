@@ -142,7 +142,7 @@ export default function ExplorerSidebar({
 
 type NewEntryKind = 'file' | 'dir';
 
-function joinPath(parent: string, name: string) {
+export function joinPath(parent: string, name: string) {
   return `${parent.replace(/[\\/]+$/, '')}\\${name}`;
 }
 

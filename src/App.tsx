@@ -1,7 +1,9 @@
+import { invoke } from '@tauri-apps/api/core';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import BottomBar from './components/BottomBar';
+import { joinPath } from './components/ExplorerSidebar';
 import ExplorerTabs from './components/ExplorerTabs';
 import FilePreview from './components/FilePreview';
 import TerminalView from './components/TerminalView';
@@ -178,6 +180,13 @@ export default function App() {
         onClose={closeTab}
         onAddTerminal={() => addTab({ kind: 'terminal', key: nextKey.current++, cwd: null, exited: false })}
         onDropFile={dropFile}
+        cwd={cwd}
+        onNewFile={async name => {
+          if (!cwd) throw new Error('Aucun dossier courant : attends que le terminal soit prêt.');
+          await invoke('create_project_file', { parent: cwd, name });
+          setRevision(value => value + 1);
+          openFile(joinPath(cwd, name));
+        }}
       />
 
       <div className="grid min-h-0 flex-1 grid-cols-[minmax(9rem,22%)_minmax(0,1fr)]">
