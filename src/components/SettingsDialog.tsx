@@ -118,7 +118,7 @@ function ZoomSetting() {
   const percent = Math.round(zoom * 100);
 
   return (
-    <section aria-labelledby="zoom-title" className="rounded-lg border border-slate-700 p-4">
+    <section aria-labelledby="zoom-title">
       <h3 id="zoom-title" className="font-medium text-slate-100">Zoom</h3>
       <p id="zoom-hint" className="mt-1 text-slate-400">
         Agrandit ou réduit toute l'application : terminal, explorateur et éditeur.
@@ -139,16 +139,22 @@ function ZoomSetting() {
           aria-valuetext={`${percent} %`}
           className="min-w-0 flex-1 accent-sky-500"
         />
-        <output aria-hidden="true" className="w-14 text-right tabular-nums text-slate-200">
+        {/* Police du terminal, chiffres à chasse fixe : la valeur ne bouge pas en glissant. */}
+        <output
+          aria-hidden="true"
+          className="w-16 text-right font-['JetBrainsMono_Nerd_Font_Mono','CaskaydiaMono_Nerd_Font_Mono',Consolas,monospace] text-base font-semibold tabular-nums text-sky-300"
+        >
           {percent} %
         </output>
         <button
           type="button"
+          aria-label="Réinitialiser le zoom à 100 %"
+          title="Réinitialiser (100 %)"
           disabled={zoom === 1}
           onClick={() => commit(1)}
-          className="rounded px-3 py-1.5 text-slate-300 hover:bg-slate-700 disabled:pointer-events-none disabled:opacity-40"
+          className="grid size-8 place-items-center rounded-full text-slate-300 hover:bg-slate-700 hover:text-slate-100 disabled:pointer-events-none disabled:opacity-40"
         >
-          Réinitialiser
+          <Icon icon="hugeicons:arrow-reload-horizontal" aria-hidden="true" className="size-4" />
         </button>
       </div>
 
