@@ -193,10 +193,10 @@ export default function WorkspaceTabs({ tabs, activeKey, onSelect, onClose, onAd
         aria-haspopup="dialog"
         aria-expanded={settingsOpen}
         onClick={() => setSettingsOpen(open => !open)}
-        // Rond comme « + », centré verticalement dans la barre.
-        className={`mx-1 grid size-7 place-items-center self-center rounded-full hover:bg-slate-800 ${settingsOpen ? 'bg-slate-800 text-slate-100' : 'text-slate-300'}`}
+        // Descendu comme les contrôles de la fenêtre (translate-y-1) pour rester aligné.
+        className={`mx-1 grid size-8 translate-y-1 place-items-center self-center rounded-full hover:bg-slate-800 ${settingsOpen ? 'bg-slate-800 text-slate-100' : 'text-slate-300'}`}
       >
-        <Icon icon="hugeicons:settings-01" aria-hidden="true" />
+        <Icon icon="hugeicons:settings-01" aria-hidden="true" className="size-5" />
       </button>
       <WindowControls />
 
