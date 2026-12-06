@@ -97,7 +97,7 @@ export default function WorkspaceTabs({ tabs, activeKey, onSelect, onClose, onAd
     <nav
       data-tauri-drag-region
       // Au-dessus du voile du modal : la barre reste utilisable pour déplacer la fenêtre.
-      className="relative z-50 pl-1 flex shrink-0 items-stretch bg-slate-900 text-sm select-none"
+      className="mica-clear relative z-50 pl-1 flex shrink-0 items-stretch bg-slate-900 text-sm select-none"
       onDragOver={event => {
         if (!event.dataTransfer.types.includes(FILE_DRAG_TYPE)) return;
         event.preventDefault();

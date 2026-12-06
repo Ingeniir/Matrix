@@ -1,5 +1,12 @@
 @import "tailwindcss";
 
+/* Fond Mica (Windows 11, utils/mica.ts) : la fenêtre est transparente et ces zones
+   (fond général = marges, barre d'onglets, barre d'état) laissent voir l'effet.
+   Hors couche Tailwind : passe avant les classes bg-* des mêmes éléments. */
+html[data-mica] .mica-clear {
+  background-color: transparent;
+}
+
 /* Barres de défilement fines, piste transparente et sans flèches (WebView2).
    Ne pas ajouter scrollbar-width / scrollbar-color : Chromium ignorerait alors
    ces règles et réafficherait les flèches. */

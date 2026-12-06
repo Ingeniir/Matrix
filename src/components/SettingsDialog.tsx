@@ -47,6 +47,7 @@ import {
   type CustomLanguageServer,
   type FontWeight,
 } from '../utils/settings';
+import { applyMica, readMica } from '../utils/mica';
 import { ZOOM_MAX, ZOOM_MIN, ZOOM_STEP, applyZoom, readZoom } from '../utils/zoom';
 
 const SECTIONS = [
@@ -135,6 +136,8 @@ export default function SettingsDialog({ onClose }: { onClose: () => void }) {
             <TerminalSetting />
             <StartupSetting />
           </>
+        ) : current === 'theme' ? (
+          <MicaSetting />
         ) : current === 'editor' ? (
           <>
             <EditorAppearanceSetting />
@@ -1221,6 +1224,44 @@ function LanguageServerRow({ settingKey, name, program, path, missing, install, 
         <p role="alert" className="mt-2 break-words text-xs text-red-300">{installError}</p>
       )}
     </li>
+  );
+}
+
+function MicaSetting() {
+  const [mica, setMica] = useState(readMica);
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  function change(enabled: boolean) {
+    setPending(true);
+    setError(null);
+    applyMica(enabled)
+      .then(() => setMica(enabled))
+      .catch(err => setError(String(err)))
+      .finally(() => setPending(false));
+  }
+
+  return (
+    <section aria-labelledby="mica-title" className="rounded-md border border-slate-700 bg-slate-900/40 px-3 py-2.5">
+      <label className="flex cursor-pointer items-center justify-between gap-4">
+        <span>
+          <span id="mica-title" className="font-medium text-slate-100">Fond Mica</span>
+          <span id="mica-hint" className="mt-1 block text-slate-400">
+            Fond d'écran du bureau visible, flouté, à travers la barre d'onglets, la barre d'état et les marges. Windows 11 uniquement.
+          </span>
+        </span>
+        <input
+          type="checkbox"
+          role="switch"
+          checked={mica}
+          disabled={pending}
+          onChange={event => change(event.target.checked)}
+          aria-describedby="mica-hint"
+          className={SWITCH_CLASS}
+        />
+      </label>
+      {error && <p role="alert" className="mt-2 break-words text-xs text-red-300">{error}</p>}
+    </section>
   );
 }
 

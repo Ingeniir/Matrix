@@ -202,7 +202,7 @@ export default function App() {
   });
 
   return (
-    <main className="flex h-dvh flex-col overflow-hidden bg-slate-900 text-slate-100">
+    <main className="mica-clear flex h-dvh flex-col overflow-hidden bg-slate-900 text-slate-100">
       <WorkspaceTabs
         tabs={tabs}
         activeKey={activeKey}
