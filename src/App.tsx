@@ -194,8 +194,7 @@ export default function App() {
     }
   }
 
-  // Raccourcis d'onglets, en capture pour passer avant xterm et CodeMirror.
-  // Ctrl+W seulement sur un fichier : dans PowerShell il efface le mot précédent.
+  // Ctrl+Tab, en capture pour passer avant xterm et CodeMirror. Ctrl+W : raccourci `closeTab`.
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
       if (!event.ctrlKey || event.altKey) return;
@@ -206,10 +205,6 @@ export default function App() {
         event.stopPropagation();
         const step = event.shiftKey ? -1 : 1;
         selectTab(tabs[(index + step + tabs.length) % tabs.length].key);
-      } else if (event.key.toLowerCase() === 'w' && !event.shiftKey && tabs[index]?.kind === 'editor') {
-        event.preventDefault();
-        event.stopPropagation();
-        closeTab(tabs[index].key);
       }
     }
 
