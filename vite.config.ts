@@ -12,6 +12,9 @@ const host = process.env.TAURI_DEV_HOST;
  * `virtual:hugeicons` : seulement les icônes hugeicons citées dans `src` (« hugeicons:nom »),
  * au lieu des 3,4 Mo du jeu complet. Relu quand un fichier de `src` change.
  */
+// Collections chargées par addCollection (main.tsx, ExplorerIcon.tsx) ; `virtual` : ce module.
+const EMBEDDED_PREFIXES = ["hugeicons", "catppuccin", "virtual"];
+
 function hugeicons(): Plugin {
   const id = "virtual:hugeicons";
   // Chemins absolus : en dev, un chemin relatif passé à addWatchFile est pris pour un import.
@@ -26,11 +29,19 @@ function hugeicons(): Plugin {
       if (resolved !== `\0${id}`) return null;
       const set = JSON.parse(readFileSync(`${root}/node_modules/@iconify-json/hugeicons/icons.json`, "utf8"));
       const names = new Set<string>();
+      // Toute icône absente du bundle serait demandée à l'API Iconify, bloquée par la CSP :
+      // le build échoue plutôt que de livrer une icône vide (fermeture d'onglet en 1.0.0).
+      const problems: string[] = [];
       for (const file of readdirSync(`${root}/src`, { recursive: true }) as string[]) {
         if (!/\.tsx?$/.test(file)) continue;
         const path = `${root}/src/${file.replaceAll("\\", "/")}`;
         this.addWatchFile(path);
-        for (const [, name] of readFileSync(path, "utf8").matchAll(/hugeicons:([a-z0-9-]+)/g)) names.add(name);
+        const text = readFileSync(path, "utf8");
+        for (const [, name] of text.matchAll(/hugeicons:([a-z0-9-]+)/g)) names.add(name);
+        // « préfixe:nom » entre guillemets : seules hugeicons et catppuccin sont embarquées.
+        for (const [, prefix, name] of text.matchAll(/["'`]([a-z0-9]+(?:-[a-z0-9]+)*):([a-z0-9]+(?:-[a-z0-9]+)*)["'`]/g)) {
+          if (!EMBEDDED_PREFIXES.includes(prefix)) problems.push(`${file} : « ${prefix}:${name} » n'est pas embarquée`);
+        }
       }
       const icons: Record<string, unknown> = {};
       const aliases: Record<string, { parent: string }> = {};
@@ -39,7 +50,9 @@ function hugeicons(): Plugin {
         if (alias) aliases[name] = alias;
         const parent = alias?.parent ?? name;
         if (set.icons[parent]) icons[parent] = set.icons[parent];
+        else problems.push(`« hugeicons:${name} » n'existe pas`);
       }
+      if (problems.length > 0) this.error(`Icônes indisponibles hors ligne :\n${problems.join("\n")}`);
       const subset = { prefix: set.prefix, width: set.width, height: set.height, icons, aliases };
       return `export const icons = ${JSON.stringify(subset)};`;
     },

@@ -87,8 +87,8 @@ function TerminalAgentIcon({ agent }: { agent?: TerminalAgent }) {
   return (
     <Icon
       aria-label={label}
-      icon={isClaude ? "cbi:claude" : "cbi:openai"}
-      className="size-4 shrink-0"
+      icon={isClaude ? "hugeicons:claude" : "hugeicons:chat-gpt"}
+      className={`size-4 shrink-0 ${isClaude ? 'text-[#D97757]' : ''}`}
     />
   )
 }
@@ -266,7 +266,7 @@ export default function WorkspaceTabs({ tabs, activeKey, onSelect, onClose, onAd
                   // onglet actif compris ; reste visible au clavier.
                   className="scale-75 rounded p-1 leading-none opacity-0 transition duration-150 ease-out hover:bg-slate-700 focus-visible:scale-100 focus-visible:opacity-100 group-hover:scale-100 group-hover:opacity-100"
                 >
-                  <Icon icon="ci:close-md" />
+                  <Icon icon="hugeicons:cancel-01" />
                 </button>
               </div>
             </Fragment>
