@@ -2,6 +2,7 @@ import { useEffect, useState, useRef, useCallback, useMemo, type RefObject } fro
 import { invoke } from '@tauri-apps/api/core';
 
 import { indentUnit } from '@codemirror/language';
+import { startCompletion } from '@codemirror/autocomplete';
 import { redo, undo } from '@codemirror/commands';
 import CodeMirror, { EditorState, EditorView, Facet, Prec, type Extension } from '@uiw/react-codemirror';
 import { DEFAULT_EDITOR_THEME, EDITOR_THEMES, EDITOR_THEME_KEYS } from '../utils/editorThemes';
@@ -157,7 +158,7 @@ const frenchPhrases = EditorState.phrases.of({
 // Raccourcis de l'éditeur réglés dans les paramètres (combinaison → commande CodeMirror).
 // Les touches par défaut de CodeMirror qui ne sont plus assignées sont avalées : un raccourci
 // changé ou supprimé ne reste pas actif sous son ancienne touche.
-const CODEMIRROR_DEFAULTS = ['Ctrl+Z', 'Ctrl+Y', 'Ctrl+Shift+Z'];
+const CODEMIRROR_DEFAULTS = ['Ctrl+Z', 'Ctrl+Y', 'Ctrl+Shift+Z', 'Ctrl+Space'];
 
 function editorShortcuts(bindings: [string, (view: EditorView) => boolean][]): Extension {
   return Prec.highest(EditorView.domEventHandlers({
@@ -339,9 +340,10 @@ export default function FilePreview({ path, active, revision, onDirtyChange, onC
   const [undoKey] = useShortcut('undo');
   const [redoKey] = useShortcut('redo');
   const [saveKey] = useShortcut('saveFile');
+  const [completionKey] = useShortcut('triggerCompletion');
   const shortcuts = useMemo(
-    () => editorShortcuts([[undoKey, undo], [redoKey, redo]]),
-    [undoKey, redoKey],
+    () => editorShortcuts([[undoKey, undo], [redoKey, redo], [completionKey, startCompletion]]),
+    [undoKey, redoKey, completionKey],
   );
   // Référence stable : un nouveau tableau à chaque rendu reconfigurerait l'éditeur à chaque frappe.
   const extensions = useMemo(
