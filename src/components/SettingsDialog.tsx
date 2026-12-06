@@ -2,7 +2,7 @@ import { Icon } from '@iconify/react';
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 
 import { Modal } from '../ui/Modal';
-import { GIT_DECORATIONS, HIDE_HIDDEN_FILES, useBooleanSetting } from '../utils/settings';
+import { GIT_DECORATIONS, HIDE_HIDDEN_FILES, SCREEN_READER_MODE, useBooleanSetting } from '../utils/settings';
 import { ZOOM_MAX, ZOOM_MIN, ZOOM_STEP, applyZoom, readZoom } from '../utils/zoom';
 
 const SECTIONS = [
@@ -88,6 +88,7 @@ export default function SettingsDialog({ onClose }: { onClose: () => void }) {
           <>
             <ZoomSetting />
             <ExplorerSetting />
+            <TerminalSetting />
           </>
         ) : (
           <p className="m-auto text-slate-400">Aucun paramètre « {section.label} » pour l'instant.</p>
@@ -191,6 +192,26 @@ function ExplorerSetting() {
           hint="Colore les fichiers modifiés et ajoute leur lettre d'état (M, U, A…) ; un point marque les dossiers qui en contiennent."
           checked={gitDecorations}
           onChange={setGitDecorations}
+        />
+      </div>
+    </section>
+  );
+}
+
+function TerminalSetting() {
+  const [screenReader, setScreenReader] = useBooleanSetting(SCREEN_READER_MODE, false);
+
+  return (
+    <section aria-labelledby="terminal-title">
+      <h3 id="terminal-title" className="font-medium text-slate-100">Terminal</h3>
+
+      <div className="mt-3 flex flex-col gap-4">
+        <SwitchRow
+          id="screen-reader"
+          label="Prise en charge des lecteurs d'écran"
+          hint="Rend la sortie du terminal lisible par NVDA, le Narrateur ou JAWS. Légèrement plus lent : à activer seulement si vous en utilisez un."
+          checked={screenReader}
+          onChange={setScreenReader}
         />
       </div>
     </section>

@@ -6,6 +6,9 @@ export const HIDE_HIDDEN_FILES = 'matrix.explorer.hideHidden';
 /** Colorer et marquer dans l'explorateur les fichiers modifiés selon Git. */
 export const GIT_DECORATIONS = 'matrix.explorer.gitDecorations';
 
+/** Exposer le contenu du terminal aux lecteurs d'écran (NVDA, Narrateur…). */
+export const SCREEN_READER_MODE = 'matrix.terminal.screenReaderMode';
+
 // Prévenir les composants qui lisent un réglage quand un autre le modifie.
 const CHANGE_EVENT = 'matrix-setting-change';
 
