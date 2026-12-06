@@ -63,6 +63,8 @@ export default function WorkspaceTabs({ tabs, activeKey, onSelect, onClose, onAd
   const [newFileOpen, setNewFileOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   useShortcutAction('openSettings', () => setSettingsOpen(true));
+  // Comme « + » › Éditeur : demande le nom du fichier à créer.
+  useShortcutAction('newEditorTab', () => setNewFileOpen(true));
   const [newFileError, setNewFileError] = useState<string | null>(null);
   const nameRef = useRef<HTMLInputElement>(null);
 
