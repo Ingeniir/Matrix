@@ -11,6 +11,7 @@ import {
   CURSOR_BLINK,
   CURSOR_STYLE,
   CURSOR_STYLES,
+  CUSTOM_FORMATTER,
   EDITOR_AUTO_SAVE,
   EDITOR_AUTO_SAVE_DELAY,
   EDITOR_FONT_SIZE,
@@ -745,6 +746,8 @@ function LanguageOverrides() {
         <div id="language-overrides" className="mt-2 rounded-md border border-slate-700 bg-slate-900/50 p-3">
           <p id="language-overrides-hint" className="text-slate-400">
             Remplace le serveur de langage pour formater à l'enregistrement. Seuls les formateurs installés (dans le PATH) sont proposés.
+            Commande personnalisée : <code className="text-slate-300">{'{file}'}</code> désigne le fichier
+            (une copie, dans son dossier) ; sans <code className="text-slate-300">{'{file}'}</code>, le texte passe par l'entrée standard.
           </p>
 
           {rows.length > 0 && (
@@ -802,8 +805,9 @@ function FormatterRow({ language, formatter, languages, onLanguage, onFormatter,
     return () => { active = false; };
   }, [language]);
 
+  const custom = formatter.startsWith(CUSTOM_FORMATTER);
   // Choix enregistré mais plus installé : le garder visible.
-  const missing = found !== null && formatter !== LANGUAGE_SERVER_FORMATTER && formatter !== NO_FORMATTER
+  const missing = found !== null && !custom && formatter !== LANGUAGE_SERVER_FORMATTER && formatter !== NO_FORMATTER
     && !found.some(item => item.key === formatter);
 
   return (
@@ -820,6 +824,14 @@ function FormatterRow({ language, formatter, languages, onLanguage, onFormatter,
         ))}
       </select>
       <span aria-hidden="true" className="shrink-0 text-slate-500">→</span>
+      {custom ? (
+        <CustomCommand
+          label={label}
+          command={formatter.slice(CUSTOM_FORMATTER.length)}
+          onCommand={command => onFormatter(CUSTOM_FORMATTER + command)}
+          onList={() => onFormatter(LANGUAGE_SERVER_FORMATTER)}
+        />
+      ) : (
       <select
         value={formatter}
         onChange={event => onFormatter(event.target.value)}
@@ -834,7 +846,9 @@ function FormatterRow({ language, formatter, languages, onLanguage, onFormatter,
         ))}
         {missing && <option value={formatter}>{formatter} (introuvable)</option>}
         <option value={NO_FORMATTER}>Aucun</option>
+        <option value={CUSTOM_FORMATTER}>Commande personnalisée…</option>
       </select>
+      )}
       <button
         type="button"
         aria-label={`Retirer ${label}`}
@@ -845,6 +859,51 @@ function FormatterRow({ language, formatter, languages, onLanguage, onFormatter,
         <Icon icon="hugeicons:cancel-01" aria-hidden="true" className="size-4" />
       </button>
     </li>
+  );
+}
+
+type CustomCommandProps = {
+  label: string;
+  command: string;
+  onCommand: (command: string) => void;
+  onList: () => void;
+};
+
+// Remplace la liste des formateurs : la commande est enregistrée en quittant le champ ou avec Entrée.
+function CustomCommand({ label, command, onCommand, onList }: CustomCommandProps) {
+  const [text, setText] = useState(command);
+
+  function commit() {
+    if (text.trim() !== command) onCommand(text.trim());
+  }
+
+  return (
+    <span className="flex min-w-0 flex-1 items-center gap-1">
+      <input
+        type="text"
+        value={text}
+        // Saisie demandée juste après le choix « Commande personnalisée… ».
+        autoFocus={command === ''}
+        placeholder="ruff format {file}"
+        spellCheck={false}
+        autoComplete="off"
+        onChange={event => setText(event.target.value)}
+        onBlur={commit}
+        onKeyDown={event => { if (event.key === 'Enter') commit(); }}
+        aria-label={`Commande de formatage pour ${label}`}
+        aria-describedby="language-overrides-hint"
+        className="min-w-0 flex-1 rounded-md border border-slate-700 bg-slate-900 px-2.5 py-1.5 font-['JetBrainsMono_Nerd_Font_Mono','CaskaydiaMono_Nerd_Font_Mono',Consolas,monospace] text-slate-100 placeholder:text-slate-500 focus:border-sky-500 focus:outline-none"
+      />
+      <button
+        type="button"
+        aria-label={`Revenir à la liste des formateurs pour ${label}`}
+        title="Revenir à la liste"
+        onClick={onList}
+        className="grid size-7 shrink-0 place-items-center rounded-full text-slate-400 hover:bg-slate-700 hover:text-slate-100"
+      >
+        <Icon icon="hugeicons:arrow-reload-horizontal" aria-hidden="true" className="size-4" />
+      </button>
+    </span>
   );
 }
 

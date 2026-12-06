@@ -10,6 +10,7 @@ import { detectIndent, findLanguage } from '../utils/editorLanguages';
 import { formatWithLanguageServer, languageIdOf, languageServerFor } from '../utils/languageServer';
 import {
   autoSaveDelay,
+  CUSTOM_FORMATTER,
   EDITOR_AUTO_SAVE,
   EDITOR_AUTO_SAVE_DELAY,
   EDITOR_FONT_SIZE,
@@ -201,12 +202,16 @@ Vim.defineEx('quit', 'q', (cm, params) => actionsOf(cm)?.close(params.argString?
 Vim.defineEx('wq', 'wq', saveAndClose);
 Vim.defineEx('xit', 'x', saveAndClose);
 
-// Formateur externe (Prettier, rustfmt…) : seule la partie modifiée est remplacée,
-// le curseur reste en place. Rien n'est appliqué si le texte a changé entre-temps.
-async function formatWithCommand(view: EditorView, key: string, path: string) {
+// Formateur externe (Prettier, rustfmt, commande perso…) : seule la partie modifiée est
+// remplacée, le curseur reste en place. Rien n'est appliqué si le texte a changé entre-temps.
+async function formatWithCommand(view: EditorView, formatter: string, path: string) {
   const doc = view.state.doc;
   const before = doc.toString();
-  const after = await invoke<string>('format_with_formatter', { key, path, text: before });
+  const command = formatter.startsWith(CUSTOM_FORMATTER) ? formatter.slice(CUSTOM_FORMATTER.length).trim() : null;
+  if (command === '') return;
+  const after = command === null
+    ? await invoke<string>('format_with_formatter', { key: formatter, path, text: before })
+    : await invoke<string>('format_with_command', { command, path, text: before });
   if (after === before || view.state.doc !== doc) return;
 
   let start = 0;

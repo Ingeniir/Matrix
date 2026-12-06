@@ -32,6 +32,7 @@ pub fn run() {
             get_launch_at_login,
             list_formatters,
             format_with_formatter,
+            format_with_command,
             set_launch_at_login,
             lsp::language_server_root,
             lsp::start_language_server,
@@ -149,6 +150,22 @@ async fn format_with_formatter(key: String, path: String, text: String) -> Resul
     // Chemin validé tel quel (pas sa forme \\?\ canonique) : les formateurs y cherchent leur configuration.
     tauri::async_runtime::spawn_blocking(move || {
         formatter::format(&key, std::path::Path::new(&path), &text)
+    })
+    .await
+    .map_err(|err| err.to_string())?
+}
+
+/// Texte de `path` passé par une commande saisie par l'utilisateur ; le disque n'est pas modifié.
+/// Pas de nouveau pouvoir pour le webview : `write_terminal` exécute déjà ce qu'il veut.
+#[tauri::command]
+async fn format_with_command(
+    command: String,
+    path: String,
+    text: String,
+) -> Result<String, String> {
+    resolve_local_path(path.clone())?;
+    tauri::async_runtime::spawn_blocking(move || {
+        formatter::format_custom(&command, std::path::Path::new(&path), &text)
     })
     .await
     .map_err(|err| err.to_string())?

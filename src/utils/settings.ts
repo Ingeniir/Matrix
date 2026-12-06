@@ -77,6 +77,8 @@ export const EDITOR_FORMATTERS = 'matrix.editor.formatters';
 /** Sans choix pour un langage : son serveur de langage formate. */
 export const LANGUAGE_SERVER_FORMATTER = 'lsp';
 export const NO_FORMATTER = 'none';
+/** Préfixe d'une commande saisie par l'utilisateur (`custom:ruff format {file}`). */
+export const CUSTOM_FORMATTER = 'custom:';
 
 /** Choix enregistrés ; un JSON illisible ou mal formé ne donne aucun choix. */
 export function parseFormatters(raw: string): Record<string, string> {

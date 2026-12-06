@@ -83,6 +83,7 @@ src/
 | `list_shells` | — | `{ key, label }[]` (terminaux installés : pwsh, powershell, cmd, bash de Git) |
 | `list_formatters` | `language` | `{ key, label }[]` (formateurs installés pour ce langage : Prettier, rustfmt, Ruff, Black, gofmt, clang-format) |
 | `format_with_formatter` | `key, path, text` | `String` (texte formaté en LF, disque inchangé ; 10 s max) |
+| `format_with_command` | `command, path, text` | `String` (commande de l'utilisateur sans shell ; `{file}` = copie temporaire dans le dossier, sinon stdin → stdout) |
 | `get_launch_at_login` | — | `bool` (Matrix lancé à l'ouverture de session) |
 | `set_launch_at_login` | `enabled` | `()` (clé Run du registre via `tauri-plugin-autostart`) |
 | `write_terminal` | `id, data: String` | `()` |
@@ -128,6 +129,8 @@ erreurs `Result<T, String>` avec un **message en français lisible par l'utilisa
   Conséquence : du code exécuté dans le webview peut lire/écrire n'importe quel fichier de l'utilisateur.
   D'où la CSP à poser et l'interdiction de charger du contenu distant ou d'injecter du HTML non fiable.
 - Serveurs de langage : le webview n'envoie qu'une **clé** de `SERVERS` (`lsp.rs`), jamais un programme ni des arguments.
+  Exception assumée : `format_with_command` exécute la commande de formatage saisie dans les paramètres
+  (sans shell, 10 s max) ; `write_terminal` donne déjà ce pouvoir au webview.
   Le Markdown des survols passe par `sanitizeHTML` (`languageServer.ts`) avant d'être affiché.
 - Capabilities (`src-tauri/capabilities/default.json`) au strict minimum ; justifier toute permission ajoutée.
   `core:webview:allow-set-webview-zoom` : zoom natif des paramètres (le CSS `zoom` fausse les mesures de xterm et CodeMirror).
