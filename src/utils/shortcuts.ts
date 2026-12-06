@@ -2,11 +2,18 @@ import { useEffect, useRef } from 'react';
 
 import { useTextSetting } from './settings';
 
-/** Raccourcis de l'application, par catégorie des paramètres. */
+/** Sections de l'onglet Raccourcis des paramètres. */
+export const SHORTCUT_CATEGORIES = [
+  { id: 'general', label: 'Général' },
+  { id: 'tabs', label: 'Onglets' },
+] as const;
+
+/** Raccourcis de l'application, par section. */
 export const SHORTCUTS = [
   { id: 'commandPalette', category: 'general', label: 'Ouvrir la palette de commandes', fallback: 'Ctrl+P' },
   { id: 'findInFiles', category: 'general', label: 'Rechercher dans les fichiers', fallback: 'Ctrl+Shift+P' },
   { id: 'openSettings', category: 'general', label: 'Ouvrir les paramètres', fallback: 'Ctrl+,' },
+  { id: 'newTab', category: 'tabs', label: 'Nouvel onglet de terminal', fallback: 'Ctrl+T' },
 ] as const;
 
 export type ShortcutId = (typeof SHORTCUTS)[number]['id'];

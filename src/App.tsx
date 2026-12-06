@@ -10,6 +10,7 @@ import TerminalView from './components/TerminalView';
 import WorkspaceTabs, { type WorkspaceTab } from './components/WorkspaceTabs';
 import { CloseFilesContext, OpenFileContext } from './context/openFileContext';
 import { CONFIRM_KILL, PANEL_OPACITIES, PANEL_OPACITY, useBooleanSetting, useChoiceSetting } from './utils/settings';
+import { useShortcutAction } from './utils/shortcuts';
 import { useActiveTheme, useApplyTheme } from './utils/theme';
 
 import './App.css';
@@ -94,6 +95,10 @@ export default function App() {
     setTabs(current => [...current, tab]);
     selectTab(tab.key, [tab]);
   }
+
+  // Nouveau terminal à droite des onglets, comme « + » › Terminal.
+  const addTerminal = () => addTab({ kind: 'terminal', key: nextKey.current++, cwd: null, exited: false });
+  useShortcutAction('newTab', addTerminal);
 
   function updateTab(key: number, patch: TabPatch) {
     setTabs(current => current.map(tab => (tab.key === key ? { ...tab, ...patch } as WorkspaceTab : tab)));
@@ -214,7 +219,7 @@ export default function App() {
         activeKey={activeKey}
         onSelect={key => selectTab(key)}
         onClose={closeTab}
-        onAddTerminal={() => addTab({ kind: 'terminal', key: nextKey.current++, cwd: null, exited: false })}
+        onAddTerminal={addTerminal}
         onDropFile={dropFile}
         cwd={cwd}
         onNewFile={async name => {

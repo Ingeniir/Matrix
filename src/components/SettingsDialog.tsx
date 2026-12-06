@@ -53,7 +53,7 @@ import {
 import { readBackgroundImage, setBackgroundImage } from '../utils/backgroundImage';
 import { DEFAULT_EDITOR_THEME, EDITOR_THEMES, EDITOR_THEME_KEYS } from '../utils/editorThemes';
 import { applyMica, readMica } from '../utils/mica';
-import { RECORDING_ATTRIBUTE, SHORTCUTS, shortcutFromEvent, useShortcut, type ShortcutId } from '../utils/shortcuts';
+import { RECORDING_ATTRIBUTE, SHORTCUTS, SHORTCUT_CATEGORIES, shortcutFromEvent, useShortcut, type ShortcutId } from '../utils/shortcuts';
 import {
   BUILTIN_THEMES,
   CUSTOM_THEMES,
@@ -1596,16 +1596,16 @@ function BackgroundImageSetting() {
 }
 
 function ShortcutsSetting() {
-  return (
-    <section aria-labelledby="shortcuts-general-title">
-      <h3 id="shortcuts-general-title" className="font-medium text-slate-100">Général</h3>
+  return SHORTCUT_CATEGORIES.map(category => (
+    <section key={category.id} aria-labelledby={`shortcuts-${category.id}-title`}>
+      <h3 id={`shortcuts-${category.id}-title`} className="font-medium text-slate-100">{category.label}</h3>
       <ul className="mt-3 flex flex-col gap-1">
-        {SHORTCUTS.filter(shortcut => shortcut.category === 'general').map(shortcut => (
+        {SHORTCUTS.filter(shortcut => shortcut.category === category.id).map(shortcut => (
           <ShortcutRow key={shortcut.id} id={shortcut.id} label={shortcut.label} />
         ))}
       </ul>
     </section>
-  );
+  ));
 }
 
 function ShortcutRow({ id, label }: { id: ShortcutId; label: string }) {
