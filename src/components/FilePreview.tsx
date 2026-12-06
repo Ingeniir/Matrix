@@ -2,12 +2,17 @@ import { useEffect, useState, useRef, useCallback, useMemo, type RefObject } fro
 import { invoke } from '@tauri-apps/api/core';
 
 import { indentUnit } from '@codemirror/language';
-import CodeMirror, { EditorState, EditorView, Facet, type Extension } from '@uiw/react-codemirror';
+import { startCompletion } from '@codemirror/autocomplete';
+import { redo, undo } from '@codemirror/commands';
+import { SearchQuery, findNext, findPrevious, search, setSearchQuery } from '@codemirror/search';
+import CodeMirror, { EditorState, EditorView, Facet, Prec, type Extension } from '@uiw/react-codemirror';
 import { DEFAULT_EDITOR_THEME, EDITOR_THEMES, EDITOR_THEME_KEYS } from '../utils/editorThemes';
 import { Vim, vim } from '@replit/codemirror-vim';
 import type { ExplorerEntry } from '../types/explorer';
+import type { Finder } from '../types/find';
 import { detectIndent, findLanguage } from '../utils/editorLanguages';
 import { formatWithLanguageServer, languageIdOf, languageServerFor } from '../utils/languageServer';
+import { shortcutFromEvent, useShortcut } from '../utils/shortcuts';
 import {
   autoSaveDelay,
   CUSTOM_FORMATTER,
@@ -152,7 +157,33 @@ const frenchPhrases = EditorState.phrases.of({
 });
 
 // Une tabulation s'affiche sur 4 colonnes ; l'unité insérée suit le fichier (detectIndent).
-const baseExtensions = [tooltipTheme, frenchPhrases, EditorState.tabSize.of(4)];
+// Raccourcis de l'éditeur réglés dans les paramètres (combinaison → commande CodeMirror).
+// Les touches par défaut de CodeMirror qui ne sont plus assignées sont avalées : un raccourci
+// changé ou supprimé ne reste pas actif sous son ancienne touche.
+const CODEMIRROR_DEFAULTS = ['Ctrl+Z', 'Ctrl+Y', 'Ctrl+Shift+Z', 'Ctrl+Space'];
+
+function editorShortcuts(bindings: [string, (view: EditorView) => boolean][]): Extension {
+  return Prec.highest(EditorView.domEventHandlers({
+    keydown(event, view) {
+      const combo = shortcutFromEvent(event);
+      if (!combo) return false;
+      const command = bindings.find(([shortcut]) => shortcut === combo)?.[1];
+      if (command) {
+        command(view);
+        event.preventDefault();
+        return true;
+      }
+      if (CODEMIRROR_DEFAULTS.includes(combo)) {
+        event.preventDefault();
+        return true;
+      }
+      return false;
+    },
+  }));
+}
+
+// search() : état de recherche que lisent findNext / findPrevious (sans lui, ils ouvrent le panneau).
+const baseExtensions = [search(), tooltipTheme, frenchPhrases, EditorState.tabSize.of(4)];
 
 type Preview =
   | { status: 'loading' }
@@ -238,9 +269,11 @@ type FilePreviewProps = {
   onDirtyChange: (path: string, dirty: boolean) => void;
   /** Fermer l'onglet ; `force` saute la confirmation d'un fichier modifié. */
   onClose: (force: boolean) => void;
+  /** Reçoit au montage de quoi chercher dans le fichier, null au démontage. */
+  registerFinder: (finder: Finder | null) => void;
 }
 
-export default function FilePreview({ path, active, revision, onDirtyChange, onClose }: FilePreviewProps) {
+export default function FilePreview({ path, active, revision, onDirtyChange, onClose, registerFinder }: FilePreviewProps) {
   const [preview, setPreview] = useState<Preview>({ status: 'loading' });
   const [draft, setDraft] = useState<string | null>(null);
   const [saving, setSaving] = useState<boolean>(false);
@@ -308,20 +341,47 @@ export default function FilePreview({ path, active, revision, onDirtyChange, onC
   const [delaySetting] = useTextSetting(EDITOR_AUTO_SAVE_DELAY);
   const delay = autoSaveDelay(delaySetting);
   // Rempli après la définition de `save` ; lu par les commandes « : » au moment de l'appel.
+  // Recherche du champ de la barre d'onglets : sélectionne le résultat et le fait défiler.
+  useEffect(() => {
+    registerFinder({
+      find(query, backwards, incremental) {
+        const editor = view.current;
+        if (!editor) return false;
+        if (!query) return true;
+        editor.dispatch({ effects: setSearchQuery.of(new SearchQuery({ search: query })) });
+        // Saisie en cours : repartir du début du résultat courant pour le garder s'il correspond encore.
+        if (incremental) editor.dispatch({ selection: { anchor: editor.state.selection.main.from } });
+        return backwards ? findPrevious(editor) : findNext(editor);
+      },
+      focus: () => view.current?.focus(),
+    });
+    return () => registerFinder(null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- enregistré une fois, comme TerminalView.
+  }, []);
+
   const vimRef = useRef<VimActions>({ save: async () => false, close: () => {} });
+  const [undoKey] = useShortcut('undo');
+  const [redoKey] = useShortcut('redo');
+  const [saveKey] = useShortcut('saveFile');
+  const [completionKey] = useShortcut('triggerCompletion');
+  const shortcuts = useMemo(
+    () => editorShortcuts([[undoKey, undo], [redoKey, redo], [completionKey, startCompletion]]),
+    [undoKey, redoKey, completionKey],
+  );
   // Référence stable : un nouveau tableau à chaque rendu reconfigurerait l'éditeur à chaque frappe.
   const extensions = useMemo(
     () => [
       // Vim en tête : ses touches doivent passer avant les autres raccourcis.
       ...(vimMode ? [vim({ status: true }), vimActions.of(vimRef)] : []),
       ...baseExtensions,
+      shortcuts,
       font,
       ...(wordWrap ? [EditorView.lineWrapping] : []),
       indentUnit.of(indent),
       ...(language ? [language] : []),
       ...(lsp.extension ? [lsp.extension] : []),
     ],
-    [vimMode, font, wordWrap, indent, language, lsp.extension],
+    [vimMode, shortcuts, font, wordWrap, indent, language, lsp.extension],
   );
 
   // Dernier état connu, lu par la vérification du disque sans la relancer à chaque frappe.
@@ -460,7 +520,8 @@ export default function FilePreview({ path, active, revision, onDirtyChange, onC
 
   return (
     <section aria-label="Aperçu du fichier" className="flex min-h-0 flex-col" onKeyDownCapture={event => {
-      if (event.ctrlKey && !event.altKey && !event.shiftKey && event.key.toLowerCase() === "s") {
+      // Raccourci réglable ; en capture sur toute la section, même hors du texte.
+      if (saveKey && shortcutFromEvent(event) === saveKey) {
         event.preventDefault();
         event.stopPropagation();
         if (!event.repeat) void save();

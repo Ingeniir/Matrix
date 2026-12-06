@@ -2,8 +2,11 @@ import { useEffect, useRef, useState } from 'react';
 import { Channel, invoke } from '@tauri-apps/api/core';
 import { Terminal } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';
+import { SearchAddon } from '@xterm/addon-search';
 
 import '@xterm/xterm/css/xterm.css';
+
+import type { Finder } from '../types/find';
 
 import {
   CURSOR_BLINK,
@@ -24,6 +27,7 @@ import {
   useChoiceSetting,
   useTextSetting,
 } from '../utils/settings';
+import { useShortcutAction } from '../utils/shortcuts';
 import { DEFAULT_THEME_ID, useActiveTheme, type MatrixTheme } from '../utils/theme';
 
 // Version Nerd Font : garde les icônes d'oh-my-posh/starship et Terminal-Icons.
@@ -68,19 +72,24 @@ function xtermTheme(theme: MatrixTheme) {
 }
 
 type TerminalViewProps = {
+  /** Onglet affiché : le terminal est visible. */
   active: boolean;
+  /** Volet qui reçoit le clavier quand son onglet s'affiche (un seul par onglet). */
+  focused: boolean;
   onCwd: (cwd: string | null) => void;
   onExit: () => void;
   /** Une commande tourne (Entrée envoyée) ou le prompt est revenu. */
   onBusy: (busy: boolean) => void;
   /** Reçoit au montage de quoi écrire dans PowerShell comme au clavier, null au démontage. */
   registerInput: (send: ((data: string) => void) | null) => void;
+  /** Reçoit au montage de quoi chercher dans le terminal, null au démontage. */
+  registerFinder: (finder: Finder | null) => void;
 };
 
 // Une session PowerShell par instance, démarrée au montage et fermée au démontage.
 // Les rappels ne sont lus qu'au montage : le parent ne passe que des mises à jour
 // fonctionnelles (setState(prev => …)), donc une ancienne référence reste correcte.
-export default function TerminalView({ active, onCwd, onExit, onBusy, registerInput }: TerminalViewProps) {
+export default function TerminalView({ active, focused, onCwd, onExit, onBusy, registerInput, registerFinder }: TerminalViewProps) {
   const host = useRef<HTMLDivElement>(null);
   const terminal = useRef<Terminal | null>(null);
   const fitter = useRef<FitAddon | null>(null);
@@ -190,6 +199,20 @@ export default function TerminalView({ active, onCwd, onExit, onBusy, registerIn
     const input = term.onData(send);
     registerInput(send);
 
+    // Recherche dans tout le tampon (historique compris) ; le résultat est sélectionné.
+    const search = new SearchAddon();
+    term.loadAddon(search);
+    registerFinder({
+      find(query, backwards, incremental) {
+        if (!query) {
+          term.clearSelection();
+          return true;
+        }
+        return backwards ? search.findPrevious(query) : search.findNext(query, { incremental });
+      },
+      focus: () => term.focus(),
+    });
+
     const resize = term.onResize(({ cols, rows }) => {
       if (id === null || finished) return;
       void invoke<void>('resize_terminal', { id, cols, rows }).catch(report);
@@ -225,6 +248,7 @@ export default function TerminalView({ active, onCwd, onExit, onBusy, registerIn
     return () => {
       mounted = false;
       registerInput(null);
+      registerFinder(null);
       if (id !== null) void invoke<void>('close_terminal', { id }).catch(() => {});
       terminal.current = null;
       observer.disconnect();
@@ -237,8 +261,13 @@ export default function TerminalView({ active, onCwd, onExit, onBusy, registerIn
   }, []);
 
   useEffect(() => {
-    if (active) terminal.current?.focus();
-  }, [active]);
+    if (active && focused) terminal.current?.focus();
+  }, [active, focused]);
+
+  // Volet affiché et actif seulement : écran et historique effacés, la ligne du prompt reste.
+  useShortcutAction('clearTerminal', () => {
+    if (active && focused) terminal.current?.clear();
+  });
 
   // Réglages modifiés dans les paramètres : appliqués à chaud, sans relancer PowerShell.
   // xterm ignore une option réaffectée à la même valeur.

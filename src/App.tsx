@@ -7,14 +7,24 @@ import { joinPath } from './components/ExplorerSidebar';
 import ExplorerTabs from './components/ExplorerTabs';
 import FilePreview from './components/FilePreview';
 import TerminalView from './components/TerminalView';
-import WorkspaceTabs, { type WorkspaceTab } from './components/WorkspaceTabs';
+import WorkspaceTabs, { paneOf, panesOf, type TerminalPane, type WorkspaceTab } from './components/WorkspaceTabs';
 import { CloseFilesContext, OpenFileContext } from './context/openFileContext';
-import { CONFIRM_KILL, PANEL_OPACITIES, PANEL_OPACITY, useBooleanSetting, useChoiceSetting } from './utils/settings';
+import type { Finder } from './types/find';
+import { CONFIRM_KILL, HIDE_HIDDEN_FILES, PANEL_OPACITIES, PANEL_OPACITY, useBooleanSetting, useChoiceSetting } from './utils/settings';
+import { useShortcutAction } from './utils/shortcuts';
 import { useActiveTheme, useApplyTheme } from './utils/theme';
+import { ZOOM_STEP, applyZoom, readZoom } from './utils/zoom';
 
 import './App.css';
 
-type TabPatch = Partial<{ cwd: string | null; exited: boolean; dirty: boolean }>;
+/** Position de chaque volet (colonne x, rang y, tailles en %), dans l'ordre de leur clé. */
+function paneLayout(tab: Extract<WorkspaceTab, { kind: 'terminal' }>) {
+  return tab.columns
+    .flatMap((column, x) => column.panes.map((pane, y) => ({
+      pane, x, y, width: 100 / tab.columns.length, height: 100 / column.panes.length,
+    })))
+    .sort((a, b) => a.pane.key - b.pane.key);
+}
 
 export default function App() {
   const nextKey = useRef(2);
@@ -25,11 +35,42 @@ export default function App() {
   }, [panelOpacity]);
 
   const [tabs, setTabs] = useState<WorkspaceTab[]>([
-    { kind: 'terminal', key: 1, cwd: null, exited: false },
+    { kind: 'terminal', key: 1, columns: [{ panes: [{ key: 1, cwd: null, exited: false }] }], focus: 1 },
   ]);
   const [activeKey, setActiveKey] = useState<number | null>(1);
   const [lastTerminalKey, setLastTerminalKey] = useState<number | null>(1);
   const [revision, setRevision] = useState(0);
+  const [explorerVisible, setExplorerVisible] = useState(true);
+  useShortcutAction('toggleExplorer', () => setExplorerVisible(visible => !visible));
+  // Même zoom natif que les paramètres, d'un pas (10 %), borné à 50–200 %.
+  useShortcutAction('zoomIn', () => void applyZoom(readZoom() + ZOOM_STEP).catch(() => {}));
+  useShortcutAction('zoomOut', () => void applyZoom(readZoom() - ZOOM_STEP).catch(() => {}));
+  useShortcutAction('resetZoom', () => void applyZoom(1).catch(() => {}));
+  // Même réglage que « Masquer les fichiers cachés » des paramètres.
+  const [hideHidden, setHideHidden] = useBooleanSetting(HIDE_HIDDEN_FILES, false);
+  useShortcutAction('toggleHiddenFiles', () => setHideHidden(!hideHidden));
+
+  // Focus dans l'explorateur (affiché au besoin) sur sa première entrée, puis retour à
+  // l'élément qui l'avait avant (terminal, éditeur).
+  const explorer = useRef<HTMLDivElement>(null);
+  const focusBeforeExplorer = useRef<Element | null>(null);
+  useShortcutAction('toggleExplorerFocus', () => {
+    const container = explorer.current;
+    if (!container) return;
+    if (container.contains(document.activeElement)) {
+      const previous = focusBeforeExplorer.current;
+      if (previous instanceof HTMLElement && previous.isConnected) previous.focus();
+      return;
+    }
+    focusBeforeExplorer.current = document.activeElement;
+    setExplorerVisible(true);
+    // Après l'affichage : un élément masqué (display: none) ne peut pas prendre le focus.
+    requestAnimationFrame(() => {
+      const entry = container.querySelector<HTMLElement>('ul button')
+        ?? container.querySelector<HTMLElement>('button:not(:disabled)');
+      entry?.focus();
+    });
+  });
   const [confirmKill] = useBooleanSetting(CONFIRM_KILL, true);
   // Terminaux dont une commande tourne : lus seulement à la fermeture, pas d'affichage.
   const busyTerminals = useRef(new Set<number>());
@@ -69,19 +110,27 @@ export default function App() {
   // L'explorateur suit le dernier terminal affiché, même quand un fichier est au premier plan.
   const terminals = tabs.filter(tab => tab.kind === 'terminal');
   const followed = terminals.find(tab => tab.key === lastTerminalKey) ?? terminals[0];
-  const cwd = followed?.cwd ?? null;
+  const followedPane = followed && paneOf(followed);
+  const cwd = followedPane?.cwd ?? null;
   const activeTab = tabs.find(tab => tab.key === activeKey);
 
   // Écriture vers le PowerShell de chaque onglet terminal, enregistrée par TerminalView.
   const terminalInputs = useRef(new Map<number, (data: string) => void>());
+  // Recherche par volet de terminal (clé du volet) et par fichier (clé de l'onglet) ;
+  // les clés viennent du même compteur, donc ne se chevauchent pas.
+  const finders = useRef(new Map<number, Finder>());
+  const finderOfActiveTab = () => {
+    if (!activeTab) return undefined;
+    return finders.current.get(activeTab.kind === 'terminal' ? paneOf(activeTab).key : activeTab.key);
+  };
 
   // Fil d'Ariane : envoie un Set-Location au terminal suivi et l'affiche.
   // Échap vide la ligne en cours (PSReadLine) ; les apostrophes, droites ou
   // typographiques, sont doublées pour rester dans la chaîne littérale.
   function navigateTo(path: string) {
-    if (!followed || followed.exited) return;
+    if (!followed || !followedPane || followedPane.exited) return;
     const literal = path.replace(/['‘’‚‛]/g, '$&$&');
-    terminalInputs.current.get(followed.key)?.(`\x1bSet-Location -LiteralPath '${literal}'\r`);
+    terminalInputs.current.get(followedPane.key)?.(`\x1bSet-Location -LiteralPath '${literal}'\r`);
     selectTab(followed.key);
   }
 
@@ -95,9 +144,91 @@ export default function App() {
     selectTab(tab.key, [tab]);
   }
 
-  function updateTab(key: number, patch: TabPatch) {
-    setTabs(current => current.map(tab => (tab.key === key ? { ...tab, ...patch } as WorkspaceTab : tab)));
+  // Nouveau terminal à droite des onglets, comme « + » › Terminal.
+  const addTerminal = () => addTab(newTerminalTab());
+
+  function newTerminalTab(): WorkspaceTab {
+    const key = nextKey.current++;
+    return { kind: 'terminal', key, columns: [{ panes: [{ key, cwd: null, exited: false }] }], focus: key };
   }
+
+  // Nouveau volet à droite (nouvelle colonne) ou en bas (même colonne) du volet actif,
+  // seulement quand un terminal est affiché.
+  // ponytail: colonnes de volets empilés, pas d'arbre de divisions comme Windows Terminal ;
+  // diviser à droite un volet empilé ajoute une colonne entière.
+  function splitPane(direction: 'right' | 'down') {
+    if (activeTab?.kind !== 'terminal') return;
+    const pane: TerminalPane = { key: nextKey.current++, cwd: null, exited: false };
+    setTabs(current => current.map(tab => {
+      if (tab.key !== activeTab.key || tab.kind !== 'terminal') return tab;
+      const at = tab.columns.findIndex(column => column.panes.some(other => other.key === tab.focus));
+      const columns = [...tab.columns];
+      if (direction === 'right') {
+        columns.splice(at + 1, 0, { panes: [pane] });
+      } else {
+        const panes = [...columns[at].panes];
+        panes.splice(panes.findIndex(other => other.key === tab.focus) + 1, 0, pane);
+        columns[at] = { ...columns[at], panes };
+      }
+      return { ...tab, columns, focus: pane.key };
+    }));
+  }
+  useShortcutAction('splitPaneRight', () => splitPane('right'));
+  useShortcutAction('splitPaneDown', () => splitPane('down'));
+
+  // Volet de la colonne voisine, à la même hauteur (ou le plus proche) ; rien au bord.
+  function focusColumn(step: number) {
+    if (activeTab?.kind !== 'terminal') return;
+    const { columns, focus } = activeTab;
+    const at = columns.findIndex(column => column.panes.some(pane => pane.key === focus));
+    const target = columns[at + step];
+    if (!target) return;
+    const row = columns[at].panes.findIndex(pane => pane.key === focus);
+    updatePane(activeTab.key, target.panes[Math.min(row, target.panes.length - 1)].key, { focus: true });
+  }
+  useShortcutAction('focusPaneLeft', () => focusColumn(-1));
+  useShortcutAction('focusPaneRight', () => focusColumn(1));
+
+  // Échange le volet actif avec son voisin (colonne voisine à la même hauteur, ou volet
+  // au-dessus / en dessous) ; il garde le focus. Rien au bord.
+  function swapPane(dx: number, dy: number) {
+    if (activeTab?.kind !== 'terminal') return;
+    const { focus } = activeTab;
+    const columns = activeTab.columns.map(column => [...column.panes]);
+    const x = columns.findIndex(panes => panes.some(pane => pane.key === focus));
+    const y = columns[x].findIndex(pane => pane.key === focus);
+    const tx = x + dx;
+    if (!columns[tx]) return;
+    const ty = dx ? Math.min(y, columns[tx].length - 1) : y + dy;
+    if (!columns[tx][ty]) return;
+    [columns[x][y], columns[tx][ty]] = [columns[tx][ty], columns[x][y]];
+    setTabs(current => current.map(tab => (
+      tab.key === activeTab.key && tab.kind === 'terminal'
+        ? { ...tab, columns: columns.map(panes => ({ panes })) }
+        : tab
+    )));
+  }
+  useShortcutAction('swapPaneLeft', () => swapPane(-1, 0));
+  useShortcutAction('swapPaneRight', () => swapPane(1, 0));
+  useShortcutAction('swapPaneUp', () => swapPane(0, -1));
+  useShortcutAction('swapPaneDown', () => swapPane(0, 1));
+
+  // Fonctionnel (setTabs(prev => …)) : TerminalView ne lit ses rappels qu'au montage.
+  function updatePane(tabKey: number, paneKey: number, patch: Partial<TerminalPane> & { focus?: true }) {
+    setTabs(current => current.map(tab => {
+      if (tab.key !== tabKey || tab.kind !== 'terminal') return tab;
+      const { focus, ...rest } = patch;
+      return {
+        ...tab,
+        focus: focus ? paneKey : tab.focus,
+        columns: tab.columns.map(column => ({
+          ...column,
+          panes: column.panes.map(pane => (pane.key === paneKey ? { ...pane, ...rest } : pane)),
+        })),
+      };
+    }));
+  }
+  useShortcutAction('newTab', addTerminal);
 
   // Stable : FilePreview s'en sert dans ses dépendances de sauvegarde automatique.
   const markDirty = useCallback((path: string, dirty: boolean) => {
@@ -139,6 +270,57 @@ export default function App() {
     selectTab(tab.key, [tab]);
   }
 
+  // Onglet affiché, avec les mêmes confirmations que sa croix (fichier modifié, processus en cours).
+  // Onglet divisé : seul le volet actif se ferme (son voisin de gauche, sinon de droite, prend le focus).
+  useShortcutAction('closeTab', () => {
+    if (activeTab?.kind === 'terminal' && panesOf(activeTab).length > 1) closePane(activeTab, activeTab.focus);
+    else if (activeKey !== null) closeTab(activeKey);
+  });
+
+  function closePane(tab: Extract<WorkspaceTab, { kind: 'terminal' }>, paneKey: number) {
+    const all = panesOf(tab);
+    const pane = all.find(other => other.key === paneKey);
+    if (
+      pane && !pane.exited && confirmKill && busyTerminals.current.has(paneKey) &&
+      !window.confirm('Une commande est en cours dans ce volet. Fermer et arrêter le processus ?')
+    ) {
+      return;
+    }
+    busyTerminals.current.delete(paneKey);
+    // Le volet précédent (au-dessus, sinon colonne de gauche) prend le focus, sinon le suivant.
+    const index = all.findIndex(other => other.key === paneKey);
+    const focus = (all[index - 1] ?? all[index + 1]).key;
+    const columns = tab.columns
+      .map(column => ({ ...column, panes: column.panes.filter(other => other.key !== paneKey) }))
+      .filter(column => column.panes.length > 0);
+    setTabs(current => current.map(other => (other.key === tab.key ? { ...tab, columns, focus } : other)));
+  }
+
+  // Onglets fermés, le plus récent en dernier, avec leur position.
+  // ponytail: pile sans limite ni persistance ; borner si une session ferme des milliers d'onglets.
+  const closedTabs = useRef<{ tab: WorkspaceTab; index: number }[]>([]);
+
+  // Un fichier se rouvre (sélectionné s'il est déjà ouvert) ; un terminal repart en
+  // nouvelle session PowerShell, l'ancienne étant arrêtée à la fermeture.
+  useShortcutAction('reopenClosedTab', () => {
+    const closed = closedTabs.current.pop();
+    if (!closed) return;
+    const { tab, index } = closed;
+    if (tab.kind === 'editor') {
+      const open = tabs.find(other => other.kind === 'editor' && other.path === tab.path);
+      if (open) {
+        selectTab(open.key);
+        return;
+      }
+    }
+    const reopened: WorkspaceTab = tab.kind === 'editor'
+      ? { ...tab, key: nextKey.current++, dirty: false, preview: false }
+      : newTerminalTab();
+    const next = [...tabs.slice(0, index), reopened, ...tabs.slice(index)];
+    setTabs(next);
+    selectTab(reopened.key, next);
+  });
+
   function closeTab(key: number, force = false) {
     const closing = tabs.find(tab => tab.key === key);
     if (
@@ -148,16 +330,18 @@ export default function App() {
       return;
     }
     if (
-      closing?.kind === 'terminal' && !closing.exited && confirmKill && busyTerminals.current.has(key) &&
+      closing?.kind === 'terminal' && confirmKill &&
+      panesOf(closing).some(pane => !pane.exited && busyTerminals.current.has(pane.key)) &&
       !window.confirm('Une commande est en cours dans ce terminal. Fermer et arrêter le processus ?')
     ) {
       return;
     }
-    busyTerminals.current.delete(key);
+    if (closing?.kind === 'terminal') for (const pane of panesOf(closing)) busyTerminals.current.delete(pane.key);
 
     const index = tabs.findIndex(tab => tab.key === key);
     const rest = tabs.filter(tab => tab.key !== key);
 
+    if (closing) closedTabs.current.push({ tab: closing, index });
     setTabs(rest);
     if (key === activeKey) {
       // Comme VS Code : l'onglet voisin prend le relais.
@@ -184,8 +368,7 @@ export default function App() {
     }
   }
 
-  // Raccourcis d'onglets, en capture pour passer avant xterm et CodeMirror.
-  // Ctrl+W seulement sur un fichier : dans PowerShell il efface le mot précédent.
+  // Ctrl+Tab, en capture pour passer avant xterm et CodeMirror. Ctrl+W : raccourci `closeTab`.
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
       if (!event.ctrlKey || event.altKey) return;
@@ -196,10 +379,6 @@ export default function App() {
         event.stopPropagation();
         const step = event.shiftKey ? -1 : 1;
         selectTab(tabs[(index + step + tabs.length) % tabs.length].key);
-      } else if (event.key.toLowerCase() === 'w' && !event.shiftKey && tabs[index]?.kind === 'editor') {
-        event.preventDefault();
-        event.stopPropagation();
-        closeTab(tabs[index].key);
       }
     }
 
@@ -214,9 +393,11 @@ export default function App() {
         activeKey={activeKey}
         onSelect={key => selectTab(key)}
         onClose={closeTab}
-        onAddTerminal={() => addTab({ kind: 'terminal', key: nextKey.current++, cwd: null, exited: false })}
+        onAddTerminal={addTerminal}
         onDropFile={dropFile}
         cwd={cwd}
+        onFind={(query, backwards, incremental) => finderOfActiveTab()?.find(query, backwards, incremental) ?? false}
+        onFindDone={() => finderOfActiveTab()?.focus()}
         onNewFile={async name => {
           if (!cwd) throw new Error('Aucun dossier courant : attends que le terminal soit prêt.');
           await invoke('create_project_file', { parent: cwd, name });
@@ -225,42 +406,69 @@ export default function App() {
         }}
       />
 
-      <div className="grid min-h-0 flex-1 grid-cols-[minmax(9rem,22%)_minmax(0,1fr)]">
-        <OpenFileContext.Provider value={openFile}>
-          <CloseFilesContext.Provider value={closeFilesUnder}>
-            <ExplorerTabs
-              cwd={cwd}
-              revision={revision}
-              onRefresh={() => setRevision(value => value + 1)}
-            />
-          </CloseFilesContext.Provider>
-        </OpenFileContext.Provider>
+      <div className={`grid min-h-0 flex-1 ${explorerVisible ? 'grid-cols-[minmax(9rem,22%)_minmax(0,1fr)]' : 'grid-cols-[minmax(0,1fr)]'}`}>
+        {/* Masqué mais monté : dossiers dépliés et panneau Git choisi sont conservés. */}
+        <div ref={explorer} className={explorerVisible ? 'contents' : 'hidden'}>
+          <OpenFileContext.Provider value={openFile}>
+            <CloseFilesContext.Provider value={closeFilesUnder}>
+              <ExplorerTabs
+                cwd={cwd}
+                revision={revision}
+                onRefresh={() => setRevision(value => value + 1)}
+              />
+            </CloseFilesContext.Provider>
+          </OpenFileContext.Provider>
+        </div>
 
         <div className="flex min-h-0 min-w-0 flex-col p-2">
           {/* Tous les onglets restent montés : changer d'onglet ne recrée ni
               xterm.js ni PowerShell, et ne perd pas un brouillon non enregistré. */}
           <div className="grid min-h-0 min-w-0 flex-1 grid-rows-[minmax(0,1fr)] overflow-hidden rounded-lg border border-slate-700 bg-(--matrix-frame)">
             {tabs.map(tab => tab.kind === 'terminal' ? (
-              <TerminalView
-                key={tab.key}
-                active={tab.key === activeKey}
-                onCwd={path => {
-                  updateTab(tab.key, { cwd: path });
-                  setRevision(value => value + 1);
-                }}
-                onExit={() => updateTab(tab.key, { exited: true })}
-                onBusy={busy => {
-                  if (busy) busyTerminals.current.add(tab.key);
-                  else busyTerminals.current.delete(tab.key);
-                }}
-                registerInput={send => {
-                  if (send) terminalInputs.current.set(tab.key, send);
-                  else terminalInputs.current.delete(tab.key);
-                }}
-              />
+              // Colonnes de largeurs égales, volets empilés de hauteurs égales ; le volet cliqué
+              // devient le volet actif. Volets frères, dans l'ordre de leur clé, placés en absolu :
+              // diviser ou échanger ne change ni leur parent ni leur ordre, donc ne recrée jamais
+              // un xterm et sa session.
+              <div key={tab.key} className={tab.key === activeKey ? 'relative min-h-0 min-w-0' : 'hidden'}>
+                {paneLayout(tab).map(({ pane, x, y, width, height }) => (
+                  <div
+                    key={pane.key}
+                    className={`absolute grid grid-rows-[minmax(0,1fr)] border-slate-700 ${x > 0 ? 'border-l' : ''} ${y > 0 ? 'border-t' : ''}`}
+                    style={{ left: `${x * width}%`, top: `${y * height}%`, width: `${width}%`, height: `${height}%` }}
+                    onFocus={() => { if (pane.key !== tab.focus) updatePane(tab.key, pane.key, { focus: true }); }}
+                  >
+                    <TerminalView
+                      active={tab.key === activeKey}
+                      focused={pane.key === tab.focus}
+                      onCwd={path => {
+                        updatePane(tab.key, pane.key, { cwd: path });
+                        setRevision(value => value + 1);
+                      }}
+                      onExit={() => updatePane(tab.key, pane.key, { exited: true })}
+                      onBusy={busy => {
+                        if (busy) busyTerminals.current.add(pane.key);
+                        else busyTerminals.current.delete(pane.key);
+                      }}
+                      registerInput={send => {
+                        if (send) terminalInputs.current.set(pane.key, send);
+                        else terminalInputs.current.delete(pane.key);
+                      }}
+                      registerFinder={finder => {
+                        if (finder) finders.current.set(pane.key, finder);
+                        else finders.current.delete(pane.key);
+                      }}
+                    />
+                  </div>
+                ))}
+              </div>
             ) : (
               <div key={tab.key} className={tab.key === activeKey ? 'grid min-h-0 min-w-0' : 'hidden'}>
-                <FilePreview path={tab.path} active={tab.key === activeKey} revision={revision} onDirtyChange={markDirty} onClose={force => closeTab(tab.key, force)} />
+                <FilePreview path={tab.path} active={tab.key === activeKey} revision={revision} onDirtyChange={markDirty} onClose={force => closeTab(tab.key, force)}
+                  registerFinder={finder => {
+                    if (finder) finders.current.set(tab.key, finder);
+                    else finders.current.delete(tab.key);
+                  }}
+                />
               </div>
             ))}
 
@@ -273,7 +481,7 @@ export default function App() {
         </div>
       </div>
 
-      <BottomBar path={activeTab?.kind === 'editor' ? activeTab.path : followed?.exited ? null : cwd} revision={revision} onNavigate={navigateTo} />
+      <BottomBar path={activeTab?.kind === 'editor' ? activeTab.path : followedPane?.exited ? null : cwd} revision={revision} onNavigate={navigateTo} context={activeTab?.kind === 'editor' ? 'editor' : activeTab ? 'terminal' : null} />
     </main>
   );
 }

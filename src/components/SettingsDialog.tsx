@@ -53,6 +53,7 @@ import {
 import { readBackgroundImage, setBackgroundImage } from '../utils/backgroundImage';
 import { DEFAULT_EDITOR_THEME, EDITOR_THEMES, EDITOR_THEME_KEYS } from '../utils/editorThemes';
 import { applyMica, readMica } from '../utils/mica';
+import { RECORDING_ATTRIBUTE, SHORTCUTS, SHORTCUT_CATEGORIES, shortcutFromEvent, useShortcut, type ShortcutId } from '../utils/shortcuts';
 import {
   BUILTIN_THEMES,
   CUSTOM_THEMES,
@@ -64,7 +65,7 @@ import {
   useActiveTheme,
   type MatrixTheme,
 } from '../utils/theme';
-import { ZOOM_MAX, ZOOM_MIN, ZOOM_STEP, applyZoom, readZoom } from '../utils/zoom';
+import { ZOOM_EVENT, ZOOM_MAX, ZOOM_MIN, ZOOM_STEP, applyZoom, readZoom } from '../utils/zoom';
 
 const SECTIONS = [
   { id: 'general', label: 'Général', icon: 'hugeicons:settings-02' },
@@ -166,6 +167,8 @@ export default function SettingsDialog({ onClose }: { onClose: () => void }) {
             <EditorSavingSetting />
             <LanguageServersSetting />
           </>
+        ) : current === 'shortcuts' ? (
+          <ShortcutsSetting />
         ) : (
           <p className="m-auto text-slate-400">Aucun paramètre « {section.label} » pour l'instant.</p>
         )}
@@ -194,6 +197,13 @@ function ZoomSetting() {
     const onCommit = () => commit(Number(input.value));
     input.addEventListener('change', onCommit);
     return () => input.removeEventListener('change', onCommit);
+  }, []);
+
+  // Zoom changé au clavier (Ctrl+= / Ctrl+-) pendant que les paramètres sont ouverts.
+  useEffect(() => {
+    const onZoom = (event: Event) => setZoom((event as CustomEvent<number>).detail);
+    window.addEventListener(ZOOM_EVENT, onZoom);
+    return () => window.removeEventListener(ZOOM_EVENT, onZoom);
   }, []);
 
   const percent = Math.round(zoom * 100);
@@ -1589,6 +1599,74 @@ function BackgroundImageSetting() {
         />
       </div>
     </section>
+  );
+}
+
+function ShortcutsSetting() {
+  return SHORTCUT_CATEGORIES.map(category => (
+    <section key={category.id} aria-labelledby={`shortcuts-${category.id}-title`}>
+      <h3 id={`shortcuts-${category.id}-title`} className="font-medium text-slate-100">{category.label}</h3>
+      <ul className="mt-3 flex flex-col gap-1">
+        {SHORTCUTS.filter(shortcut => shortcut.category === category.id).map(shortcut => (
+          <ShortcutRow key={shortcut.id} id={shortcut.id} label={shortcut.label} />
+        ))}
+      </ul>
+    </section>
+  ));
+}
+
+function ShortcutRow({ id, label }: { id: ShortcutId; label: string }) {
+  const [shortcut, setShortcut] = useShortcut(id);
+  const [recording, setRecording] = useState(false);
+
+  // Enregistrement : la prochaine combinaison complète remplace le raccourci, Échap annule.
+  // stopPropagation : Échap ne ferme pas le modal, et rien d'autre ne reçoit la frappe.
+  function record(event: KeyboardEvent<HTMLButtonElement>) {
+    if (!recording) return;
+    event.preventDefault();
+    event.stopPropagation();
+    if (event.key === 'Escape') {
+      setRecording(false);
+      return;
+    }
+    const next = shortcutFromEvent(event);
+    if (!next) return; // touche de modification seule : on attend la suite
+    setShortcut(next);
+    setRecording(false);
+  }
+
+  return (
+    <li className="group flex items-center justify-between gap-4 rounded-md px-2 py-1.5 hover:bg-slate-800/60">
+      <span id={`shortcut-${id}`} className="text-slate-200">{label}</span>
+      <span className="flex shrink-0 items-center gap-1">
+        <button
+          type="button"
+          aria-labelledby={`shortcut-${id}`}
+          aria-describedby={`shortcut-${id}-value`}
+          onClick={() => setRecording(true)}
+          onKeyDown={record}
+          {...{ [RECORDING_ATTRIBUTE]: recording ? '' : undefined }}
+          onBlur={() => setRecording(false)}
+          className={`min-w-28 rounded-md border px-2.5 py-1 text-center font-mono text-xs ${
+            recording ? 'border-sky-500 text-sky-200' : 'border-slate-700 text-slate-300 hover:border-slate-500'
+          }`}
+        >
+          <span id={`shortcut-${id}-value`} aria-live="polite">
+            {recording ? 'Appuie sur les touches… (Échap : annuler)' : shortcut || 'Aucun'}
+          </span>
+        </button>
+        <button
+          type="button"
+          aria-label={`Supprimer le raccourci « ${label} »`}
+          title="Supprimer le raccourci"
+          disabled={!shortcut}
+          onClick={() => setShortcut('')}
+          className="rounded p-1 text-slate-400 opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100 hover:text-red-300 disabled:invisible motion-reduce:transition-none"
+        >
+          <Icon icon="hugeicons:delete-02" aria-hidden="true" className="size-4" />
+        </button>
+      </span>
+    </li>
   );
 }
 

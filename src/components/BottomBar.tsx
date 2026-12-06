@@ -1,9 +1,10 @@
 import { homeDir } from '@tauri-apps/api/path';
-import { Fragment, useEffect, useState } from 'react';
+import { Fragment, useEffect, useRef, useState } from 'react';
 import { Icon } from "@iconify/react";
 
 import { getCurrentGitBranch } from "../api/git";
 import { GitBranch } from "../types/git";
+import { SHORTCUTS, useShortcutMap, type ShortcutId } from "../utils/shortcuts";
 
 type BottomBarProps = {
   /** Fichier affiché dans l'éditeur, sinon dossier courant du terminal suivi ; null si inconnu ou terminé. */
@@ -11,7 +12,61 @@ type BottomBarProps = {
   /** Change à chaque prompt : relit la branche après un `git checkout` dans le terminal. */
   revision: number;
   onNavigate: (path: string) => void;
+  /** Où se trouve l'utilisateur : choisit les astuces de raccourcis proposées. */
+  context: 'terminal' | 'editor' | null;
 };
+
+// Raccourcis proposés en astuce selon l'onglet affiché, puis partout.
+const TIPS: Record<'terminal' | 'editor' | 'anywhere', ShortcutId[]> = {
+  terminal: ['splitPaneRight', 'splitPaneDown', 'focusPaneLeft', 'swapPaneRight', 'clearTerminal', 'find', 'newTab', 'reopenClosedTab'],
+  editor: ['saveFile', 'find', 'triggerCompletion', 'redo', 'newEditorTab', 'toggleSourcePanel'],
+  anywhere: ['openSettings', 'nextTab', 'closeTab', 'toggleExplorer', 'toggleExplorerFocus', 'toggleHiddenFiles', 'zoomIn', 'resetZoom'],
+};
+const TIP_FIRST_MS = 45_000;
+const TIP_SHOWN_MS = 8_000;
+const random = (min: number, max: number) => min + Math.random() * (max - min);
+
+// Astuce de temps en temps (toutes les 2 à 4 minutes, 8 s à l'écran), jamais un raccourci supprimé.
+function ShortcutTip({ context }: { context: BottomBarProps['context'] }) {
+  const shortcuts = useShortcutMap();
+  const [tip, setTip] = useState<{ label: string; keys: string } | null>(null);
+  const [visible, setVisible] = useState(false);
+  // Lus au moment d'afficher, sans relancer les minuteries.
+  const latest = useRef({ shortcuts, context });
+  useEffect(() => {
+    latest.current = { shortcuts, context };
+  });
+
+  useEffect(() => {
+    let timer = window.setTimeout(show, TIP_FIRST_MS);
+    function show() {
+      const { shortcuts, context } = latest.current;
+      const ids = [...(context ? TIPS[context] : []), ...TIPS.anywhere].filter(id => shortcuts[id]);
+      const id = ids[Math.floor(Math.random() * ids.length)];
+      if (id) {
+        setTip({ label: SHORTCUTS.find(shortcut => shortcut.id === id)?.label ?? id, keys: shortcuts[id] });
+        setVisible(true);
+      }
+      timer = window.setTimeout(() => {
+        setVisible(false);
+        timer = window.setTimeout(show, random(120_000, 240_000));
+      }, TIP_SHOWN_MS);
+    }
+    return () => window.clearTimeout(timer);
+  }, []);
+
+  if (!tip) return null;
+  return (
+    <p
+      aria-hidden={!visible}
+      className={`flex min-w-0 items-center gap-1.5 truncate transition-opacity duration-500 motion-reduce:transition-none ${visible ? 'opacity-100' : 'opacity-0'}`}
+    >
+      <Icon icon="hugeicons:idea-01" aria-hidden="true" className="size-3.5 shrink-0 text-amber-300" />
+      <span className="truncate">{tip.label}</span>
+      <kbd className="shrink-0 rounded border border-slate-700 px-1 font-mono text-[11px] text-slate-300">{tip.keys}</kbd>
+    </p>
+  );
+}
 
 type Crumb = { name: string; path: string };
 
@@ -37,7 +92,7 @@ export function crumbsOf(cwd: string, home: string): Crumb[] {
 }
 
 // Barre du bas : fil d'Ariane du fichier ouvert ou du dossier courant, chaque dossier parent ramène le terminal à cet endroit.
-export default function BottomBar({ path, revision, onNavigate }: BottomBarProps) {
+export default function BottomBar({ path, revision, onNavigate, context }: BottomBarProps) {
   const [home, setHome] = useState<string | null>(null);
   const [git, setGit] = useState<GitBranch | null>(null);
 
@@ -109,9 +164,11 @@ export default function BottomBar({ path, revision, onNavigate }: BottomBarProps
           ))}
         </nav>
       )}
+      <div className="ml-auto flex min-w-0 items-center gap-4">
+      <ShortcutTip context={context} />
       {git?.branch && (
         <div
-          className="ml-auto flex max-w-60 shrink-0 items-center gap-1.5 text-slate-300"
+          className="flex max-w-60 shrink-0 items-center gap-1.5 text-slate-300"
           title={git.isDetached ? `HEAD détaché sur ${git.branch}` : git.isUnborn ? `Branche ${git.branch} (aucun commit)` : `Branche ${git.branch}`}
           aria-label={git.isDetached ? `HEAD détaché sur ${git.branch}` : `Branche Git ${git.branch}`}
         >
@@ -119,6 +176,7 @@ export default function BottomBar({ path, revision, onNavigate }: BottomBarProps
           <span className="truncate font-semibold">{git.branch}</span>
         </div>
       )}
+      </div>
     </footer>
   );
 }

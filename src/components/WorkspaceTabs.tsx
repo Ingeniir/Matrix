@@ -1,14 +1,32 @@
 import { Icon } from "@iconify/react";
-import { Fragment, useRef, useState, type DragEvent } from "react";
+import { Fragment, useEffect, useRef, useState, type DragEvent } from "react";
 
 import ExplorerIcon from "../ExplorerIcon";
 import WindowControls from "./WindowControls";
 import SettingsDialog from "./SettingsDialog";
 import { Modal } from "../ui/Modal";
 import { FILE_DRAG_TYPE } from "../context/openFileContext";
+import { useShortcutAction } from "../utils/shortcuts";
+
+export type TerminalPane = { key: number; cwd: string | null; exited: boolean };
+/** Colonne de volets empilés, de haut en bas. */
+export type PaneColumn = { panes: TerminalPane[] };
+type TerminalTab = Extract<WorkspaceTab, { kind: 'terminal' }>;
+
+/** Volets d'un onglet de terminal, colonne par colonne, de haut en bas. */
+export function panesOf(tab: TerminalTab): TerminalPane[] {
+  return tab.columns.flatMap(column => column.panes);
+}
+
+/** Volet actif d'un onglet de terminal : son dossier nomme l'onglet et guide l'explorateur. */
+export function paneOf(tab: TerminalTab): TerminalPane {
+  const panes = panesOf(tab);
+  return panes.find(pane => pane.key === tab.focus) ?? panes[0];
+}
 
 export type WorkspaceTab =
-  | { kind: 'terminal'; key: number; cwd: string | null; exited: boolean }
+  /** Colonnes de volets (une session chacun) ; `focus` = clé du volet actif. */
+  | { kind: 'terminal'; key: number; columns: PaneColumn[]; focus: number }
   | { kind: 'editor'; key: number; path: string; dirty: boolean; preview: boolean };
 
 type WorkspaceTabsProps = {
@@ -23,6 +41,10 @@ type WorkspaceTabsProps = {
   cwd: string | null;
   /** Crée le fichier `name` dans le dossier courant ; rejette avec un message à afficher. */
   onNewFile: (name: string) => Promise<void>;
+  /** Cherche dans l'onglet affiché ; false si rien ne correspond. */
+  onFind: (query: string, backwards: boolean, incremental: boolean) => boolean;
+  /** Fin de recherche (Échap) : le clavier revient à l'onglet affiché. */
+  onFindDone: () => void;
 };
 
 const MENU_ID = 'new-tab-menu';
@@ -51,16 +73,44 @@ function baseName(path: string) {
 
 function labelOf(tab: WorkspaceTab) {
   if (tab.kind === 'editor') return baseName(tab.path);
-  return tab.cwd ? baseName(tab.cwd) : 'pwsh';
+  const { cwd } = paneOf(tab);
+  return cwd ? baseName(cwd) : 'pwsh';
 }
 
 // Barre d'onglets façon VS Code : terminaux et fichiers ouverts, une croix pour
 // fermer, et « + » qui ouvre un menu (popover natif, ancré au bouton).
-export default function WorkspaceTabs({ tabs, activeKey, onSelect, onClose, onAddTerminal, onDropFile, cwd, onNewFile }: WorkspaceTabsProps) {
+export default function WorkspaceTabs({ tabs, activeKey, onSelect, onClose, onAddTerminal, onDropFile, cwd, onNewFile, onFind, onFindDone }: WorkspaceTabsProps) {
   // Position d'insertion affichée pendant un glisser-déposer, null sinon.
   const [dropIndex, setDropIndex] = useState<number | null>(null);
   const [newFileOpen, setNewFileOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+
+  // Recherche dans l'onglet affiché : Ctrl+F place le clavier dans le champ.
+  const findInput = useRef<HTMLInputElement>(null);
+  const [notFound, setNotFound] = useState(false);
+  useShortcutAction('find', () => {
+    findInput.current?.focus();
+    findInput.current?.select();
+  });
+  function find(backwards: boolean, incremental: boolean) {
+    const query = findInput.current?.value ?? '';
+    setNotFound(!onFind(query, backwards, incremental));
+  }
+  useShortcutAction('openSettings', () => setSettingsOpen(true));
+  // Comme « + » › Éditeur : demande le nom du fichier à créer.
+  useShortcutAction('newEditorTab', () => setNewFileOpen(true));
+
+  // Sélecteur d'onglets (façon Ctrl+Tab) : index surligné, null = fermé.
+  const [switcher, setSwitcher] = useState<number | null>(null);
+  function moveSwitcher(step: number) {
+    setSwitcher(index => {
+      if (tabs.length === 0) return null;
+      const start = index ?? Math.max(0, tabs.findIndex(tab => tab.key === activeKey));
+      return (start + step + tabs.length) % tabs.length;
+    });
+  }
+  useShortcutAction('nextTab', () => moveSwitcher(1));
+  useShortcutAction('previousTab', () => moveSwitcher(-1));
   const [newFileError, setNewFileError] = useState<string | null>(null);
   const nameRef = useRef<HTMLInputElement>(null);
 
@@ -119,7 +169,7 @@ export default function WorkspaceTabs({ tabs, activeKey, onSelect, onClose, onAd
         {tabs.map((tab, index) => {
           const active = tab.key === activeKey;
           const label = labelOf(tab);
-          const exited = tab.kind === 'terminal' && tab.exited;
+          const exited = tab.kind === 'terminal' && panesOf(tab).every(pane => pane.exited);
           const preview = tab.kind === 'editor' && tab.preview;
 
           return (
@@ -139,7 +189,7 @@ export default function WorkspaceTabs({ tabs, activeKey, onSelect, onClose, onAd
                   type="button"
                   role="tab"
                   aria-selected={active}
-                  title={tab.kind === 'editor' ? tab.path : tab.cwd ?? undefined}
+                  title={tab.kind === 'editor' ? tab.path : paneOf(tab).cwd ?? undefined}
                   onClick={() => onSelect(tab.key)}
                   className="flex items-center gap-2 py-1.5"
                 >
@@ -186,6 +236,29 @@ export default function WorkspaceTabs({ tabs, activeKey, onSelect, onClose, onAd
 
       {/* Zone vide : déplacer la fenêtre, double-clic pour agrandir. */}
       <div data-tauri-drag-region className="min-w-8 flex-1" />
+      <label className={`relative flex w-52 shrink-0 translate-y-1 items-center self-center rounded-md border bg-slate-800/60 focus-within:border-sky-500 ${notFound ? 'border-red-400' : 'border-slate-700'}`}>
+        <Icon icon="hugeicons:search-01" aria-hidden="true" className="pointer-events-none absolute left-2 size-3.5 text-slate-400" />
+        <input
+          ref={findInput}
+          type="search"
+          aria-label="Rechercher dans l'onglet affiché"
+          aria-invalid={notFound}
+          placeholder="Rechercher"
+          spellCheck={false}
+          autoComplete="off"
+          onChange={() => find(false, true)}
+          onKeyDown={event => {
+            if (event.key === 'Enter') {
+              event.preventDefault();
+              find(event.shiftKey, false);
+            } else if (event.key === 'Escape') {
+              event.preventDefault();
+              onFindDone();
+            }
+          }}
+          className="w-full bg-transparent py-1 pr-2 pl-7 text-xs text-slate-100 placeholder:text-slate-500 focus:outline-none [&::-webkit-search-cancel-button]:hidden"
+        />
+      </label>
       <button
         type="button"
         aria-label="Paramètres"
@@ -241,6 +314,19 @@ export default function WorkspaceTabs({ tabs, activeKey, onSelect, onClose, onAd
     </nav>
 
     {settingsOpen && <SettingsDialog onClose={() => setSettingsOpen(false)} />}
+    {switcher !== null && (
+      <TabSwitcher
+        tabs={tabs}
+        selected={switcher}
+        onMove={moveSwitcher}
+        onPick={index => {
+          setSwitcher(null);
+          const tab = tabs[index];
+          if (tab) onSelect(tab.key);
+        }}
+        onClose={() => setSwitcher(null)}
+      />
+    )}
 
     {newFileOpen && (
       <Modal
@@ -299,5 +385,79 @@ export default function WorkspaceTabs({ tabs, activeKey, onSelect, onClose, onAd
       </Modal>
     )}
     </>
+  );
+}
+
+type TabSwitcherProps = {
+  tabs: WorkspaceTab[];
+  selected: number;
+  onMove: (step: number) => void;
+  onPick: (index: number) => void;
+  onClose: () => void;
+};
+
+// Liste des onglets ouverts. Relâcher toutes les touches de modification (ou Entrée, ou un
+// clic) ouvre l'onglet surligné ; les flèches déplacent ; Échap ferme (Modal).
+function TabSwitcher({ tabs, selected, onMove, onPick, onClose }: TabSwitcherProps) {
+  const latest = useRef({ selected, onMove, onPick });
+  useEffect(() => {
+    latest.current = { selected, onMove, onPick };
+  });
+
+  useEffect(() => {
+    function onKeyUp(event: KeyboardEvent) {
+      // Dernière touche de modification relâchée : fin du geste. Pas sur une flèche relâchée.
+      const modifier = ['Control', 'Shift', 'Alt', 'Meta'].includes(event.key);
+      if (modifier && !event.ctrlKey && !event.shiftKey && !event.altKey && !event.metaKey) {
+        latest.current.onPick(latest.current.selected);
+      }
+    }
+    function onKeyDown(event: KeyboardEvent) {
+      const step = event.key === 'ArrowDown' ? 1 : event.key === 'ArrowUp' ? -1 : 0;
+      if (step) latest.current.onMove(step);
+      else if (event.key === 'Enter') latest.current.onPick(latest.current.selected);
+      else return;
+      event.preventDefault();
+      event.stopPropagation();
+    }
+    window.addEventListener('keyup', onKeyUp);
+    window.addEventListener('keydown', onKeyDown, true);
+    return () => {
+      window.removeEventListener('keyup', onKeyUp);
+      window.removeEventListener('keydown', onKeyDown, true);
+    };
+  }, []);
+
+  return (
+    <Modal labelledBy="tab-switcher-title" onClose={onClose} className="w-[min(26rem,90vw)] p-2">
+      <h2 id="tab-switcher-title" className="px-2 pt-1 pb-2 text-xs font-medium text-slate-400">Onglets ouverts</h2>
+      <ul role="listbox" aria-labelledby="tab-switcher-title" aria-activedescendant={`tab-switcher-${selected}`} className="flex max-h-[60vh] flex-col gap-0.5 overflow-auto">
+        {tabs.map((tab, index) => {
+          const label = labelOf(tab);
+          return (
+            <li
+              key={tab.key}
+              id={`tab-switcher-${index}`}
+              role="option"
+              aria-selected={index === selected}
+              ref={element => { if (index === selected) element?.scrollIntoView({ block: 'nearest' }); }}
+              onClick={() => onPick(index)}
+              className={`flex cursor-pointer items-center gap-2 rounded-md px-3 py-1.5 ${
+                index === selected ? 'bg-sky-700 text-white' : 'text-slate-300 hover:bg-slate-700'
+              }`}
+            >
+              {tab.kind === 'editor'
+                ? <ExplorerIcon name={label} isDir={false} className="size-4 shrink-0" />
+                : <TerminalIcon />}
+              <span className="truncate">{label}</span>
+              <span className="ml-auto truncate text-xs opacity-60">
+                {tab.kind === 'editor' ? tab.path : paneOf(tab).cwd ?? ''}
+              </span>
+            </li>
+          );
+        })}
+      </ul>
+      <p className="px-2 pt-2 text-xs text-slate-500">Relâche les touches pour ouvrir · ↑↓ pour choisir · Échap pour annuler</p>
+    </Modal>
   );
 }

@@ -4,6 +4,7 @@ import { Icon } from "@iconify/react";
 import ExplorerGit from "./ExplorerGit";
 import ExplorerSidebar from "./ExplorerSidebar";
 import { getIsGitRepository } from "../api/git";
+import { useShortcutAction } from "../utils/shortcuts";
 
 type ExplorerTabsProps = {
   cwd: string | null;
@@ -22,6 +23,10 @@ const PANELS: { id: Panel; label: string; icon: string }[] = [
 export default function ExplorerTabs({ cwd, revision, onRefresh }: ExplorerTabsProps) {
   const [panel, setPanel] = useState<Panel>("files");
   const [isRepo, setIsRepo] = useState(false);
+  // Bascule Fichiers ↔ Git ; hors d'un dépôt, l'onglet Git n'existe pas et rien ne change.
+  useShortcutAction("toggleSourcePanel", () => {
+    if (isRepo) setPanel(current => (current === "git" ? "files" : "git"));
+  });
 
   // Relu à chaque prompt : un `git init` ou un `cd` hors du dépôt dans le terminal est suivi.
   useEffect(() => {
