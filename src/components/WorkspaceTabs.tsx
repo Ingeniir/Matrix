@@ -3,6 +3,7 @@ import { Fragment, useRef, useState, type DragEvent } from "react";
 
 import ExplorerIcon from "../ExplorerIcon";
 import WindowControls from "./WindowControls";
+import { Modal } from "../ui/Modal";
 import { FILE_DRAG_TYPE } from "../context/openFileContext";
 
 export type WorkspaceTab =
@@ -225,70 +226,61 @@ export default function WorkspaceTabs({ tabs, activeKey, onSelect, onClose, onAd
 
     </nav>
 
-    {/* Pas de showModal() : il rendrait la barre de titre inerte et empêcherait de
-        déplacer la fenêtre. Le voile passe sous la barre (z-40 < z-50). */}
     {newFileOpen && (
-      <div
-        className="fixed inset-0 z-40 grid place-items-center bg-black/40"
-        onMouseDown={event => { if (event.target === event.currentTarget) closeNewFileDialog(); }}
+      <Modal
+        labelledBy="new-file-title"
+        describedBy="new-file-hint"
+        onClose={closeNewFileDialog}
+        className="w-96 p-4"
       >
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="new-file-title"
-          aria-describedby="new-file-hint"
-          onKeyDown={event => { if (event.key === 'Escape') closeNewFileDialog(); }}
-          className="w-96 rounded-lg border border-slate-700 bg-slate-800 p-4 text-sm text-slate-100 shadow-xl"
+        <form
+          onSubmit={event => {
+            event.preventDefault();
+            void submitNewFile();
+          }}
         >
-          <form
-            onSubmit={event => {
-              event.preventDefault();
-              void submitNewFile();
-            }}
-          >
-            <h2 id="new-file-title" className="flex items-center gap-2 text-base font-semibold">
-              <Icon icon="hugeicons:file-add" aria-hidden="true" className="size-5 text-sky-400" />
-              Nouveau fichier
-            </h2>
-            <p id="new-file-hint" className="mt-2 text-slate-400">
-              Ce fichier sera créé à la racine du projet
-              {cwd && <> : <span className="break-all text-slate-300">{cwd}</span></>}.
-            </p>
+          <h2 id="new-file-title" className="flex items-center gap-2 text-base font-semibold">
+            <Icon icon="hugeicons:file-add" aria-hidden="true" className="size-5 text-sky-400" />
+            Nouveau fichier
+          </h2>
+          <p id="new-file-hint" className="mt-2 text-slate-400">
+            Ce fichier sera créé à la racine du projet
+            {cwd && <> : <span className="break-all text-slate-300">{cwd}</span></>}.
+          </p>
 
-            <input
-              ref={nameRef}
-              autoFocus
-              defaultValue="Document.txt"
-              // Tout sélectionné à l'ouverture : la frappe remplace le nom proposé.
-              onFocus={event => event.currentTarget.select()}
-              aria-label="Nom du nouveau fichier"
-              aria-invalid={newFileError !== null}
-              spellCheck={false}
-              onChange={() => setNewFileError(null)}
-              className="mt-3 w-full rounded border border-slate-600 bg-slate-900 px-2 py-1 outline-none focus:border-sky-500"
-            />
-            {newFileError && (
-              <p role="alert" className="mt-2 break-words text-xs text-red-300">{newFileError}</p>
-            )}
+          <input
+            ref={nameRef}
+            autoFocus
+            defaultValue="Document.txt"
+            // Tout sélectionné à l'ouverture : la frappe remplace le nom proposé.
+            onFocus={event => event.currentTarget.select()}
+            aria-label="Nom du nouveau fichier"
+            aria-invalid={newFileError !== null}
+            spellCheck={false}
+            onChange={() => setNewFileError(null)}
+            className="mt-3 w-full rounded border border-slate-600 bg-slate-900 px-2 py-1 outline-none focus:border-sky-500"
+          />
+          {newFileError && (
+            <p role="alert" className="mt-2 break-words text-xs text-red-300">{newFileError}</p>
+          )}
 
-            <div className="mt-4 flex justify-end gap-2">
-              <button
-                type="button"
-                onClick={closeNewFileDialog}
-                className="rounded px-3 py-1.5 text-slate-300 hover:bg-slate-700"
-              >
-                Annuler
-              </button>
-              <button
-                type="submit"
-                className="rounded bg-sky-600 px-3 py-1.5 font-medium text-white hover:bg-sky-500"
-              >
-                Confirmer
-              </button>
-            </div>
-          </form>
-        </div>
-      </div>
+          <div className="mt-4 flex justify-end gap-2">
+            <button
+              type="button"
+              onClick={closeNewFileDialog}
+              className="rounded px-3 py-1.5 text-slate-300 hover:bg-slate-700"
+            >
+              Annuler
+            </button>
+            <button
+              type="submit"
+              className="rounded bg-sky-600 px-3 py-1.5 font-medium text-white hover:bg-sky-500"
+            >
+              Confirmer
+            </button>
+          </div>
+        </form>
+      </Modal>
     )}
     </>
   );
