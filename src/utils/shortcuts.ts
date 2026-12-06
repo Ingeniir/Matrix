@@ -118,6 +118,13 @@ export const RECORDING_ATTRIBUTE = 'data-recording-shortcut';
  * Lance `action` quand le raccourci est tapé, où que soit le focus. Écoute en capture sur
  * la fenêtre : passe avant xterm et CodeMirror, qui ne reçoivent pas la frappe.
  */
+const COMMAND_EVENT = 'matrix-command';
+
+/** Lance une commande comme son raccourci (palette de commandes), même si le raccourci est supprimé. */
+export function runCommand(id: ShortcutId) {
+  window.dispatchEvent(new CustomEvent<ShortcutId>(COMMAND_EVENT, { detail: id }));
+}
+
 export function useShortcutAction(id: ShortcutId, action: () => void) {
   const [shortcut] = useShortcut(id);
   const latest = useRef(action);
@@ -137,4 +144,12 @@ export function useShortcutAction(id: ShortcutId, action: () => void) {
     window.addEventListener('keydown', onKeyDown, true);
     return () => window.removeEventListener('keydown', onKeyDown, true);
   }, [shortcut]);
+
+  useEffect(() => {
+    function onCommand(event: Event) {
+      if ((event as CustomEvent<ShortcutId>).detail === id) latest.current();
+    }
+    window.addEventListener(COMMAND_EVENT, onCommand);
+    return () => window.removeEventListener(COMMAND_EVENT, onCommand);
+  }, [id]);
 }

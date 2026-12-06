@@ -4,9 +4,10 @@ import { Fragment, useEffect, useRef, useState, type DragEvent } from "react";
 import ExplorerIcon from "../ExplorerIcon";
 import WindowControls from "./WindowControls";
 import SettingsDialog from "./SettingsDialog";
+import CommandPalette from "./CommandPalette";
 import { Modal } from "../ui/Modal";
 import { FILE_DRAG_TYPE } from "../context/openFileContext";
-import { useShortcutAction } from "../utils/shortcuts";
+import { runCommand, useShortcutAction, type ShortcutId } from "../utils/shortcuts";
 
 export type TerminalPane = { key: number; cwd: string | null; exited: boolean };
 /** Colonne de volets empilés, de haut en bas. */
@@ -84,6 +85,21 @@ export default function WorkspaceTabs({ tabs, activeKey, onSelect, onClose, onAd
   const [dropIndex, setDropIndex] = useState<number | null>(null);
   const [newFileOpen, setNewFileOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+
+  // Palette de commandes : retient le focus d'avant pour le rendre avant de lancer la commande
+  // (« Effacer le terminal », « Aller à l'explorateur »… dépendent de lui).
+  const [paletteOpen, setPaletteOpen] = useState(false);
+  const focusBeforePalette = useRef<Element | null>(null);
+  useShortcutAction('commandPalette', () => {
+    focusBeforePalette.current = document.activeElement;
+    setPaletteOpen(true);
+  });
+  function closePalette(command?: ShortcutId) {
+    setPaletteOpen(false);
+    const previous = focusBeforePalette.current;
+    if (previous instanceof HTMLElement && previous.isConnected) previous.focus();
+    if (command) requestAnimationFrame(() => runCommand(command));
+  }
 
   // Recherche dans l'onglet affiché : Ctrl+F place le clavier dans le champ.
   const findInput = useRef<HTMLInputElement>(null);
@@ -314,6 +330,7 @@ export default function WorkspaceTabs({ tabs, activeKey, onSelect, onClose, onAd
     </nav>
 
     {settingsOpen && <SettingsDialog onClose={() => setSettingsOpen(false)} />}
+    {paletteOpen && <CommandPalette onClose={closePalette} />}
     {switcher !== null && (
       <TabSwitcher
         tabs={tabs}
