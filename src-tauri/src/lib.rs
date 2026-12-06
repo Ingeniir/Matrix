@@ -30,6 +30,7 @@ pub fn run() {
             terminal::close_terminal,
             terminal::list_shells,
             get_launch_at_login,
+            set_window_mica,
             list_formatters,
             format_with_formatter,
             format_with_command,
@@ -175,6 +176,33 @@ async fn format_with_command(
     .map_err(|err| err.to_string())?
 }
 
+/// Fond Mica sombre derrière les zones transparentes de l'interface (barre d'onglets,
+/// barre d'état, marges). Refusé avant Windows 11 : sans l'effet, ces zones laisseraient
+/// voir le bureau à nu.
+#[tauri::command]
+fn set_window_mica(window: tauri::WebviewWindow, enabled: bool) -> Result<(), String> {
+    use tauri::window::{Effect, EffectsBuilder};
+
+    if enabled && windows_build().is_none_or(|build| build < 22_000) {
+        return Err("Le fond Mica demande Windows 11.".into());
+    }
+    let effects = enabled.then(|| EffectsBuilder::new().effect(Effect::MicaDark).build());
+    window
+        .set_effects(effects)
+        .map_err(|err| format!("Impossible d'appliquer le fond Mica : {err}"))
+}
+
+/// Numéro de build de Windows (22000 = première version de Windows 11).
+fn windows_build() -> Option<u32> {
+    windows_registry::LOCAL_MACHINE
+        .open(r"SOFTWARE\Microsoft\Windows NT\CurrentVersion")
+        .ok()?
+        .get_string("CurrentBuildNumber")
+        .ok()?
+        .parse()
+        .ok()
+}
+
 #[tauri::command]
 fn get_launch_at_login(app: tauri::AppHandle) -> Result<bool, String> {
     app.autolaunch()
@@ -244,6 +272,12 @@ async fn search_project_entries(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_windows_build_is_read_from_the_registry() {
+        // Toute version de Windows encore prise en charge dépasse le build 10240.
+        assert!(windows_build().is_some_and(|build| build >= 10_240));
+    }
 
     #[test]
     fn accepts_any_local_folder_outside_the_project() {

@@ -1,6 +1,6 @@
 import { invoke } from '@tauri-apps/api/core';
 import { getCurrentWindow } from '@tauri-apps/api/window';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 
 import BottomBar from './components/BottomBar';
 import { joinPath } from './components/ExplorerSidebar';
@@ -9,7 +9,8 @@ import FilePreview from './components/FilePreview';
 import TerminalView from './components/TerminalView';
 import WorkspaceTabs, { type WorkspaceTab } from './components/WorkspaceTabs';
 import { CloseFilesContext, OpenFileContext } from './context/openFileContext';
-import { CONFIRM_KILL, useBooleanSetting } from './utils/settings';
+import { CONFIRM_KILL, PANEL_OPACITIES, PANEL_OPACITY, useBooleanSetting, useChoiceSetting } from './utils/settings';
+import { useActiveTheme, useApplyTheme } from './utils/theme';
 
 import './App.css';
 
@@ -17,6 +18,11 @@ type TabPatch = Partial<{ cwd: string | null; exited: boolean; dirty: boolean }>
 
 export default function App() {
   const nextKey = useRef(2);
+  useApplyTheme(useActiveTheme());
+  const [panelOpacity] = useChoiceSetting(PANEL_OPACITY, PANEL_OPACITIES, '100');
+  useLayoutEffect(() => {
+    document.documentElement.style.setProperty('--matrix-panel-opacity', `${panelOpacity}%`);
+  }, [panelOpacity]);
 
   const [tabs, setTabs] = useState<WorkspaceTab[]>([
     { kind: 'terminal', key: 1, cwd: null, exited: false },
@@ -202,7 +208,7 @@ export default function App() {
   });
 
   return (
-    <main className="flex h-dvh flex-col overflow-hidden bg-slate-900 text-slate-100">
+    <main className="mica-clear flex h-dvh flex-col overflow-hidden bg-slate-900 text-slate-100">
       <WorkspaceTabs
         tabs={tabs}
         activeKey={activeKey}
@@ -233,7 +239,7 @@ export default function App() {
         <div className="flex min-h-0 min-w-0 flex-col p-2">
           {/* Tous les onglets restent montés : changer d'onglet ne recrée ni
               xterm.js ni PowerShell, et ne perd pas un brouillon non enregistré. */}
-          <div className="grid min-h-0 min-w-0 flex-1 grid-rows-[minmax(0,1fr)] overflow-hidden rounded-lg border border-slate-700 bg-[#001B26]">
+          <div className="grid min-h-0 min-w-0 flex-1 grid-rows-[minmax(0,1fr)] overflow-hidden rounded-lg border border-slate-700 bg-(--matrix-frame)">
             {tabs.map(tab => tab.kind === 'terminal' ? (
               <TerminalView
                 key={tab.key}

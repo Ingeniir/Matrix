@@ -24,7 +24,7 @@ export function ButtonContextMenu({ children, actions, onOpenChange }: Props) {
           // Ne pas rendre le focus au déclencheur : une action (renommer) peut ouvrir une saisie.
           onCloseAutoFocus={event => event.preventDefault()}
           className="z-50 min-w-48 overflow-hidden rounded-md border border-slate-700
-                     bg-[#101418] p-1 text-[13px] text-slate-200 shadow-xl"
+                     bg-(--matrix-popover) p-1 text-[13px] text-slate-200 shadow-xl"
         >
           {actions.map((action, i) =>
             action.type === "separator" ? (

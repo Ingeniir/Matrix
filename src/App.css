@@ -1,5 +1,47 @@
 @import "tailwindcss";
 
+/* Couleurs propres à Matrix, hors palette Tailwind ; un thème les remplace (utils/theme.ts),
+   comme les --color-slate-* et --color-sky-* qu'emploient les classes utilitaires. */
+:root {
+  --matrix-card: #001b26;
+  --matrix-popover: #101418;
+  --matrix-terminal: #001b26;
+  /* Fonds des panneaux tels qu'affichés ; --matrix-frame = cadre de l'onglet actif. */
+  --matrix-panel: var(--matrix-card);
+  --matrix-terminal-panel: var(--matrix-terminal);
+  --matrix-frame: var(--matrix-card);
+}
+
+/* Derrière une image de fond ou le fond Mica, les panneaux prennent l'opacité réglée
+   (--matrix-panel-opacity, posée par App.tsx). Le cadre devient transparent : le terminal
+   et l'éditeur qu'il contient portent déjà la couleur, sans opacité cumulée. */
+html[data-background-image],
+html[data-mica] {
+  --matrix-panel: color-mix(in srgb, var(--matrix-card) var(--matrix-panel-opacity, 100%), transparent);
+  --matrix-terminal-panel: color-mix(in srgb, var(--matrix-terminal) var(--matrix-panel-opacity, 100%), transparent);
+  --matrix-frame: transparent;
+}
+
+/* Fond Mica (Windows 11, utils/mica.ts) : la fenêtre est transparente et ces zones
+   (fond général = marges, barre d'onglets, barre d'état) laissent voir l'effet.
+   Hors couche Tailwind : passe avant les classes bg-* des mêmes éléments. */
+/* Image de fond (utils/backgroundImage.ts) : portée par html, visible aux mêmes endroits. */
+html[data-background-image] {
+  background-position: center;
+  background-size: cover;
+}
+
+/* xterm.css peint la zone de défilement en noir ; le terminal est transparent et sa
+   couleur vient du conteneur (--matrix-terminal-panel, TerminalView.tsx). */
+.xterm .xterm-viewport {
+  background-color: transparent !important;
+}
+
+html[data-mica] .mica-clear,
+html[data-background-image] .mica-clear {
+  background-color: transparent;
+}
+
 /* Barres de défilement fines, piste transparente et sans flèches (WebView2).
    Ne pas ajouter scrollbar-width / scrollbar-color : Chromium ignorerait alors
    ces règles et réafficherait les flèches. */

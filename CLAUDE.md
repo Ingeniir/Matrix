@@ -26,7 +26,7 @@ Cible actuelle : **Windows uniquement** (PowerShell, chemins `C:\…`).
 | Frontend | React 19, TypeScript 6, Vite 8 (port fixe 1420) |
 | Style | Tailwind CSS v4 via `@tailwindcss/vite` (pas de `tailwind.config`, juste `@import "tailwindcss"` dans `App.css`) |
 | Terminal | `@xterm/xterm` + `@xterm/addon-fit` |
-| Éditeur | `@uiw/react-codemirror` + `@codemirror/language-data` (~140 langages chargés à la demande), thème `@catppuccin/codemirror` (Mocha, fond de l'app conservé) |
+| Éditeur | `@uiw/react-codemirror` + `@codemirror/language-data` (~140 langages chargés à la demande), thèmes `@catppuccin/codemirror` (Mocha par défaut, fond de l'app conservé) et `@uiw/codemirror-themes-all` (choix dans les paramètres, `utils/editorThemes.ts`) |
 | LSP | `@codemirror/lsp-client` (complétion, survol, diagnostics, signature) ↔ serveurs installés par l'utilisateur |
 | Icônes | `@iconify/react`, `@iconify-json/*`, `find-file-icon` |
 | Paquets | **pnpm** |
@@ -62,6 +62,9 @@ src/
   components/SettingsDialog.tsx   Grand modal des paramètres (bouton ⚙ de la barre de titre), vide pour l'instant
   utils/gitDecorations.ts         Badges Git (A/U/M/D…) partagés, état Git de chaque fichier et dossier de l'arbre
   utils/settings.ts               Réglages booléens (localStorage + useSyncExternalStore), partagés entre paramètres et explorateur
+  utils/theme.ts                  Thèmes (16 intégrés + créés/importés au format Matrix) → variables CSS slate/sky/--matrix-* et couleurs xterm
+  utils/backgroundImage.ts        Image de fond (IndexedDB, aucune par défaut) portée par html, zones `mica-clear` transparentes
+  utils/mica.ts                   Fond Mica (Windows 11) : effet natif + zones `mica-clear` transparentes (html[data-mica])
   utils/zoom.ts                   Zoom natif du webview (setZoom), mémorisé dans localStorage et réappliqué au démarrage (main.tsx)
   ui/Modal.tsx                    Modal centré dont le voile passe sous la barre d'onglets : la fenêtre reste déplaçable
   components/WindowControls.tsx   Réduire / agrandir / fermer (fenêtre sans cadre natif, barre d'onglets = barre de titre)
@@ -84,6 +87,7 @@ src/
 | `list_formatters` | `language` | `{ key, label }[]` (formateurs installés pour ce langage : Prettier, rustfmt, Ruff, Black, gofmt, clang-format) |
 | `format_with_formatter` | `key, path, text` | `String` (texte formaté en LF, disque inchangé ; 10 s max) |
 | `format_with_command` | `command, path, text` | `String` (commande de l'utilisateur sans shell ; `{file}` = copie temporaire dans le dossier, sinon stdin → stdout) |
+| `set_window_mica` | `enabled` | `()` (effet Mica sombre de la fenêtre transparente ; refus avant Windows 11) |
 | `get_launch_at_login` | — | `bool` (Matrix lancé à l'ouverture de session) |
 | `set_launch_at_login` | `enabled` | `()` (clé Run du registre via `tauri-plugin-autostart`) |
 | `write_terminal` | `id, data: String` | `()` |

@@ -60,11 +60,11 @@ export default function ExplorerSidebar({
     <aside
       id="sidebar-panel-files"
       aria-label="Explorateur de fichiers"
-      className={`m-2 mr-0 min-h-0 min-w-0 flex-1 overflow-auto rounded-lg border border-slate-700 bg-[#001B26] p-3 font-['Segoe_UI_Variable_Text','Segoe_UI',system-ui,sans-serif] text-[13px] text-slate-200 ${className}`}
+      className={`m-2 mr-0 min-h-0 min-w-0 flex-1 overflow-auto rounded-lg border border-slate-700 bg-(--matrix-panel) p-3 font-['Segoe_UI_Variable_Text','Segoe_UI',system-ui,sans-serif] text-[13px] text-slate-200 ${className}`}
     >
       {/* Reste en haut au défilement ; le fond masque les entrées qui passent dessous.
           -top-3 compense le p-3 de l'aside, à partir duquel Chromium mesure `top`. */}
-      <div className="sticky -top-3 z-10 -mx-3 -mt-3 mb-3 border-b border-slate-700 bg-[#001B26] px-3 pt-3 pb-1">
+      <div className="sticky -top-3 z-10 -mx-3 -mt-3 mb-3 border-b border-slate-700 bg-(--matrix-panel) px-3 pt-3 pb-1">
         <div className="flex items-center justify-between gap-2">
           {/* Nom du dossier courant (après le dernier \) ; « C:\ » donne « C: ». */}
           <h2 className="flex min-w-0 items-center gap-2 font-semibold text-sky-300">

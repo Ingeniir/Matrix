@@ -83,7 +83,7 @@ export default function BottomBar({ path, revision, onNavigate }: BottomBarProps
   const button = 'flex items-center gap-1 rounded-xl border border-slate-700 h-5 px-2 leading-none hover:text-slate-300 transition-colors font-semibold cursor-pointer';
 
   return (
-    <footer className="flex h-7 shrink-0 items-center gap-4 bg-slate-900 pl-2 pr-4 pb-1 text-xs text-slate-400 select-none">
+    <footer className="mica-clear flex h-7 shrink-0 items-center gap-4 bg-slate-900 pl-2 pr-4 pb-1 text-xs text-slate-400 select-none">
       {home && shown && (
         <nav
           aria-label="Chemin du dossier courant"
