@@ -38,6 +38,8 @@ pub fn run() {
             lsp::start_language_server,
             lsp::write_language_server,
             lsp::stop_language_server,
+            lsp::list_language_servers,
+            lsp::locate_program,
             get_current_git_branch,
             get_is_git_repository,
             get_git_changes,

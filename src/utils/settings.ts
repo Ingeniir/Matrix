@@ -91,6 +91,15 @@ export function parseFormatters(raw: string): Record<string, string> {
   }
 }
 
+/** Interrupteur d'un serveur de langage (`list_language_servers` ou ajouté), actif par défaut. */
+export function languageServerSetting(key: string) {
+  return `matrix.editor.languageServer.${key}`;
+}
+
+export function isLanguageServerEnabled(key: string) {
+  return localStorage.getItem(languageServerSetting(key)) !== 'false';
+}
+
 // Prévenir les composants qui lisent un réglage quand un autre le modifie.
 const CHANGE_EVENT = 'matrix-setting-change';
 

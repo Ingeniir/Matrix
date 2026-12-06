@@ -98,6 +98,8 @@ src/
 | `start_language_server` | `language, root, output: Channel<String>` | `u32` (id ; message `""` = serveur arrêté) |
 | `write_language_server` | `id, message` | `()` |
 | `stop_language_server` | `id` | `()` |
+| `list_language_servers` | — | `{ key, label, program, path, candidates, install }[]` (serveurs prévus, celui trouvé dans le PATH) |
+| `locate_program` | `name` | `string \| null` (chemin absolu d'un programme du PATH) |
 | `search_project_entries` | `root, query` | `{ hits: { name, path, isDir }[], truncated }` (async, thread dédié) |
 
 Toute nouvelle commande : déclarée dans `generate_handler!` de `lib.rs`, arguments en camelCase côté TS,

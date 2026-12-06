@@ -1,6 +1,6 @@
 import { Icon } from '@iconify/react';
 import { invoke } from '@tauri-apps/api/core';
-import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 
 import { Modal } from '../ui/Modal';
 import {
@@ -24,6 +24,7 @@ import {
   FONT_WEIGHTS,
   GIT_DECORATIONS,
   HIDE_HIDDEN_FILES,
+  languageServerSetting,
   LANGUAGE_SERVER_FORMATTER,
   LETTER_SPACINGS,
   NO_FORMATTER,
@@ -135,6 +136,7 @@ export default function SettingsDialog({ onClose }: { onClose: () => void }) {
             <EditorAppearanceSetting />
             <EditorEditingSetting />
             <EditorSavingSetting />
+            <LanguageServersSetting />
           </>
         ) : (
           <p className="m-auto text-slate-400">Aucun paramètre « {section.label} » pour l'instant.</p>
@@ -907,6 +909,104 @@ function CustomCommand({ label, command, onCommand, onList }: CustomCommandProps
   );
 }
 
+type LanguageServerInfo = {
+  key: string;
+  label: string;
+  program: string | null;
+  path: string | null;
+  candidates: string[];
+  install: string;
+};
+
+function LanguageServersSetting() {
+  // null pendant la recherche dans le PATH.
+  const [servers, setServers] = useState<LanguageServerInfo[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    invoke<LanguageServerInfo[]>('list_language_servers')
+      .then(list => { if (active) setServers(list); })
+      .catch(err => { if (active) setError(String(err)); });
+    return () => { active = false; };
+  }, []);
+
+  return (
+    <section aria-labelledby="language-servers-title">
+      <h3 id="language-servers-title" className="font-medium text-slate-100">Serveurs de langage</h3>
+      <p id="language-servers-hint" className="mt-1 text-slate-400">
+        Complétion, survol, diagnostics et formatage. Cherchés dans le PATH ; un changement s'applique aux fichiers ouverts ensuite.
+      </p>
+
+      {servers === null && !error && <p className="mt-3 text-slate-400" role="status">Recherche des serveurs installés…</p>}
+      {error && <p role="alert" className="mt-3 break-words text-xs text-red-300">{error}</p>}
+      {servers && (
+        <ul className="mt-3 flex flex-col gap-3">
+          {servers.map(server => (
+            <LanguageServerRow
+              key={server.key}
+              settingKey={server.key}
+              name={server.label}
+              program={server.program ?? server.candidates.join(', ')}
+              path={server.path}
+              missing={`Introuvable. Installer : ${server.install}`}
+            />
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+type LanguageServerRowProps = {
+  settingKey: string;
+  name: string;
+  /** Programme lancé (ou candidats si rien n'est installé). */
+  program: string;
+  path: string | null;
+  /** Texte affiché à la place du chemin quand le programme est introuvable. */
+  missing: string;
+  children?: ReactNode;
+};
+
+function LanguageServerRow({ settingKey, name, program, path, missing, children }: LanguageServerRowProps) {
+  const [enabled, setEnabled] = useBooleanSetting(languageServerSetting(settingKey), true);
+  const id = `language-server-${settingKey.replace(/[^\w-]/g, '-')}`;
+  const status = !path ? 'introuvable' : enabled ? 'détecté et actif' : 'désactivé';
+
+  return (
+    <li className="flex items-start gap-3">
+      <input
+        type="checkbox"
+        role="switch"
+        checked={enabled}
+        onChange={event => setEnabled(event.target.checked)}
+        aria-labelledby={`${id}-name`}
+        aria-describedby={`${id}-details`}
+        className={`${SWITCH_CLASS} mt-0.5`}
+      />
+      <div className="min-w-0 flex-1">
+        <div className="flex items-center gap-2">
+          <span id={`${id}-name`} className="text-slate-200">{name}</span>
+          <span
+            role="img"
+            aria-label={status}
+            title={status}
+            className={`size-2 shrink-0 rounded-full ${!path ? 'bg-amber-400' : enabled ? 'bg-emerald-400' : 'bg-slate-500'}`}
+          />
+        </div>
+        <div id={`${id}-details`} className="mt-0.5 text-xs">
+          <span className="block text-slate-300">{program}</span>
+          <span className="block break-all font-['JetBrainsMono_Nerd_Font_Mono','CaskaydiaMono_Nerd_Font_Mono',Consolas,monospace] text-slate-500">
+            {path ?? missing}
+          </span>
+        </div>
+      </div>
+      {children}
+    </li>
+  );
+}
+
 function StartupSetting() {
   // État lu dans Windows (clé Run) : l'utilisateur peut aussi le changer ailleurs.
   const [launchAtLogin, setLaunchAtLogin] = useState<boolean | null>(null);
@@ -949,6 +1049,9 @@ function StartupSetting() {
   );
 }
 
+// Case à cocher native dessinée en interrupteur.
+const SWITCH_CLASS = 'relative h-5 w-9 shrink-0 cursor-pointer appearance-none disabled:cursor-not-allowed disabled:opacity-50 rounded-full bg-slate-600 transition-colors checked:bg-sky-500 before:absolute before:top-0.5 before:left-0.5 before:size-4 before:rounded-full before:bg-white before:transition-transform checked:before:translate-x-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-400 motion-reduce:transition-none motion-reduce:before:transition-none';
+
 type SwitchRowProps = {
   id: string;
   label: string;
@@ -973,7 +1076,7 @@ function SwitchRow({ id, label, hint, checked, disabled, onChange }: SwitchRowPr
         disabled={disabled}
         onChange={event => onChange(event.target.checked)}
         aria-describedby={`${id}-hint`}
-        className="relative h-5 w-9 shrink-0 cursor-pointer appearance-none disabled:cursor-not-allowed disabled:opacity-50 rounded-full bg-slate-600 transition-colors checked:bg-sky-500 before:absolute before:top-0.5 before:left-0.5 before:size-4 before:rounded-full before:bg-white before:transition-transform checked:before:translate-x-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-400 motion-reduce:transition-none motion-reduce:before:transition-none"
+        className={SWITCH_CLASS}
       />
     </label>
   );

@@ -3,6 +3,8 @@ import { getIndentUnit, indentUnit } from '@codemirror/language';
 import { LSPClient, LSPPlugin, languageServerExtensions, type Transport } from '@codemirror/lsp-client';
 import type { EditorView, Extension } from '@uiw/react-codemirror';
 
+import { isLanguageServerEnabled } from './settings';
+
 // Extension → identifiant de langage LSP.
 const LANGUAGE_IDS: Record<string, string> = {
   ts: 'typescript', mts: 'typescript', cts: 'typescript', tsx: 'typescriptreact',
@@ -119,7 +121,7 @@ async function connect(key: string, server: string, root: string): Promise<LSPCl
 export async function languageServerFor(path: string): Promise<Extension | null> {
   const languageId = languageIdOf(path);
   const server = languageId && SERVERS[languageId];
-  if (!languageId || !server) return null;
+  if (!languageId || !server || !isLanguageServerEnabled(server)) return null;
 
   const root = await invoke<string>('language_server_root', { language: server, path });
   const key = `${server}|${root.toLowerCase()}`;

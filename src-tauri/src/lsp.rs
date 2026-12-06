@@ -1,3 +1,4 @@
+use serde::Serialize;
 use std::collections::HashMap;
 use std::io::{BufRead, BufReader, Write};
 use std::os::windows::process::CommandExt;
@@ -10,6 +11,8 @@ use tauri::{State, ipc::Channel};
 /// il ne peut jamais lancer un programme arbitraire.
 struct Server {
     key: &'static str,
+    /// Langages servis, affichés dans les paramètres.
+    label: &'static str,
     /// Essayés dans l'ordre : le premier présent dans le PATH de l'utilisateur.
     commands: &'static [(&'static str, &'static [&'static str])],
     /// Fichiers qui marquent la racine du projet, cherchés en remontant depuis le fichier.
@@ -20,18 +23,21 @@ struct Server {
 const SERVERS: &[Server] = &[
     Server {
         key: "typescript",
+        label: "TypeScript / JavaScript",
         commands: &[("typescript-language-server", &["--stdio"])],
         markers: &["tsconfig.json", "jsconfig.json", "package.json"],
         install: "npm install -g typescript-language-server typescript",
     },
     Server {
         key: "vue",
+        label: "Vue",
         commands: &[("vue-language-server", &["--stdio"])],
         markers: &["package.json"],
         install: "npm install -g @vue/language-server",
     },
     Server {
         key: "python",
+        label: "Python",
         commands: &[
             ("basedpyright-langserver", &["--stdio"]),
             ("pyright-langserver", &["--stdio"]),
@@ -48,41 +54,89 @@ const SERVERS: &[Server] = &[
     },
     Server {
         key: "rust",
+        label: "Rust",
         commands: &[("rust-analyzer", &[])],
         markers: &["Cargo.toml"],
         install: "rustup component add rust-analyzer",
     },
     Server {
         key: "go",
+        label: "Go",
         commands: &[("gopls", &[])],
         markers: &["go.mod"],
         install: "go install golang.org/x/tools/gopls@latest",
     },
     Server {
         key: "c",
+        label: "C / C++",
         commands: &[("clangd", &[])],
         markers: &["compile_commands.json", "CMakeLists.txt", ".clangd"],
         install: "winget install LLVM.LLVM",
     },
     Server {
         key: "css",
+        label: "CSS",
         commands: &[("vscode-css-language-server", &["--stdio"])],
         markers: &["package.json"],
         install: "npm install -g vscode-langservers-extracted",
     },
     Server {
         key: "html",
+        label: "HTML",
         commands: &[("vscode-html-language-server", &["--stdio"])],
         markers: &["package.json"],
         install: "npm install -g vscode-langservers-extracted",
     },
     Server {
         key: "json",
+        label: "JSON",
         commands: &[("vscode-json-language-server", &["--stdio"])],
         markers: &["package.json"],
         install: "npm install -g vscode-langservers-extracted",
     },
 ];
+
+/// Serveur prévu et ce qui en est installé sur cet ordinateur.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ServerInfo {
+    key: &'static str,
+    label: &'static str,
+    /// Programme trouvé (le premier des candidats présent dans le PATH).
+    program: Option<&'static str>,
+    /// Son chemin absolu.
+    path: Option<String>,
+    candidates: Vec<&'static str>,
+    install: &'static str,
+}
+
+/// Serveurs de langage prévus, avec celui que `start_language_server` lancerait.
+#[tauri::command]
+pub fn list_language_servers() -> Vec<ServerInfo> {
+    SERVERS
+        .iter()
+        .map(|server| {
+            let found = server
+                .commands
+                .iter()
+                .find_map(|(name, _)| find_program(name).map(|path| (*name, path)));
+            ServerInfo {
+                key: server.key,
+                label: server.label,
+                program: found.as_ref().map(|(name, _)| *name),
+                path: found.map(|(_, path)| path.to_string_lossy().into_owned()),
+                candidates: server.commands.iter().map(|(name, _)| *name).collect(),
+                install: server.install,
+            }
+        })
+        .collect()
+}
+
+/// Chemin absolu d'un programme du PATH (serveur ajouté par l'utilisateur), s'il existe.
+#[tauri::command]
+pub fn locate_program(name: String) -> Option<String> {
+    find_program(&name).map(|path| path.to_string_lossy().into_owned())
+}
 
 fn server(key: &str) -> Result<&'static Server, String> {
     SERVERS
@@ -383,6 +437,20 @@ mod tests {
         let _ = child.kill();
         let _ = child.wait();
         assert!(reply.contains("completionProvider"), "{reply}");
+    }
+
+    #[test]
+    fn every_server_is_listed_with_what_would_be_launched() {
+        let listed = list_language_servers();
+        assert_eq!(listed.len(), SERVERS.len());
+        for info in listed {
+            // Trouvé = un des candidats, avec un chemin absolu ; sinon ni l'un ni l'autre.
+            assert_eq!(info.program.is_some(), info.path.is_some());
+            assert!(info.program.is_none_or(|name| info.candidates.contains(&name)));
+            assert!(info.path.is_none_or(|path| Path::new(&path).is_absolute()));
+        }
+        assert!(locate_program("cmd".into()).is_some());
+        assert!(locate_program("matrix-introuvable".into()).is_none());
     }
 
     #[test]
