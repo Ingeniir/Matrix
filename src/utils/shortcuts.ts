@@ -14,6 +14,7 @@ export const SHORTCUTS = [
   { id: 'commandPalette', category: 'general', label: 'Ouvrir la palette de commandes', fallback: 'Ctrl+P' },
   { id: 'findInFiles', category: 'general', label: 'Rechercher dans les fichiers', fallback: 'Ctrl+Shift+P' },
   { id: 'openSettings', category: 'general', label: 'Ouvrir les paramètres', fallback: 'Ctrl+,' },
+  { id: 'toggleSourcePanel', category: 'general', label: 'Afficher / masquer le panneau Git', fallback: 'Ctrl+G' },
   { id: 'newTab', category: 'tabs', label: 'Nouvel onglet de terminal', fallback: 'Ctrl+T' },
   { id: 'newEditorTab', category: 'tabs', label: "Nouvel onglet d'éditeur", fallback: 'Ctrl+E' },
   { id: 'closeTab', category: 'tabs', label: "Fermer l'onglet ou le volet", fallback: 'Ctrl+W' },
