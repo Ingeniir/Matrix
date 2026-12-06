@@ -9,7 +9,7 @@ import FilePreview from './components/FilePreview';
 import TerminalView from './components/TerminalView';
 import WorkspaceTabs, { paneOf, panesOf, type TerminalPane, type WorkspaceTab } from './components/WorkspaceTabs';
 import { CloseFilesContext, OpenFileContext } from './context/openFileContext';
-import { CONFIRM_KILL, PANEL_OPACITIES, PANEL_OPACITY, useBooleanSetting, useChoiceSetting } from './utils/settings';
+import { CONFIRM_KILL, HIDE_HIDDEN_FILES, PANEL_OPACITIES, PANEL_OPACITY, useBooleanSetting, useChoiceSetting } from './utils/settings';
 import { useShortcutAction } from './utils/shortcuts';
 import { useActiveTheme, useApplyTheme } from './utils/theme';
 
@@ -40,6 +40,9 @@ export default function App() {
   const [revision, setRevision] = useState(0);
   const [explorerVisible, setExplorerVisible] = useState(true);
   useShortcutAction('toggleExplorer', () => setExplorerVisible(visible => !visible));
+  // Même réglage que « Masquer les fichiers cachés » des paramètres.
+  const [hideHidden, setHideHidden] = useBooleanSetting(HIDE_HIDDEN_FILES, false);
+  useShortcutAction('toggleHiddenFiles', () => setHideHidden(!hideHidden));
 
   // Focus dans l'explorateur (affiché au besoin) sur sa première entrée, puis retour à
   // l'élément qui l'avait avant (terminal, éditeur).
