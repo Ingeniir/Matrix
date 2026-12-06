@@ -15,6 +15,7 @@ import {
   EDITOR_AUTO_SAVE_DELAY,
   EDITOR_FONT_SIZE,
   EDITOR_FONT_SIZES,
+  EDITOR_FORMAT_ON_SAVE,
   EDITOR_VIM_MODE,
   EDITOR_WORD_WRAP,
   FONT_SIZES,
@@ -608,6 +609,7 @@ function EditorEditingSetting() {
 
 function EditorSavingSetting() {
   const [autoSave, setAutoSave] = useBooleanSetting(EDITOR_AUTO_SAVE, true);
+  const [formatOnSave, setFormatOnSave] = useBooleanSetting(EDITOR_FORMAT_ON_SAVE, false);
 
   return (
     <section aria-labelledby="editor-saving-title">
@@ -622,6 +624,13 @@ function EditorSavingSetting() {
           onChange={setAutoSave}
         />
         <AutoSaveDelayRow disabled={!autoSave} />
+        <SwitchRow
+          id="format-on-save"
+          label="Formater à l'enregistrement"
+          hint="Met en forme le fichier avant chaque enregistrement, si son serveur de langage sait formater (rust-analyzer, typescript-language-server…). Sans serveur, le fichier est enregistré tel quel."
+          checked={formatOnSave}
+          onChange={setFormatOnSave}
+        />
       </div>
     </section>
   );

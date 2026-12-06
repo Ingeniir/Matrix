@@ -7,13 +7,14 @@ import { catppuccinMocha } from '@catppuccin/codemirror';
 import { Vim, vim } from '@replit/codemirror-vim';
 import type { ExplorerEntry } from '../types/explorer';
 import { detectIndent, findLanguage } from '../utils/editorLanguages';
-import { languageServerFor } from '../utils/languageServer';
+import { formatWithLanguageServer, languageServerFor } from '../utils/languageServer';
 import {
   autoSaveDelay,
   EDITOR_AUTO_SAVE,
   EDITOR_AUTO_SAVE_DELAY,
   EDITOR_FONT_SIZE,
   EDITOR_FONT_SIZES,
+  EDITOR_FORMAT_ON_SAVE,
   EDITOR_VIM_MODE,
   EDITOR_WORD_WRAP,
   useBooleanSetting,
@@ -264,6 +265,8 @@ export default function FilePreview({ path, active, revision, onDirtyChange, onC
   const [vimMode] = useBooleanSetting(EDITOR_VIM_MODE, false);
   const [wordWrap] = useBooleanSetting(EDITOR_WORD_WRAP, false);
   const [autoSave] = useBooleanSetting(EDITOR_AUTO_SAVE, true);
+  const [formatOnSave] = useBooleanSetting(EDITOR_FORMAT_ON_SAVE, false);
+  const view = useRef<EditorView | null>(null);
   const [delaySetting] = useTextSetting(EDITOR_AUTO_SAVE_DELAY);
   const delay = autoSaveDelay(delaySetting);
   // Rempli après la définition de `save` ; lu par les commandes « : » au moment de l'appel.
@@ -337,9 +340,15 @@ export default function FilePreview({ path, active, revision, onDirtyChange, onC
     setSaving(true);
     setSaveError(null);
 
-    const submitted = draft;
+    let submitted = draft;
 
     try {
+      // Le formatage passe par l'éditeur (onChange) : le texte à écrire est relu dans la vue.
+      if (formatOnSave && view.current) {
+        await formatWithLanguageServer(view.current);
+        submitted = view.current.state.doc.toString();
+      }
+
       const expected = preview.text
       const replacement = textForDisk(submitted, expected);
 
@@ -358,7 +367,7 @@ export default function FilePreview({ path, active, revision, onDirtyChange, onC
       savingRef.current = false;
       if (mounted.current) setSaving(false);
     }
-  }, [preview, dirty, draft, path, onDirtyChange])
+  }, [preview, dirty, draft, path, onDirtyChange, formatOnSave])
 
   useEffect(() => {
     vimRef.current = { save, close: onClose };
@@ -478,6 +487,7 @@ export default function FilePreview({ path, active, revision, onDirtyChange, onC
               onDirtyChange(path, value !== original);
             }}
             extensions={extensions}
+            onCreateEditor={created => { view.current = created; }}
             onUpdate={update => {
               if (!update.selectionSet && !update.docChanged) return;
               const head = update.state.selection.main.head;

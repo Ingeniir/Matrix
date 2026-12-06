@@ -1,6 +1,7 @@
 import { Channel, invoke } from '@tauri-apps/api/core';
-import { LSPClient, languageServerExtensions, type Transport } from '@codemirror/lsp-client';
-import type { Extension } from '@uiw/react-codemirror';
+import { getIndentUnit, indentUnit } from '@codemirror/language';
+import { LSPClient, LSPPlugin, languageServerExtensions, type Transport } from '@codemirror/lsp-client';
+import type { EditorView, Extension } from '@uiw/react-codemirror';
 
 // Extension → identifiant de langage LSP.
 const LANGUAGE_IDS: Record<string, string> = {
@@ -130,4 +131,41 @@ export async function languageServerFor(path: string): Promise<Extension | null>
     client.catch(() => clients.delete(key));
   }
   return (await client).plugin(fileUri(path), languageId);
+}
+
+type Position = { line: number; character: number };
+type TextEdit = { range: { start: Position; end: Position }; newText: string };
+
+// Au-delà, on enregistre sans attendre un serveur bloqué : la sauvegarde prime.
+const FORMAT_TIMEOUT_MS = 3000;
+
+/**
+ * Formate le document par son serveur de langage, s'il en a un qui sait formater.
+ * Rien n'est appliqué si le texte a changé pendant la requête, ni en cas d'erreur.
+ */
+export async function formatWithLanguageServer(view: EditorView): Promise<void> {
+  const plugin = LSPPlugin.get(view);
+  if (!plugin?.client.serverCapabilities?.documentFormattingProvider) return;
+
+  plugin.client.sync();
+  const doc = view.state.doc;
+  const request = plugin.client.request<unknown, TextEdit[] | null>('textDocument/formatting', {
+    textDocument: { uri: plugin.uri },
+    options: {
+      tabSize: getIndentUnit(view.state),
+      insertSpaces: !view.state.facet(indentUnit).includes('\t'),
+    },
+  });
+  const timeout = new Promise<null>(resolve => window.setTimeout(() => resolve(null), FORMAT_TIMEOUT_MS));
+  const edits = await Promise.race([request, timeout]).catch(() => null);
+
+  if (!edits?.length || view.state.doc !== doc) return;
+  view.dispatch({
+    changes: edits.map(edit => ({
+      from: plugin.fromPosition(edit.range.start, doc),
+      to: plugin.fromPosition(edit.range.end, doc),
+      insert: edit.newText,
+    })),
+    userEvent: 'format',
+  });
 }

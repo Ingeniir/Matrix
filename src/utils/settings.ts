@@ -69,6 +69,9 @@ export function autoSaveDelay(raw: string) {
   return Math.min(AUTO_SAVE_DELAY_MAX, Math.max(AUTO_SAVE_DELAY_MIN, value));
 }
 
+/** Formater le fichier par son serveur de langage avant chaque enregistrement. */
+export const EDITOR_FORMAT_ON_SAVE = 'matrix.editor.formatOnSave';
+
 // Prévenir les composants qui lisent un réglage quand un autre le modifie.
 const CHANGE_EVENT = 'matrix-setting-change';
 
