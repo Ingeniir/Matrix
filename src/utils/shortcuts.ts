@@ -8,6 +8,7 @@ export const SHORTCUT_CATEGORIES = [
   { id: 'tabs', label: 'Onglets' },
   { id: 'panes', label: 'Volets' },
   { id: 'terminal', label: 'Terminal' },
+  { id: 'view', label: 'Affichage' },
 ] as const;
 
 /** Raccourcis de l'application, par section. */
@@ -31,6 +32,7 @@ export const SHORTCUTS = [
   { id: 'swapPaneUp', category: 'panes', label: 'Échanger avec le volet du haut', fallback: 'Ctrl+Alt+ArrowUp' },
   { id: 'swapPaneDown', category: 'panes', label: 'Échanger avec le volet du bas', fallback: 'Ctrl+Alt+ArrowDown' },
   { id: 'clearTerminal', category: 'terminal', label: 'Effacer le terminal', fallback: 'Ctrl+Shift+R' },
+  { id: 'toggleExplorer', category: 'view', label: "Afficher / masquer l'explorateur", fallback: 'Ctrl+B' },
 ] as const;
 
 export type ShortcutId = (typeof SHORTCUTS)[number]['id'];

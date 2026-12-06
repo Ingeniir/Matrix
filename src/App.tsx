@@ -38,6 +38,8 @@ export default function App() {
   const [activeKey, setActiveKey] = useState<number | null>(1);
   const [lastTerminalKey, setLastTerminalKey] = useState<number | null>(1);
   const [revision, setRevision] = useState(0);
+  const [explorerVisible, setExplorerVisible] = useState(true);
+  useShortcutAction('toggleExplorer', () => setExplorerVisible(visible => !visible));
   const [confirmKill] = useBooleanSetting(CONFIRM_KILL, true);
   // Terminaux dont une commande tourne : lus seulement à la fermeture, pas d'affichage.
   const busyTerminals = useRef(new Set<number>());
@@ -364,16 +366,19 @@ export default function App() {
         }}
       />
 
-      <div className="grid min-h-0 flex-1 grid-cols-[minmax(9rem,22%)_minmax(0,1fr)]">
-        <OpenFileContext.Provider value={openFile}>
-          <CloseFilesContext.Provider value={closeFilesUnder}>
-            <ExplorerTabs
-              cwd={cwd}
-              revision={revision}
-              onRefresh={() => setRevision(value => value + 1)}
-            />
-          </CloseFilesContext.Provider>
-        </OpenFileContext.Provider>
+      <div className={`grid min-h-0 flex-1 ${explorerVisible ? 'grid-cols-[minmax(9rem,22%)_minmax(0,1fr)]' : 'grid-cols-[minmax(0,1fr)]'}`}>
+        {/* Masqué mais monté : dossiers dépliés et panneau Git choisi sont conservés. */}
+        <div className={explorerVisible ? 'contents' : 'hidden'}>
+          <OpenFileContext.Provider value={openFile}>
+            <CloseFilesContext.Provider value={closeFilesUnder}>
+              <ExplorerTabs
+                cwd={cwd}
+                revision={revision}
+                onRefresh={() => setRevision(value => value + 1)}
+              />
+            </CloseFilesContext.Provider>
+          </OpenFileContext.Provider>
+        </div>
 
         <div className="flex min-h-0 min-w-0 flex-col p-2">
           {/* Tous les onglets restent montés : changer d'onglet ne recrée ni
