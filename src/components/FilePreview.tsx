@@ -90,7 +90,7 @@ const tooltipTheme = EditorView.theme({
   '.cm-tooltip.cm-completionInfo, .cm-tooltip-hover': { fontSize: '13px', lineHeight: '1.5' },
   // Documentation (détail d'une suggestion, survol) : le code sur un fond plus sombre.
   '.cm-lsp-documentation pre': {
-    backgroundColor: '#090c0f',
+    backgroundColor: '#1b263b',
     border: '1px solid #1e293b', // slate-800
     borderRadius: '4px',
     padding: '6px 8px',
@@ -98,7 +98,7 @@ const tooltipTheme = EditorView.theme({
     overflowX: 'auto',
   },
   '.cm-lsp-documentation :not(pre) > code': {
-    backgroundColor: '#090c0f',
+    backgroundColor: '#1b263b',
     borderRadius: '3px',
     padding: '0 4px',
   },
@@ -179,7 +179,7 @@ export default function FilePreview({ path, active, revision, onDirtyChange }: F
     // Échec de chargement : on garde le texte brut, l'édition reste possible.
     description?.load()
       .then(support => { if (active) setLanguage(support); })
-      .catch(() => {});
+      .catch(() => { });
     return () => { active = false; };
   }, [description]);
 
