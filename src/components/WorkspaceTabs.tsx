@@ -3,6 +3,7 @@ import { Fragment, useRef, useState, type DragEvent } from "react";
 
 import ExplorerIcon from "../ExplorerIcon";
 import WindowControls from "./WindowControls";
+import SettingsDialog from "./SettingsDialog";
 import { Modal } from "../ui/Modal";
 import { FILE_DRAG_TYPE } from "../context/openFileContext";
 
@@ -59,6 +60,7 @@ export default function WorkspaceTabs({ tabs, activeKey, onSelect, onClose, onAd
   // Position d'insertion affichée pendant un glisser-déposer, null sinon.
   const [dropIndex, setDropIndex] = useState<number | null>(null);
   const [newFileOpen, setNewFileOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const [newFileError, setNewFileError] = useState<string | null>(null);
   const nameRef = useRef<HTMLInputElement>(null);
 
@@ -184,6 +186,18 @@ export default function WorkspaceTabs({ tabs, activeKey, onSelect, onClose, onAd
 
       {/* Zone vide : déplacer la fenêtre, double-clic pour agrandir. */}
       <div data-tauri-drag-region className="min-w-8 flex-1" />
+      <button
+        type="button"
+        aria-label="Paramètres"
+        title="Paramètres"
+        aria-haspopup="dialog"
+        aria-expanded={settingsOpen}
+        onClick={() => setSettingsOpen(open => !open)}
+        // Rond comme « + », centré verticalement dans la barre.
+        className={`mx-1 grid size-7 place-items-center self-center rounded-full hover:bg-slate-800 ${settingsOpen ? 'bg-slate-800 text-slate-100' : 'text-slate-300'}`}
+      >
+        <Icon icon="hugeicons:settings-01" aria-hidden="true" />
+      </button>
       <WindowControls />
 
       <div
@@ -225,6 +239,8 @@ export default function WorkspaceTabs({ tabs, activeKey, onSelect, onClose, onAd
       </div>
 
     </nav>
+
+    {settingsOpen && <SettingsDialog onClose={() => setSettingsOpen(false)} />}
 
     {newFileOpen && (
       <Modal
