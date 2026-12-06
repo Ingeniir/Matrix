@@ -40,6 +40,7 @@ export const SHORTCUTS = [
   { id: 'toggleHiddenFiles', category: 'view', label: 'Afficher / masquer les fichiers cachés', fallback: 'Ctrl+Shift+.' },
   { id: 'undo', category: 'editor', label: 'Annuler', fallback: 'Ctrl+Z' },
   { id: 'redo', category: 'editor', label: 'Rétablir', fallback: 'Ctrl+Y' },
+  { id: 'saveFile', category: 'editor', label: 'Enregistrer le fichier', fallback: 'Ctrl+S' },
   { id: 'toggleExplorerFocus', category: 'view', label: "Aller à l'explorateur / revenir", fallback: 'Ctrl+Shift+E' },
 ] as const;
 

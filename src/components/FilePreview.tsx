@@ -338,6 +338,7 @@ export default function FilePreview({ path, active, revision, onDirtyChange, onC
   const vimRef = useRef<VimActions>({ save: async () => false, close: () => {} });
   const [undoKey] = useShortcut('undo');
   const [redoKey] = useShortcut('redo');
+  const [saveKey] = useShortcut('saveFile');
   const shortcuts = useMemo(
     () => editorShortcuts([[undoKey, undo], [redoKey, redo]]),
     [undoKey, redoKey],
@@ -494,7 +495,8 @@ export default function FilePreview({ path, active, revision, onDirtyChange, onC
 
   return (
     <section aria-label="Aperçu du fichier" className="flex min-h-0 flex-col" onKeyDownCapture={event => {
-      if (event.ctrlKey && !event.altKey && !event.shiftKey && event.key.toLowerCase() === "s") {
+      // Raccourci réglable ; en capture sur toute la section, même hors du texte.
+      if (saveKey && shortcutFromEvent(event) === saveKey) {
         event.preventDefault();
         event.stopPropagation();
         if (!event.repeat) void save();
