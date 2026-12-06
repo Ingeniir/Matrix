@@ -3,7 +3,8 @@ import { Icon } from "@iconify/react";
 
 import ExplorerIcon from "../ExplorerIcon";
 import { commitGit, getCurrentGitBranch, getGitChanges, stageGitPaths, unstageGitPaths } from "../api/git";
-import { GitBranch, GitChangedFile, GitChangeKind, GitChanges } from "../types/git";
+import { GitBranch, GitChangedFile, GitChanges } from "../types/git";
+import { KIND_BADGE } from "../utils/gitDecorations";
 
 type ExplorerGitProps = {
   /** Dossier courant du terminal suivi, dans un dépôt Git. */
@@ -348,15 +349,6 @@ function buildTree(files: GitChangedFile[]): GitTreeNode[] {
   return sort(root.children);
 }
 
-// Lettre et couleur façon VS Code pour chaque état.
-const KIND_BADGE: Record<GitChangeKind, { letter: string; label: string; color: string }> = {
-  added: { letter: "A", label: "Ajouté", color: "text-emerald-400" },
-  untracked: { letter: "U", label: "Non suivi", color: "text-emerald-400" },
-  modified: { letter: "M", label: "Modifié", color: "text-amber-300" },
-  deleted: { letter: "D", label: "Supprimé", color: "text-red-400" },
-  renamed: { letter: "R", label: "Renommé", color: "text-sky-300" },
-  typeChanged: { letter: "T", label: "Type modifié", color: "text-violet-300" },
-};
 
 function dragProps(path: string, dragType: string) {
   return {

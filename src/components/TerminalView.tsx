@@ -5,6 +5,35 @@ import { FitAddon } from '@xterm/addon-fit';
 
 import '@xterm/xterm/css/xterm.css';
 
+import {
+  CURSOR_BLINK,
+  CURSOR_STYLE,
+  CURSOR_STYLES,
+  FONT_SIZES,
+  FONT_WEIGHTS,
+  LETTER_SPACINGS,
+  SCREEN_READER_MODE,
+  SCROLLBACKS,
+  TERMINAL_FONT_FAMILY,
+  TERMINAL_FONT_SIZE,
+  TERMINAL_FONT_WEIGHT,
+  TERMINAL_LETTER_SPACING,
+  TERMINAL_SCROLLBACK,
+  TERMINAL_SHELL,
+  useBooleanSetting,
+  useChoiceSetting,
+  useTextSetting,
+} from '../utils/settings';
+
+// Version Nerd Font : garde les icônes d'oh-my-posh/starship et Terminal-Icons.
+const DEFAULT_FONT_FAMILY = '"JetBrainsMono Nerd Font Mono", "JetBrainsMono Nerd Font", "CaskaydiaMono Nerd Font Mono", Consolas, monospace';
+
+// Police de l'utilisateur d'abord ; celle par défaut prend le relais si elle n'est pas installée.
+function fontStack(custom: string) {
+  const name = custom.trim();
+  return name ? `${name}, ${DEFAULT_FONT_FAMILY}` : DEFAULT_FONT_FAMILY;
+}
+
 // Schéma « One Half Dark (modded) » du profil PowerShell de Windows Terminal.
 const TERMINAL_THEME = {
   background: '#001B26',
@@ -33,6 +62,8 @@ type TerminalViewProps = {
   active: boolean;
   onCwd: (cwd: string | null) => void;
   onExit: () => void;
+  /** Une commande tourne (Entrée envoyée) ou le prompt est revenu. */
+  onBusy: (busy: boolean) => void;
   /** Reçoit au montage de quoi écrire dans PowerShell comme au clavier, null au démontage. */
   registerInput: (send: ((data: string) => void) | null) => void;
 };
@@ -40,23 +71,37 @@ type TerminalViewProps = {
 // Une session PowerShell par instance, démarrée au montage et fermée au démontage.
 // Les rappels ne sont lus qu'au montage : le parent ne passe que des mises à jour
 // fonctionnelles (setState(prev => …)), donc une ancienne référence reste correcte.
-export default function TerminalView({ active, onCwd, onExit, registerInput }: TerminalViewProps) {
+export default function TerminalView({ active, onCwd, onExit, onBusy, registerInput }: TerminalViewProps) {
   const host = useRef<HTMLDivElement>(null);
   const terminal = useRef<Terminal | null>(null);
+  const fitter = useRef<FitAddon | null>(null);
   // Prêt au premier prompt, c'est-à-dire une fois le profil (oh-my-posh…) chargé.
   const [ready, setReady] = useState(false);
+  const [screenReader] = useBooleanSetting(SCREEN_READER_MODE, false);
+  const [cursorBlink] = useBooleanSetting(CURSOR_BLINK, true);
+  const [cursorStyle] = useChoiceSetting(CURSOR_STYLE, CURSOR_STYLES, 'bar');
+  const [fontFamily] = useTextSetting(TERMINAL_FONT_FAMILY);
+  const [fontWeight] = useChoiceSetting(TERMINAL_FONT_WEIGHT, FONT_WEIGHTS, '400');
+  const [letterSpacing] = useChoiceSetting(TERMINAL_LETTER_SPACING, LETTER_SPACINGS, '0');
+  const [fontSize] = useChoiceSetting(TERMINAL_FONT_SIZE, FONT_SIZES, '14');
+  const [scrollback] = useChoiceSetting(TERMINAL_SCROLLBACK, SCROLLBACKS, '1000');
+  // Lu au montage seulement : changer de terminal ne touche pas aux onglets ouverts.
+  const [shell] = useTextSetting(TERMINAL_SHELL);
 
   useEffect(() => {
     const element = host.current;
     if (!element) return;
 
     const term = new Terminal({
-      cursorBlink: true,
-      cursorStyle: 'bar',
-      // Version Nerd Font : garde les icônes d'oh-my-posh/starship et Terminal-Icons.
-      fontFamily: '"JetBrainsMono Nerd Font Mono", "JetBrainsMono Nerd Font", "CaskaydiaMono Nerd Font Mono", Consolas, monospace',
-      fontSize: 14,
+      cursorBlink,
+      cursorStyle,
+      fontFamily: fontStack(fontFamily),
+      fontWeight,
+      letterSpacing: Number(letterSpacing),
+      fontSize: Number(fontSize),
+      scrollback: Number(scrollback),
       theme: TERMINAL_THEME,
+      screenReaderMode: screenReader,
     });
 
     const fit = new FitAddon();
@@ -64,6 +109,7 @@ export default function TerminalView({ active, onCwd, onExit, registerInput }: T
     term.open(element);
     fit.fit();
     terminal.current = term;
+    fitter.current = fit;
 
     // Comme Windows Terminal : Ctrl+C copie s'il y a une sélection, Ctrl+V colle.
     term.attachCustomKeyEventHandler(event => {
@@ -95,6 +141,7 @@ export default function TerminalView({ active, onCwd, onExit, registerInput }: T
       if (!mounted || !signal) return;
 
       setReady(true);
+      onBusy(false);
       onCwd(signal[1] || null);
     });
 
@@ -119,6 +166,10 @@ export default function TerminalView({ active, onCwd, onExit, registerInput }: T
     function send(data: string) {
       if (id === null || finished) return;
 
+      // ponytail: « occupé » d'Entrée jusqu'au prompt suivant ; une ligne de continuation
+      // (bloc non fermé) passe pour une commande. Lister les processus enfants serait exact.
+      if (data.includes('\r')) onBusy(true);
+
       const session = id;
       pending = pending
         .then(() => invoke<void>('write_terminal', { id: session, data }))
@@ -138,7 +189,7 @@ export default function TerminalView({ active, onCwd, onExit, registerInput }: T
     });
     observer.observe(element);
 
-    invoke<number>('start_terminal', { cols: term.cols, rows: term.rows, output }).then(
+    invoke<number>('start_terminal', { cols: term.cols, rows: term.rows, shell: shell || null, output }).then(
       value => {
         // Onglet fermé pendant le démarrage : arrêter la session aussitôt.
         if (!mounted) {
@@ -177,6 +228,39 @@ export default function TerminalView({ active, onCwd, onExit, registerInput }: T
     if (active) terminal.current?.focus();
   }, [active]);
 
+  // Réglages modifiés dans les paramètres : appliqués à chaud, sans relancer PowerShell.
+  // xterm ignore une option réaffectée à la même valeur.
+  useEffect(() => {
+    const term = terminal.current;
+    if (!term) return;
+    term.options.screenReaderMode = screenReader;
+    term.options.cursorBlink = cursorBlink;
+    term.options.cursorStyle = cursorStyle;
+    // Réduire l'historique efface aussitôt les lignes les plus anciennes.
+    term.options.scrollback = Number(scrollback);
+  }, [screenReader, cursorBlink, cursorStyle, scrollback]);
+
+  // Nouvelle police, taille, graisse ou espacement = cellule mesurée à nouveau : recalculer
+  // colonnes et lignes, sauf onglet caché (0 px) ; le ResizeObserver s'en chargera à son affichage.
+  useEffect(() => {
+    const options = terminal.current?.options;
+    const family = fontStack(fontFamily);
+    const spacing = Number(letterSpacing);
+    const size = Number(fontSize);
+    if (!options) return;
+    if (
+      options.fontFamily === family
+      && options.fontSize === size
+      && options.fontWeight === fontWeight
+      && options.letterSpacing === spacing
+    ) return;
+    options.fontFamily = family;
+    options.fontSize = size;
+    options.fontWeight = fontWeight;
+    options.letterSpacing = spacing;
+    if (host.current && host.current.clientWidth > 0) fitter.current?.fit();
+  }, [fontFamily, fontSize, fontWeight, letterSpacing]);
+
   return (
     <div
       role="tabpanel"
@@ -197,7 +281,7 @@ export default function TerminalView({ active, onCwd, onExit, registerInput }: T
             aria-hidden="true"
             className="size-6 animate-spin rounded-full border-2 border-slate-600 border-t-sky-400 motion-reduce:animate-none"
           />
-          Chargement de PowerShell…
+          Chargement du terminal…
         </div>
       )}
     </div>

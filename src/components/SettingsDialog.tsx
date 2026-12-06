@@ -1,0 +1,613 @@
+import { Icon } from '@iconify/react';
+import { invoke } from '@tauri-apps/api/core';
+import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
+
+import { Modal } from '../ui/Modal';
+import {
+  CONFIRM_KILL,
+  CURSOR_BLINK,
+  CURSOR_STYLE,
+  CURSOR_STYLES,
+  FONT_SIZES,
+  FONT_WEIGHTS,
+  GIT_DECORATIONS,
+  HIDE_HIDDEN_FILES,
+  LETTER_SPACINGS,
+  SCREEN_READER_MODE,
+  SCROLLBACKS,
+  TERMINAL_FONT_FAMILY,
+  TERMINAL_FONT_SIZE,
+  TERMINAL_FONT_WEIGHT,
+  TERMINAL_LETTER_SPACING,
+  TERMINAL_SCROLLBACK,
+  TERMINAL_SHELL,
+  useBooleanSetting,
+  useChoiceSetting,
+  useTextSetting,
+  type CursorStyle,
+  type FontWeight,
+} from '../utils/settings';
+import { ZOOM_MAX, ZOOM_MIN, ZOOM_STEP, applyZoom, readZoom } from '../utils/zoom';
+
+const SECTIONS = [
+  { id: 'general', label: 'Général', icon: 'hugeicons:settings-02' },
+  { id: 'editor', label: 'Éditeur', icon: 'hugeicons:source-code' },
+  { id: 'theme', label: 'Thème', icon: 'hugeicons:paint-board' },
+  { id: 'shortcuts', label: 'Raccourcis', icon: 'hugeicons:keyboard' },
+] as const;
+
+type SectionId = (typeof SECTIONS)[number]['id'];
+
+// Grand modal des paramètres : une section par onglet, vides pour l'instant.
+export default function SettingsDialog({ onClose }: { onClose: () => void }) {
+  const [current, setCurrent] = useState<SectionId>('general');
+  const tabs = useRef<(HTMLButtonElement | null)[]>([]);
+  const section = SECTIONS.find(item => item.id === current) ?? SECTIONS[0];
+
+  // Flèches, Début et Fin d'un onglet à l'autre (motif ARIA des onglets).
+  function onTabKeyDown(event: KeyboardEvent, index: number) {
+    const last = SECTIONS.length - 1;
+    const next = { ArrowRight: index === last ? 0 : index + 1, ArrowLeft: index === 0 ? last : index - 1, Home: 0, End: last }[event.key];
+    if (next === undefined) return;
+    event.preventDefault();
+    setCurrent(SECTIONS[next].id);
+    tabs.current[next]?.focus();
+  }
+
+  return (
+    <Modal
+      labelledBy="settings-title"
+      onClose={onClose}
+      className="flex h-[min(40rem,80vh)] w-[min(56rem,90vw)] flex-col"
+    >
+      <header className="flex shrink-0 items-center gap-2 px-4 pt-3 pb-2">
+        <h2 id="settings-title" className="flex flex-1 items-center gap-2 text-base font-semibold">
+          <Icon icon="hugeicons:settings-01" aria-hidden="true" className="size-5 text-sky-400" />
+          Paramètres
+        </h2>
+        <button
+          type="button"
+          aria-label="Fermer les paramètres"
+          onClick={onClose}
+          className="rounded p-1 text-slate-400 hover:bg-slate-700 hover:text-slate-100"
+        >
+          <Icon icon="hugeicons:cancel-01" aria-hidden="true" className="size-4" />
+        </button>
+      </header>
+
+      <div role="tablist" aria-label="Sections des paramètres" className="flex shrink-0 gap-1 border-b border-slate-700 px-3">
+        {SECTIONS.map((item, index) => {
+          const selected = item.id === current;
+          return (
+            <button
+              key={item.id}
+              ref={element => { tabs.current[index] = element; }}
+              type="button"
+              role="tab"
+              id={`settings-tab-${item.id}`}
+              aria-selected={selected}
+              aria-controls="settings-panel"
+              tabIndex={selected ? 0 : -1}
+              onClick={() => setCurrent(item.id)}
+              onKeyDown={event => onTabKeyDown(event, index)}
+              // Onglet actif souligné en bleu, collé à la bordure du bas.
+              className={`-mb-px flex items-center gap-2 border-b-2 px-3 py-2 ${selected
+                ? 'border-sky-400 text-slate-100'
+                : 'border-transparent text-slate-400 hover:text-slate-200'}`}
+            >
+              <Icon icon={item.icon} aria-hidden="true" className="size-4" />
+              {item.label}
+            </button>
+          );
+        })}
+      </div>
+
+      <div
+        id="settings-panel"
+        role="tabpanel"
+        aria-labelledby={`settings-tab-${section.id}`}
+        className="flex min-h-0 flex-1 flex-col gap-8 overflow-auto p-4"
+      >
+        {current === 'general' ? (
+          <>
+            <ZoomSetting />
+            <ExplorerSetting />
+            <TerminalSetting />
+            <StartupSetting />
+          </>
+        ) : (
+          <p className="m-auto text-slate-400">Aucun paramètre « {section.label} » pour l'instant.</p>
+        )}
+      </div>
+    </Modal>
+  );
+}
+
+function ZoomSetting() {
+  const [zoom, setZoom] = useState(readZoom);
+  const [error, setError] = useState<string | null>(null);
+  const slider = useRef<HTMLInputElement>(null);
+
+  function commit(value: number) {
+    setError(null);
+    applyZoom(value)
+      .then(setZoom)
+      .catch(err => setError(`Zoom impossible : ${err}`));
+  }
+
+  // Zoom appliqué au relâchement (événement natif `change`, souris ou clavier) :
+  // zoomer pendant le glissement redimensionnerait le curseur sous la souris.
+  useEffect(() => {
+    const input = slider.current;
+    if (!input) return;
+    const onCommit = () => commit(Number(input.value));
+    input.addEventListener('change', onCommit);
+    return () => input.removeEventListener('change', onCommit);
+  }, []);
+
+  const percent = Math.round(zoom * 100);
+
+  return (
+    <section aria-labelledby="zoom-title">
+      <h3 id="zoom-title" className="font-medium text-slate-100">Zoom</h3>
+      <p id="zoom-hint" className="mt-1 text-slate-400">
+        Agrandit ou réduit toute l'application : terminal, explorateur et éditeur.
+      </p>
+
+      <div className="mt-3 flex items-center gap-3">
+        <input
+          ref={slider}
+          type="range"
+          min={ZOOM_MIN}
+          max={ZOOM_MAX}
+          step={ZOOM_STEP}
+          value={zoom}
+          // Affichage seulement ; le zoom s'applique au relâchement.
+          onChange={event => setZoom(Number(event.target.value))}
+          aria-labelledby="zoom-title"
+          aria-describedby="zoom-hint"
+          aria-valuetext={`${percent} %`}
+          className="min-w-0 flex-1 accent-sky-500"
+        />
+        {/* Police du terminal, chiffres à chasse fixe : la valeur ne bouge pas en glissant. */}
+        <output
+          aria-hidden="true"
+          className="w-16 text-right font-['JetBrainsMono_Nerd_Font_Mono','CaskaydiaMono_Nerd_Font_Mono',Consolas,monospace] text-base font-semibold tabular-nums text-sky-300"
+        >
+          {percent} %
+        </output>
+        <button
+          type="button"
+          aria-label="Réinitialiser le zoom à 100 %"
+          title="Réinitialiser (100 %)"
+          disabled={zoom === 1}
+          onClick={() => commit(1)}
+          className="grid size-8 place-items-center rounded-full text-slate-300 hover:bg-slate-700 hover:text-slate-100 disabled:pointer-events-none disabled:opacity-40"
+        >
+          <Icon icon="hugeicons:arrow-reload-horizontal" aria-hidden="true" className="size-4" />
+        </button>
+      </div>
+
+      {error && (
+        <p role="alert" className="mt-2 break-words text-xs text-red-300">{error}</p>
+      )}
+    </section>
+  );
+}
+
+function ExplorerSetting() {
+  const [hideHidden, setHideHidden] = useBooleanSetting(HIDE_HIDDEN_FILES, false);
+  const [gitDecorations, setGitDecorations] = useBooleanSetting(GIT_DECORATIONS, true);
+
+  return (
+    <section aria-labelledby="explorer-title">
+      <h3 id="explorer-title" className="font-medium text-slate-100">Explorateur</h3>
+
+      <div className="mt-3 flex flex-col gap-4">
+        <SwitchRow
+          id="hide-hidden"
+          label="Masquer les fichiers cachés"
+          hint="Fichiers et dossiers commençant par un point (.git, .env…) ou marqués cachés par Windows."
+          checked={hideHidden}
+          onChange={setHideHidden}
+        />
+        <SwitchRow
+          id="git-decorations"
+          label="Décorations Git"
+          hint="Colore les fichiers modifiés et ajoute leur lettre d'état (M, U, A…) ; un point marque les dossiers qui en contiennent."
+          checked={gitDecorations}
+          onChange={setGitDecorations}
+        />
+      </div>
+    </section>
+  );
+}
+
+function TerminalSetting() {
+  const [screenReader, setScreenReader] = useBooleanSetting(SCREEN_READER_MODE, false);
+  const [cursorBlink, setCursorBlink] = useBooleanSetting(CURSOR_BLINK, true);
+
+  return (
+    <section aria-labelledby="terminal-title">
+      <h3 id="terminal-title" className="font-medium text-slate-100">Terminal</h3>
+
+      <div className="mt-3 flex flex-col gap-4">
+        <ShellRow />
+        <SwitchRow
+          id="screen-reader"
+          label="Prise en charge des lecteurs d'écran"
+          hint="Rend la sortie du terminal lisible par NVDA, le Narrateur ou JAWS. Légèrement plus lent : à activer seulement si vous en utilisez un."
+          checked={screenReader}
+          onChange={setScreenReader}
+        />
+        <SwitchRow
+          id="cursor-blink"
+          label="Curseur clignotant"
+          hint="Fait clignoter le curseur du terminal ; désactivé, il reste fixe."
+          checked={cursorBlink}
+          onChange={setCursorBlink}
+        />
+        <CursorStyleRow />
+        <FontFamilyRow />
+        <FontWeightRow />
+        <LetterSpacingRow />
+        <FontSizeRow />
+        <ScrollbackRow />
+        <ConfirmKillRow />
+      </div>
+    </section>
+  );
+}
+
+const CURSOR_LABELS: Record<CursorStyle, string> = { bar: 'Barre', block: 'Bloc', underline: 'Souligné' };
+
+// Aperçu de chaque forme, posé au bas d'une cellule de caractère.
+const CURSOR_PREVIEWS: Record<CursorStyle, string> = {
+  bar: 'h-3.5 w-0.5',
+  block: 'h-3.5 w-2',
+  underline: 'h-0.5 w-2',
+};
+
+function CursorStyleRow() {
+  const [cursorStyle, setCursorStyle] = useChoiceSetting(CURSOR_STYLE, CURSOR_STYLES, 'bar');
+
+  return (
+    <div className="flex items-center justify-between gap-4">
+      <span>
+        <span id="cursor-style-label" className="text-slate-200">Style du curseur</span>
+        <span id="cursor-style-hint" className="mt-1 block text-slate-400">Forme du curseur dans le terminal.</span>
+      </span>
+      {/* Boutons radio natifs (flèches au clavier, lecteurs d'écran) dessinés en contrôle segmenté. */}
+      <div
+        role="radiogroup"
+        aria-labelledby="cursor-style-label"
+        aria-describedby="cursor-style-hint"
+        className="flex shrink-0 gap-0.5 rounded-md border border-slate-700 bg-slate-900 p-0.5"
+      >
+        {CURSOR_STYLES.map(value => (
+          <label
+            key={value}
+            className="flex cursor-pointer items-center gap-2 rounded px-3 py-1 text-slate-400 transition-colors hover:text-slate-200 has-checked:bg-slate-700 has-checked:text-slate-100 has-focus-visible:outline-2 has-focus-visible:outline-sky-400 motion-reduce:transition-none"
+          >
+            <input
+              type="radio"
+              name="cursor-style"
+              value={value}
+              checked={cursorStyle === value}
+              onChange={() => setCursorStyle(value)}
+              className="sr-only"
+            />
+            <span aria-hidden="true" className="flex h-3.5 w-2 items-end">
+              <span className={`${CURSOR_PREVIEWS[value]} bg-sky-400`} />
+            </span>
+            {CURSOR_LABELS[value]}
+          </label>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function FontFamilyRow() {
+  const [fontFamily, setFontFamily] = useTextSetting(TERMINAL_FONT_FAMILY);
+
+  // Enregistré en quittant le champ ou avec Entrée : pas de nouvelle police à chaque lettre.
+  function commit(value: string) {
+    if (value.trim() !== fontFamily) setFontFamily(value.trim());
+  }
+
+  return (
+    <label className="flex items-center justify-between gap-4">
+      <span>
+        <span className="text-slate-200">Police</span>
+        <span id="font-family-hint" className="mt-1 block text-slate-400">
+          Police installée, ou plusieurs séparées par des virgules. Vide : première Nerd Font trouvée (JetBrainsMono, Caskaydia), sinon Consolas.
+        </span>
+      </span>
+      <input
+        type="text"
+        defaultValue={fontFamily}
+        placeholder="Détection automatique"
+        spellCheck={false}
+        autoComplete="off"
+        aria-describedby="font-family-hint"
+        onBlur={event => commit(event.target.value)}
+        onKeyDown={event => { if (event.key === 'Enter') commit(event.currentTarget.value); }}
+        className="w-64 shrink-0 rounded-md border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-slate-100 placeholder:text-slate-500 focus:border-sky-500 focus:outline-none"
+      />
+    </label>
+  );
+}
+
+type ShellInfo = { key: string; label: string };
+
+function ShellRow() {
+  const [shell, setShell] = useTextSetting(TERMINAL_SHELL);
+  const [shells, setShells] = useState<ShellInfo[]>([]);
+
+  // Terminaux installés sur cet ordinateur, cherchés par le backend.
+  useEffect(() => {
+    let active = true;
+    invoke<ShellInfo[]>('list_shells')
+      .then(found => { if (active) setShells(found); })
+      .catch(() => { /* liste vide : seul « Automatique » reste proposé */ });
+    return () => { active = false; };
+  }, []);
+
+  // Choix enregistré mais plus détecté (désinstallé) : le garder visible.
+  const missing = shell !== '' && shells.length > 0 && !shells.some(item => item.key === shell);
+
+  return (
+    <label className="flex items-center justify-between gap-4">
+      <span>
+        <span className="text-slate-200">Terminal intégré</span>
+        <span id="shell-hint" className="mt-1 block text-slate-400">
+          Shell lancé dans les nouveaux onglets. Automatique : PowerShell 7, sinon Windows PowerShell.
+        </span>
+      </span>
+      <select
+        value={shell}
+        onChange={event => setShell(event.target.value)}
+        aria-describedby="shell-hint"
+        className="w-64 shrink-0 cursor-pointer rounded-md border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-slate-100 [color-scheme:dark] focus:border-sky-500 focus:outline-none"
+      >
+        <option value="">Automatique</option>
+        {shells.map(item => (
+          <option key={item.key} value={item.key}>{item.label}</option>
+        ))}
+        {missing && <option value={shell}>{shell} (introuvable)</option>}
+      </select>
+    </label>
+  );
+}
+
+const FONT_WEIGHT_LABELS: Record<FontWeight, string> = {
+  100: 'Très fin',
+  200: 'Extra-fin',
+  300: 'Fin',
+  400: 'Normal',
+  500: 'Moyen',
+  600: 'Demi-gras',
+  700: 'Gras',
+  800: 'Extra-gras',
+  900: 'Noir',
+};
+
+function FontWeightRow() {
+  const [fontWeight, setFontWeight] = useChoiceSetting(TERMINAL_FONT_WEIGHT, FONT_WEIGHTS, '400');
+
+  return (
+    <label className="flex items-center justify-between gap-4">
+      <span>
+        <span className="text-slate-200">Graisse de la police</span>
+        <span id="font-weight-hint" className="mt-1 block text-slate-400">
+          Épaisseur du texte ; sans effet si la police n'existe pas dans cette graisse.
+        </span>
+      </span>
+      {/* Liste native : clavier et lecteurs d'écran ; color-scheme sombre pour le menu déroulant. */}
+      <select
+        value={fontWeight}
+        onChange={event => setFontWeight(event.target.value as FontWeight)}
+        aria-describedby="font-weight-hint"
+        className="w-64 shrink-0 cursor-pointer rounded-md border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-slate-100 [color-scheme:dark] focus:border-sky-500 focus:outline-none"
+      >
+        {FONT_WEIGHTS.map(value => (
+          <option key={value} value={value}>{value} · {FONT_WEIGHT_LABELS[value]}</option>
+        ))}
+      </select>
+    </label>
+  );
+}
+
+function LetterSpacingRow() {
+  const [spacing, setSpacing] = useChoiceSetting(TERMINAL_LETTER_SPACING, LETTER_SPACINGS, '0');
+
+  return (
+    <SliderRow
+      id="letter-spacing"
+      label="Espacement des lettres"
+      hint="Écart ajouté entre les caractères, de -4 à +4 pixels."
+      choices={LETTER_SPACINGS}
+      value={spacing}
+      fallback="0"
+      format={value => `${Number(value) > 0 ? '+' : ''}${value} px`}
+      onChange={setSpacing}
+    />
+  );
+}
+
+function FontSizeRow() {
+  const [size, setSize] = useChoiceSetting(TERMINAL_FONT_SIZE, FONT_SIZES, '14');
+
+  return (
+    <SliderRow
+      id="font-size"
+      label="Taille de la police"
+      hint="Taille du texte du terminal, de 8 à 32 pixels."
+      choices={FONT_SIZES}
+      value={size}
+      fallback="14"
+      format={value => `${value} px`}
+      onChange={setSize}
+    />
+  );
+}
+
+function ConfirmKillRow() {
+  const [confirmKill, setConfirmKill] = useBooleanSetting(CONFIRM_KILL, true);
+
+  return (
+    <SwitchRow
+      id="confirm-kill"
+      label="Confirmer avant d'arrêter un processus"
+      hint="Demande confirmation avant de fermer un onglet terminal dont une commande est encore en cours."
+      checked={confirmKill}
+      onChange={setConfirmKill}
+    />
+  );
+}
+
+function ScrollbackRow() {
+  const [lines, setLines] = useChoiceSetting(TERMINAL_SCROLLBACK, SCROLLBACKS, '1000');
+
+  return (
+    <SliderRow
+      id="scrollback"
+      label="Historique"
+      hint="Lignes gardées par terminal, de 500 à 25 000. Plus il y en a, plus la mémoire utilisée augmente (~3 Ko par ligne)."
+      choices={SCROLLBACKS}
+      value={lines}
+      fallback="1000"
+      format={value => `${Number(value).toLocaleString('fr-FR')} lignes`}
+      onChange={setLines}
+    />
+  );
+}
+
+type SliderRowProps<T extends string> = {
+  id: string;
+  label: string;
+  hint: string;
+  /** Valeurs entières à pas régulier, de la plus petite à la plus grande. */
+  choices: readonly T[];
+  value: T;
+  fallback: T;
+  format: (value: T) => string;
+  onChange: (value: T) => void;
+};
+
+// Curseur appliqué tout de suite au terminal, valeur affichée et bouton de réinitialisation.
+function SliderRow<T extends string>({ id, label, hint, choices, value, fallback, format, onChange }: SliderRowProps<T>) {
+  const text = format(value);
+
+  return (
+    <div className="flex items-center justify-between gap-4">
+      <span>
+        <span id={`${id}-label`} className="text-slate-200">{label}</span>
+        <span id={`${id}-hint`} className="mt-1 block text-slate-400">{hint}</span>
+      </span>
+      <div className="flex w-64 shrink-0 items-center gap-3">
+        <input
+          type="range"
+          min={choices[0]}
+          max={choices[choices.length - 1]}
+          step={Number(choices[1]) - Number(choices[0])}
+          value={value}
+          onChange={event => onChange(event.target.value as T)}
+          aria-labelledby={`${id}-label`}
+          aria-describedby={`${id}-hint`}
+          aria-valuetext={text}
+          className="min-w-0 flex-1 accent-sky-500"
+        />
+        <output
+          aria-hidden="true"
+          className="min-w-12 whitespace-nowrap text-right font-['JetBrainsMono_Nerd_Font_Mono','CaskaydiaMono_Nerd_Font_Mono',Consolas,monospace] tabular-nums text-sky-300"
+        >
+          {text}
+        </output>
+        <button
+          type="button"
+          aria-label={`Réinitialiser « ${label} » à ${format(fallback)}`}
+          title={`Réinitialiser (${format(fallback)})`}
+          disabled={value === fallback}
+          onClick={() => onChange(fallback)}
+          className="grid size-7 place-items-center rounded-full text-slate-300 hover:bg-slate-700 hover:text-slate-100 disabled:pointer-events-none disabled:opacity-40"
+        >
+          <Icon icon="hugeicons:arrow-reload-horizontal" aria-hidden="true" className="size-4" />
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function StartupSetting() {
+  // État lu dans Windows (clé Run) : l'utilisateur peut aussi le changer ailleurs.
+  const [launchAtLogin, setLaunchAtLogin] = useState<boolean | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    invoke<boolean>('get_launch_at_login')
+      .then(enabled => { if (active) setLaunchAtLogin(enabled); })
+      .catch(err => { if (active) setError(String(err)); });
+    return () => { active = false; };
+  }, []);
+
+  function change(enabled: boolean) {
+    setError(null);
+    invoke<void>('set_launch_at_login', { enabled })
+      .then(() => setLaunchAtLogin(enabled))
+      .catch(err => setError(String(err)));
+  }
+
+  return (
+    <section aria-labelledby="startup-title">
+      <h3 id="startup-title" className="font-medium text-slate-100">Démarrage</h3>
+
+      <div className="mt-3 flex flex-col gap-4">
+        <SwitchRow
+          id="launch-at-login"
+          label="Lancer à l'ouverture de session"
+          hint="Ouvre Matrix automatiquement au démarrage de Windows."
+          checked={launchAtLogin ?? false}
+          disabled={launchAtLogin === null}
+          onChange={change}
+        />
+      </div>
+
+      {error && (
+        <p role="alert" className="mt-2 break-words text-xs text-red-300">{error}</p>
+      )}
+    </section>
+  );
+}
+
+type SwitchRowProps = {
+  id: string;
+  label: string;
+  hint: string;
+  checked: boolean;
+  disabled?: boolean;
+  onChange: (checked: boolean) => void;
+};
+
+function SwitchRow({ id, label, hint, checked, disabled, onChange }: SwitchRowProps) {
+  return (
+    <label className="flex cursor-pointer items-center justify-between gap-4">
+      <span>
+        <span className="text-slate-200">{label}</span>
+        <span id={`${id}-hint`} className="mt-1 block text-slate-400">{hint}</span>
+      </span>
+      {/* Case à cocher native (clavier, lecteurs d'écran) dessinée en interrupteur. */}
+      <input
+        type="checkbox"
+        role="switch"
+        checked={checked}
+        disabled={disabled}
+        onChange={event => onChange(event.target.checked)}
+        aria-describedby={`${id}-hint`}
+        className="relative h-5 w-9 shrink-0 cursor-pointer appearance-none disabled:cursor-not-allowed disabled:opacity-50 rounded-full bg-slate-600 transition-colors checked:bg-sky-500 before:absolute before:top-0.5 before:left-0.5 before:size-4 before:rounded-full before:bg-white before:transition-transform checked:before:translate-x-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-400 motion-reduce:transition-none motion-reduce:before:transition-none"
+      />
+    </label>
+  );
+}

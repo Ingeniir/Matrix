@@ -21,7 +21,7 @@ Cible actuelle : **Windows uniquement** (PowerShell, chemins `C:\…`).
 
 | Couche | Outils |
 |---|---|
-| Shell desktop | Tauri 2, `tauri-plugin-opener` |
+| Shell desktop | Tauri 2, `tauri-plugin-opener`, `tauri-plugin-autostart` (piloté côté Rust, sans permission webview) |
 | Backend | Rust édition 2024, `portable-pty`, `serde`, `tempfile` |
 | Frontend | React 19, TypeScript 6, Vite 8 (port fixe 1420) |
 | Style | Tailwind CSS v4 via `@tailwindcss/vite` (pas de `tailwind.config`, juste `@import "tailwindcss"` dans `App.css`) |
@@ -58,6 +58,11 @@ src-tauri/tests/powershell_pty.rs   test d'intégration PTY (Windows)
 src/
   App.tsx                         Orchestration : onglets (terminaux et fichiers), cwd du dernier terminal affiché, confirmation à la fermeture d'un fichier modifié
   components/WorkspaceTabs.tsx    Barre d'onglets façon VS Code (terminaux + fichiers ouverts, ×, « + » avec menu popover natif)
+  components/SettingsDialog.tsx   Grand modal des paramètres (bouton ⚙ de la barre de titre), vide pour l'instant
+  utils/gitDecorations.ts         Badges Git (A/U/M/D…) partagés, état Git de chaque fichier et dossier de l'arbre
+  utils/settings.ts               Réglages booléens (localStorage + useSyncExternalStore), partagés entre paramètres et explorateur
+  utils/zoom.ts                   Zoom natif du webview (setZoom), mémorisé dans localStorage et réappliqué au démarrage (main.tsx)
+  ui/Modal.tsx                    Modal centré dont le voile passe sous la barre d'onglets : la fenêtre reste déplaçable
   components/WindowControls.tsx   Réduire / agrandir / fermer (fenêtre sans cadre natif, barre d'onglets = barre de titre)
   components/TerminalView.tsx     Un xterm + une session PowerShell par onglet (thème, copier/coller, signal CWD)
   components/ExplorerSidebar.tsx  Arborescence repliable, rechargée à chaque révision
@@ -73,11 +78,14 @@ src/
 
 | Commande | Arguments | Retour |
 |---|---|---|
-| `start_terminal` | `cols, rows, output: Channel<Vec<u8>>` | `u32` (id de session) |
+| `start_terminal` | `cols, rows, shell: string \| null, output: Channel<Vec<u8>>` | `u32` (id de session ; `null` = automatique) |
+| `list_shells` | — | `{ key, label }[]` (terminaux installés : pwsh, powershell, cmd, bash de Git) |
+| `get_launch_at_login` | — | `bool` (Matrix lancé à l'ouverture de session) |
+| `set_launch_at_login` | `enabled` | `()` (clé Run du registre via `tauri-plugin-autostart`) |
 | `write_terminal` | `id, data: String` | `()` |
 | `resize_terminal` | `id, cols, rows` | `()` |
 | `close_terminal` | `id` | `()` |
-| `list_project_entries` | `path` | `ExplorerEntry[]` (`{ name, isDir }`) |
+| `list_project_entries` | `path` | `ExplorerEntry[]` (`{ name, isDir, hidden }`) |
 | `read_project_file` | `path` | `String` |
 | `save_project_file` | `path, expected, replacement` | `()` |
 | `create_project_file` | `parent, name` | `()` (refus si le nom existe) |
@@ -119,6 +127,7 @@ erreurs `Result<T, String>` avec un **message en français lisible par l'utilisa
 - Serveurs de langage : le webview n'envoie qu'une **clé** de `SERVERS` (`lsp.rs`), jamais un programme ni des arguments.
   Le Markdown des survols passe par `sanitizeHTML` (`languageServer.ts`) avant d'être affiché.
 - Capabilities (`src-tauri/capabilities/default.json`) au strict minimum ; justifier toute permission ajoutée.
+  `core:webview:allow-set-webview-zoom` : zoom natif des paramètres (le CSS `zoom` fausse les mesures de xterm et CodeMirror).
 - `csp: null` dans `tauri.conf.json` : ne pas charger de contenu distant ; poser une CSP avant toute release.
 - Pas de `unwrap()`/`expect()` sur des données venant du webview ou du disque dans les commandes.
 - Un `Mutex` empoisonné ou une session absente renvoie une erreur, jamais un panic.

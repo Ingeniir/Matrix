@@ -20,6 +20,8 @@ export interface GitChangedFile {
 
 /** Un fichier modifié après son indexation apparaît dans les deux listes. */
 export interface GitChanges {
+  /** Dossier de travail du dépôt (séparateurs `/` ou `\`). */
+  root: string;
   staged: GitChangedFile[];
   unstaged: GitChangedFile[];
 }

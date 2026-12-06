@@ -4,11 +4,16 @@ mod git;
 mod lsp;
 mod terminal;
 use tauri::Manager;
+use tauri_plugin_autostart::ManagerExt;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
+        // Lancement à l'ouverture de session (clé Run du registre de l'utilisateur).
+        // Piloté par les deux commandes ci-dessous : aucune permission du plugin
+        // n'est donnée au webview.
+        .plugin(tauri_plugin_autostart::Builder::new().build())
         .manage(terminal::TerminalState::default())
         .manage(lsp::LanguageServerState::default())
         .on_window_event(|window, event| {
@@ -22,6 +27,9 @@ pub fn run() {
             terminal::write_terminal,
             terminal::resize_terminal,
             terminal::close_terminal,
+            terminal::list_shells,
+            get_launch_at_login,
+            set_launch_at_login,
             lsp::language_server_root,
             lsp::start_language_server,
             lsp::write_language_server,
@@ -121,6 +129,24 @@ fn get_current_git_branch(path: String) -> Result<git::GitBranch, String> {
     resolve_local_path(path.clone())?;
     // Chemin validé tel quel : libgit2 gère mal la forme \\?\ canonique.
     git::current_branch(std::path::Path::new(&path))
+}
+
+#[tauri::command]
+fn get_launch_at_login(app: tauri::AppHandle) -> Result<bool, String> {
+    app.autolaunch()
+        .is_enabled()
+        .map_err(|e| format!("Impossible de lire le lancement au démarrage : {e}"))
+}
+
+#[tauri::command]
+fn set_launch_at_login(app: tauri::AppHandle, enabled: bool) -> Result<(), String> {
+    let launcher = app.autolaunch();
+    if enabled {
+        launcher.enable()
+    } else {
+        launcher.disable()
+    }
+    .map_err(|e| format!("Impossible de modifier le lancement au démarrage : {e}"))
 }
 
 #[tauri::command]

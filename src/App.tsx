@@ -9,6 +9,7 @@ import FilePreview from './components/FilePreview';
 import TerminalView from './components/TerminalView';
 import WorkspaceTabs, { type WorkspaceTab } from './components/WorkspaceTabs';
 import { CloseFilesContext, OpenFileContext } from './context/openFileContext';
+import { CONFIRM_KILL, useBooleanSetting } from './utils/settings';
 
 import './App.css';
 
@@ -23,6 +24,9 @@ export default function App() {
   const [activeKey, setActiveKey] = useState<number | null>(1);
   const [lastTerminalKey, setLastTerminalKey] = useState<number | null>(1);
   const [revision, setRevision] = useState(0);
+  const [confirmKill] = useBooleanSetting(CONFIRM_KILL, true);
+  // Terminaux dont une commande tourne : lus seulement à la fermeture, pas d'affichage.
+  const busyTerminals = useRef(new Set<number>());
 
   // Fermer l'application avec un fichier non enregistré (attente d'autosave ou
   // sauvegarde suspendue) demande confirmation. Les onglets sont lus via une ref
@@ -137,6 +141,13 @@ export default function App() {
     ) {
       return;
     }
+    if (
+      closing?.kind === 'terminal' && !closing.exited && confirmKill && busyTerminals.current.has(key) &&
+      !window.confirm('Une commande est en cours dans ce terminal. Fermer et arrêter le processus ?')
+    ) {
+      return;
+    }
+    busyTerminals.current.delete(key);
 
     const index = tabs.findIndex(tab => tab.key === key);
     const rest = tabs.filter(tab => tab.key !== key);
@@ -232,6 +243,10 @@ export default function App() {
                   setRevision(value => value + 1);
                 }}
                 onExit={() => updateTab(tab.key, { exited: true })}
+                onBusy={busy => {
+                  if (busy) busyTerminals.current.add(tab.key);
+                  else busyTerminals.current.delete(tab.key);
+                }}
                 registerInput={send => {
                   if (send) terminalInputs.current.set(tab.key, send);
                   else terminalInputs.current.delete(tab.key);

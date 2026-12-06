@@ -45,6 +45,8 @@ pub(crate) struct ChangedFile {
 #[derive(Serialize, Debug)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct GitChanges {
+    /// Dossier de travail du dépôt, pour situer les chemins relatifs sur le disque.
+    pub root: String,
     pub staged: Vec<ChangedFile>,
     pub unstaged: Vec<ChangedFile>,
 }
@@ -142,7 +144,13 @@ pub(crate) fn changes(path: &Path) -> Result<GitChanges, String> {
         .statuses(Some(&mut options))
         .map_err(|e| format!("Impossible de lire l'état du dépôt : {e}"))?;
 
+    let root = repo
+        .workdir()
+        .ok_or("Ce dépôt Git n'a pas de dossier de travail.")?
+        .to_string_lossy()
+        .into_owned();
     let mut changes = GitChanges {
+        root,
         staged: Vec::new(),
         unstaged: Vec::new(),
     };
@@ -335,6 +343,8 @@ mod tests {
         std::fs::write(sub.join("a.rs"), "").unwrap();
 
         let before = changes(&sub).unwrap();
+        // Racine du dépôt, même interrogé depuis un sous-dossier.
+        assert_eq!(Path::new(&before.root), dir.path());
         assert!(before.staged.is_empty());
         assert_eq!(
             summary(&before.unstaged),

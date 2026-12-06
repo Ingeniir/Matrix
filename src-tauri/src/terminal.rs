@@ -1,6 +1,8 @@
 use portable_pty::{Child, CommandBuilder, MasterPty, PtySize, native_pty_system};
+use serde::Serialize;
 use std::collections::HashMap;
 use std::io::{Read, Write};
+use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use tauri::{State, ipc::Channel};
 
@@ -65,12 +67,79 @@ const MATRIX_INIT: &str = r#"
   }
   "#;
 
-fn shell_command(program: &str) -> CommandBuilder {
+// Invite de commandes : même titre, sans compteur (le prompt de cmd n'en a pas).
+const CMD_INIT: &str = r"prompt $E]0;Matrix:CWD:0:$P$E\$P$G";
+
+// Git Bash : exécuté avant chaque prompt ; `pwd -W` donne le chemin Windows (C:/…).
+const BASH_INIT: &str = r#"__matrix_id=$((__matrix_id + 1)); __matrix_cwd=$(pwd -W); printf '\e]0;Matrix:CWD:%s:%s\a' "$__matrix_id" "${__matrix_cwd//\//\\}""#;
+
+/// Terminaux proposés. Le webview n'envoie qu'une de ces clés, jamais un programme.
+const SHELLS: &[(&str, &str)] = &[
+    ("pwsh", "PowerShell 7"),
+    ("powershell", "Windows PowerShell"),
+    ("cmd", "Invite de commandes"),
+    ("bash", "Git Bash"),
+];
+
+#[derive(Serialize)]
+pub struct ShellInfo {
+    key: &'static str,
+    label: &'static str,
+}
+
+/// Programme d'un terminal sur cet ordinateur, s'il est installé.
+fn locate(key: &str) -> Option<PathBuf> {
+    match key {
+        "pwsh" | "powershell" | "cmd" => in_path(key),
+        "bash" => git_bash(),
+        _ => None,
+    }
+}
+
+fn in_path(name: &str) -> Option<PathBuf> {
+    let paths = std::env::var_os("PATH")?;
+    std::env::split_paths(&paths)
+        .map(|dir| dir.join(name).with_extension("exe"))
+        // symlink_metadata : l'alias d'exécution du Microsoft Store (pwsh.exe)
+        // est un point d'analyse que `is_file` ne sait pas suivre.
+        .find(|path| path.symlink_metadata().is_ok())
+}
+
+// bin\bash.exe à la racine de Git (il prépare l'environnement MSYS), retrouvé depuis
+// git.exe (Git\cmd ou Git\mingw64\bin), sinon à l'emplacement d'installation par défaut.
+fn git_bash() -> Option<PathBuf> {
+    let git = in_path("git");
+    let default = std::env::var_os("ProgramFiles").map(|dir| PathBuf::from(dir).join("Git"));
+    git.iter()
+        .flat_map(|path| path.ancestors())
+        .map(Path::to_path_buf)
+        .chain(default)
+        .map(|dir| dir.join("bin").join("bash.exe"))
+        .find(|path| path.is_file())
+}
+
+fn shell_command(key: &str, program: &Path) -> CommandBuilder {
     let mut cmd = CommandBuilder::new(program);
-    cmd.args(["-NoLogo", "-NoExit", "-Command", MATRIX_INIT]);
+    match key {
+        "cmd" => cmd.args(["/K", CMD_INIT]),
+        "bash" => {
+            cmd.args(["--login", "-i"]);
+            cmd.env("PROMPT_COMMAND", BASH_INIT);
+        }
+        _ => cmd.args(["-NoLogo", "-NoExit", "-Command", MATRIX_INIT]),
+    }
     cmd.env("COLORTERM", "truecolor");
     cmd.env("TERM_PROGRAM", "Matrix");
     cmd
+}
+
+#[tauri::command]
+pub fn list_shells() -> Vec<ShellInfo> {
+    SHELLS
+        .iter()
+        .filter(|(key, _)| locate(key).is_some())
+        .map(|&(key, label)| ShellInfo { key, label })
+        .collect()
 }
 
 #[tauri::command]
@@ -78,6 +147,7 @@ pub fn start_terminal(
     state: State<'_, TerminalState>,
     cols: u16,
     rows: u16,
+    shell: Option<String>,
     output: Channel<Vec<u8>>,
 ) -> Result<u32, String> {
     let pair = native_pty_system()
@@ -86,12 +156,27 @@ pub fn start_terminal(
     let mut reader = pair.master.try_clone_reader().map_err(|e| e.to_string())?;
     let input = pair.master.take_writer().map_err(|e| e.to_string())?;
 
-    // PowerShell 7 comme Windows Terminal, sinon Windows PowerShell 5.1.
-    let child = pair
-        .slave
-        .spawn_command(shell_command("pwsh.exe"))
-        .or_else(|_| pair.slave.spawn_command(shell_command("powershell.exe")))
-        .map_err(|e| e.to_string())?;
+    let child = match shell.as_deref() {
+        // Automatique : PowerShell 7 comme Windows Terminal, sinon Windows PowerShell 5.1.
+        None => pair
+            .slave
+            .spawn_command(shell_command("pwsh", Path::new("pwsh.exe")))
+            .or_else(|_| {
+                let program = Path::new("powershell.exe");
+                pair.slave.spawn_command(shell_command("powershell", program))
+            }),
+        Some(key) => {
+            let (_, label) = SHELLS
+                .iter()
+                .find(|(known, _)| *known == key)
+                .ok_or("Terminal inconnu.")?;
+            let program = locate(key).ok_or_else(|| {
+                format!("{label} est introuvable sur cet ordinateur : choisissez un autre terminal dans les paramètres.")
+            })?;
+            pair.slave.spawn_command(shell_command(key, &program))
+        }
+    }
+    .map_err(|e| e.to_string())?;
     drop(pair.slave);
 
     // ponytail: un rechargement du webview laisse ses sessions ouvertes jusqu'à la
@@ -173,14 +258,15 @@ pub fn close_terminal(state: State<'_, TerminalState>, id: u32) -> Result<(), St
 mod tests {
     use super::*;
 
-    // Dépend du profil PowerShell local : `cargo test -- --ignored`.
-    #[test]
-    #[ignore]
-    fn the_cwd_signal_survives_the_user_profile_prompt() {
+    // Le premier titre Matrix:CWD:<n°>: émis par le terminal, en 30 s au plus.
+    fn first_cwd_signal(key: &str, program: &Path, expected: &'static [u8]) {
         let pair = native_pty_system().openpty(size(120, 30)).unwrap();
         let mut reader = pair.master.try_clone_reader().unwrap();
         let mut writer = pair.master.take_writer().unwrap();
-        let mut child = pair.slave.spawn_command(shell_command("pwsh.exe")).unwrap();
+        let mut child = pair
+            .slave
+            .spawn_command(shell_command(key, program))
+            .unwrap();
 
         let (found, seen) = std::sync::mpsc::channel();
         std::thread::spawn(move || {
@@ -195,7 +281,7 @@ mod tests {
                 if buf[..n].windows(4).any(|w| w == b"\x1b[6n") {
                     let _ = writer.write_all(b"\x1b[1;1R");
                 }
-                if all.windows(13).any(|w| w == b"Matrix:CWD:1:") {
+                if all.windows(expected.len()).any(|w| w == expected) {
                     let _ = found.send(());
                     break;
                 }
@@ -205,5 +291,34 @@ mod tests {
         let result = seen.recv_timeout(std::time::Duration::from_secs(30));
         let _ = child.kill();
         result.expect("Le titre Matrix:CWD n'est jamais arrivé");
+    }
+
+    // Dépend du profil PowerShell local : `cargo test -- --ignored`.
+    #[test]
+    #[ignore]
+    fn the_cwd_signal_survives_the_user_profile_prompt() {
+        first_cwd_signal("pwsh", Path::new("pwsh.exe"), b"Matrix:CWD:1:");
+    }
+
+    #[test]
+    fn cmd_reports_its_directory() {
+        let program = locate("cmd").expect("cmd.exe absent du PATH");
+        first_cwd_signal("cmd", &program, b"Matrix:CWD:0:");
+    }
+
+    // Dépend de Git for Windows : `cargo test -- --ignored`.
+    #[test]
+    #[ignore]
+    fn git_bash_reports_its_windows_directory() {
+        let program = locate("bash").expect("Git Bash introuvable");
+        // Chemin Windows à barres obliques inverses (C:\…), comme PowerShell.
+        first_cwd_signal("bash", &program, br"Matrix:CWD:1:C:\");
+    }
+
+    #[test]
+    fn only_known_shells_are_located() {
+        assert!(locate("cmd").is_some());
+        assert!(locate("calc").is_none());
+        assert!(list_shells().iter().any(|shell| shell.key == "cmd"));
     }
 }
