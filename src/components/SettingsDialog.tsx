@@ -6,14 +6,17 @@ import {
   CURSOR_BLINK,
   CURSOR_STYLE,
   CURSOR_STYLES,
+  FONT_WEIGHTS,
   GIT_DECORATIONS,
   HIDE_HIDDEN_FILES,
   SCREEN_READER_MODE,
   TERMINAL_FONT_FAMILY,
+  TERMINAL_FONT_WEIGHT,
   useBooleanSetting,
   useChoiceSetting,
   useTextSetting,
   type CursorStyle,
+  type FontWeight,
 } from '../utils/settings';
 import { ZOOM_MAX, ZOOM_MIN, ZOOM_STEP, applyZoom, readZoom } from '../utils/zoom';
 
@@ -235,6 +238,7 @@ function TerminalSetting() {
         />
         <CursorStyleRow />
         <FontFamilyRow />
+        <FontWeightRow />
       </div>
     </section>
   );
@@ -316,6 +320,44 @@ function FontFamilyRow() {
         onKeyDown={event => { if (event.key === 'Enter') commit(event.currentTarget.value); }}
         className="w-64 shrink-0 rounded-md border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-slate-100 placeholder:text-slate-500 focus:border-sky-500 focus:outline-none"
       />
+    </label>
+  );
+}
+
+const FONT_WEIGHT_LABELS: Record<FontWeight, string> = {
+  100: 'Très fin',
+  200: 'Extra-fin',
+  300: 'Fin',
+  400: 'Normal',
+  500: 'Moyen',
+  600: 'Demi-gras',
+  700: 'Gras',
+  800: 'Extra-gras',
+  900: 'Noir',
+};
+
+function FontWeightRow() {
+  const [fontWeight, setFontWeight] = useChoiceSetting(TERMINAL_FONT_WEIGHT, FONT_WEIGHTS, '400');
+
+  return (
+    <label className="flex items-center justify-between gap-4">
+      <span>
+        <span className="text-slate-200">Graisse de la police</span>
+        <span id="font-weight-hint" className="mt-1 block text-slate-400">
+          Épaisseur du texte ; sans effet si la police n'existe pas dans cette graisse.
+        </span>
+      </span>
+      {/* Liste native : clavier et lecteurs d'écran ; color-scheme sombre pour le menu déroulant. */}
+      <select
+        value={fontWeight}
+        onChange={event => setFontWeight(event.target.value as FontWeight)}
+        aria-describedby="font-weight-hint"
+        className="w-64 shrink-0 cursor-pointer rounded-md border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-slate-100 [color-scheme:dark] focus:border-sky-500 focus:outline-none"
+      >
+        {FONT_WEIGHTS.map(value => (
+          <option key={value} value={value}>{value} · {FONT_WEIGHT_LABELS[value]}</option>
+        ))}
+      </select>
     </label>
   );
 }

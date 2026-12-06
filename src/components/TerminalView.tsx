@@ -9,8 +9,10 @@ import {
   CURSOR_BLINK,
   CURSOR_STYLE,
   CURSOR_STYLES,
+  FONT_WEIGHTS,
   SCREEN_READER_MODE,
   TERMINAL_FONT_FAMILY,
+  TERMINAL_FONT_WEIGHT,
   useBooleanSetting,
   useChoiceSetting,
   useTextSetting,
@@ -70,6 +72,7 @@ export default function TerminalView({ active, onCwd, onExit, registerInput }: T
   const [cursorBlink] = useBooleanSetting(CURSOR_BLINK, true);
   const [cursorStyle] = useChoiceSetting(CURSOR_STYLE, CURSOR_STYLES, 'bar');
   const [fontFamily] = useTextSetting(TERMINAL_FONT_FAMILY);
+  const [fontWeight] = useChoiceSetting(TERMINAL_FONT_WEIGHT, FONT_WEIGHTS, '400');
 
   useEffect(() => {
     const element = host.current;
@@ -79,6 +82,7 @@ export default function TerminalView({ active, onCwd, onExit, registerInput }: T
       cursorBlink,
       cursorStyle,
       fontFamily: fontStack(fontFamily),
+      fontWeight,
       fontSize: 14,
       theme: TERMINAL_THEME,
       screenReaderMode: screenReader,
@@ -213,15 +217,16 @@ export default function TerminalView({ active, onCwd, onExit, registerInput }: T
     term.options.cursorStyle = cursorStyle;
   }, [screenReader, cursorBlink, cursorStyle]);
 
-  // Nouvelle police = nouvelle taille de cellule : recalculer colonnes et lignes,
+  // Nouvelle police ou graisse = cellule mesurée à nouveau : recalculer colonnes et lignes,
   // sauf onglet caché (0 px) ; le ResizeObserver s'en chargera à son affichage.
   useEffect(() => {
     const term = terminal.current;
     const family = fontStack(fontFamily);
-    if (!term || term.options.fontFamily === family) return;
+    if (!term || (term.options.fontFamily === family && term.options.fontWeight === fontWeight)) return;
     term.options.fontFamily = family;
+    term.options.fontWeight = fontWeight;
     if (host.current && host.current.clientWidth > 0) fitter.current?.fit();
-  }, [fontFamily]);
+  }, [fontFamily, fontWeight]);
 
   return (
     <div

@@ -20,6 +20,11 @@ export type CursorStyle = (typeof CURSOR_STYLES)[number];
 /** Police du terminal saisie par l'utilisateur ; vide = police par défaut. */
 export const TERMINAL_FONT_FAMILY = 'matrix.terminal.fontFamily';
 
+/** Graisse du texte du terminal (CSS font-weight). */
+export const TERMINAL_FONT_WEIGHT = 'matrix.terminal.fontWeight';
+export const FONT_WEIGHTS = ['100', '200', '300', '400', '500', '600', '700', '800', '900'] as const;
+export type FontWeight = (typeof FONT_WEIGHTS)[number];
+
 // Prévenir les composants qui lisent un réglage quand un autre le modifie.
 const CHANGE_EVENT = 'matrix-setting-change';
 
