@@ -49,6 +49,7 @@ Avant de déclarer une tâche finie : `pnpm build` et `cargo test` passent.
 src-tauri/src/
   lib.rs        Builder Tauri, enregistrement des commandes, resolve_local_path (garde-fou des chemins)
   terminal.rs   Sessions PTY PowerShell par id (une par onglet) : start/write/resize/close_terminal, toutes fermées à la destruction de la fenêtre
+  lsp.rs        Serveurs de langage de l'utilisateur (liste fermée, cherchés dans le PATH), racine du projet, cadrage Content-Length
   explorer.rs   list_directory : dossiers d'abord, puis tri par nom
   editor.rs     read_text_file / save_text_file (limite 2 Mio, UTF-8, sans octet nul, écriture atomique)
 src-tauri/tests/powershell_pty.rs   test d'intégration PTY (Windows)
@@ -79,6 +80,10 @@ src/
 | `save_project_file` | `path, expected, replacement` | `()` |
 | `create_project_file` | `parent, name` | `()` (refus si le nom existe) |
 | `create_project_directory` | `parent, name` | `()` (refus si le nom existe) |
+| `language_server_root` | `language, path` | `String` (dossier du projet du fichier) |
+| `start_language_server` | `language, root, output: Channel<String>` | `u32` (id ; message `""` = serveur arrêté) |
+| `write_language_server` | `id, message` | `()` |
+| `stop_language_server` | `id` | `()` |
 | `search_project_entries` | `root, query` | `{ hits: { name, path, isDir }[], truncated }` (async, thread dédié) |
 
 Toute nouvelle commande : déclarée dans `generate_handler!` de `lib.rs`, arguments en camelCase côté TS,
@@ -103,6 +108,8 @@ erreurs `Result<T, String>` avec un **message en français lisible par l'utilisa
 - **Sauvegarde automatique** suspendue après une erreur jusqu'à une action explicite.
 
 ## Sécurité (non négociable)
+
+- Serveurs de langage : le webview n'envoie qu'une **clé** de `SERVERS` (`lsp.rs`), jamais un programme ni des arguments.
 
 - Tout chemin venant du webview passe par **`resolve_local_path`** : chemin Windows local absolu (lecteur),
   pas de `..`, pas de chemin réseau, puis `canonicalize`. Ne jamais ajouter une commande disque qui le contourne.
