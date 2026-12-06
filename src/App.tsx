@@ -15,6 +15,15 @@ import { useActiveTheme, useApplyTheme } from './utils/theme';
 
 import './App.css';
 
+/** Position de chaque volet (colonne x, rang y, tailles en %), dans l'ordre de leur clé. */
+function paneLayout(tab: Extract<WorkspaceTab, { kind: 'terminal' }>) {
+  return tab.columns
+    .flatMap((column, x) => column.panes.map((pane, y) => ({
+      pane, x, y, width: 100 / tab.columns.length, height: 100 / column.panes.length,
+    })))
+    .sort((a, b) => a.pane.key - b.pane.key);
+}
+
 export default function App() {
   const nextKey = useRef(2);
   useApplyTheme(useActiveTheme());
@@ -24,7 +33,7 @@ export default function App() {
   }, [panelOpacity]);
 
   const [tabs, setTabs] = useState<WorkspaceTab[]>([
-    { kind: 'terminal', key: 1, columns: [{ key: 1, panes: [{ key: 1, cwd: null, exited: false }] }], focus: 1 },
+    { kind: 'terminal', key: 1, columns: [{ panes: [{ key: 1, cwd: null, exited: false }] }], focus: 1 },
   ]);
   const [activeKey, setActiveKey] = useState<number | null>(1);
   const [lastTerminalKey, setLastTerminalKey] = useState<number | null>(1);
@@ -100,7 +109,7 @@ export default function App() {
 
   function newTerminalTab(): WorkspaceTab {
     const key = nextKey.current++;
-    return { kind: 'terminal', key, columns: [{ key, panes: [{ key, cwd: null, exited: false }] }], focus: key };
+    return { kind: 'terminal', key, columns: [{ panes: [{ key, cwd: null, exited: false }] }], focus: key };
   }
 
   // Nouveau volet à droite (nouvelle colonne) ou en bas (même colonne) du volet actif,
@@ -110,13 +119,12 @@ export default function App() {
   function splitPane(direction: 'right' | 'down') {
     if (activeTab?.kind !== 'terminal') return;
     const pane: TerminalPane = { key: nextKey.current++, cwd: null, exited: false };
-    const columnKey = nextKey.current++;
     setTabs(current => current.map(tab => {
       if (tab.key !== activeTab.key || tab.kind !== 'terminal') return tab;
       const at = tab.columns.findIndex(column => column.panes.some(other => other.key === tab.focus));
       const columns = [...tab.columns];
       if (direction === 'right') {
-        columns.splice(at + 1, 0, { key: columnKey, panes: [pane] });
+        columns.splice(at + 1, 0, { panes: [pane] });
       } else {
         const panes = [...columns[at].panes];
         panes.splice(panes.findIndex(other => other.key === tab.focus) + 1, 0, pane);
@@ -140,6 +148,30 @@ export default function App() {
   }
   useShortcutAction('focusPaneLeft', () => focusColumn(-1));
   useShortcutAction('focusPaneRight', () => focusColumn(1));
+
+  // Échange le volet actif avec son voisin (colonne voisine à la même hauteur, ou volet
+  // au-dessus / en dessous) ; il garde le focus. Rien au bord.
+  function swapPane(dx: number, dy: number) {
+    if (activeTab?.kind !== 'terminal') return;
+    const { focus } = activeTab;
+    const columns = activeTab.columns.map(column => [...column.panes]);
+    const x = columns.findIndex(panes => panes.some(pane => pane.key === focus));
+    const y = columns[x].findIndex(pane => pane.key === focus);
+    const tx = x + dx;
+    if (!columns[tx]) return;
+    const ty = dx ? Math.min(y, columns[tx].length - 1) : y + dy;
+    if (!columns[tx][ty]) return;
+    [columns[x][y], columns[tx][ty]] = [columns[tx][ty], columns[x][y]];
+    setTabs(current => current.map(tab => (
+      tab.key === activeTab.key && tab.kind === 'terminal'
+        ? { ...tab, columns: columns.map(panes => ({ panes })) }
+        : tab
+    )));
+  }
+  useShortcutAction('swapPaneLeft', () => swapPane(-1, 0));
+  useShortcutAction('swapPaneRight', () => swapPane(1, 0));
+  useShortcutAction('swapPaneUp', () => swapPane(0, -1));
+  useShortcutAction('swapPaneDown', () => swapPane(0, 1));
 
   // Fonctionnel (setTabs(prev => …)) : TerminalView ne lit ses rappels qu'au montage.
   function updatePane(tabKey: number, paneKey: number, patch: Partial<TerminalPane> & { focus?: true }) {
@@ -348,20 +380,16 @@ export default function App() {
               xterm.js ni PowerShell, et ne perd pas un brouillon non enregistré. */}
           <div className="grid min-h-0 min-w-0 flex-1 grid-rows-[minmax(0,1fr)] overflow-hidden rounded-lg border border-slate-700 bg-(--matrix-frame)">
             {tabs.map(tab => tab.kind === 'terminal' ? (
-              // Colonnes de largeurs égales, volets empilés de hauteurs égales ;
-              // le volet cliqué devient le volet actif.
-              <div
-                key={tab.key}
-                className={tab.key === activeKey
-                  ? 'grid min-h-0 min-w-0 auto-cols-[minmax(0,1fr)] grid-flow-col grid-rows-[minmax(0,1fr)] divide-x divide-slate-700'
-                  : 'hidden'}
-              >
-                {tab.columns.map(column => (
-                <div key={column.key} className="grid min-h-0 min-w-0 auto-rows-[minmax(0,1fr)] divide-y divide-slate-700">
-                {column.panes.map(pane => (
+              // Colonnes de largeurs égales, volets empilés de hauteurs égales ; le volet cliqué
+              // devient le volet actif. Volets frères, dans l'ordre de leur clé, placés en absolu :
+              // diviser ou échanger ne change ni leur parent ni leur ordre, donc ne recrée jamais
+              // un xterm et sa session.
+              <div key={tab.key} className={tab.key === activeKey ? 'relative min-h-0 min-w-0' : 'hidden'}>
+                {paneLayout(tab).map(({ pane, x, y, width, height }) => (
                   <div
                     key={pane.key}
-                    className="grid min-h-0 min-w-0 grid-rows-[minmax(0,1fr)]"
+                    className={`absolute grid grid-rows-[minmax(0,1fr)] border-slate-700 ${x > 0 ? 'border-l' : ''} ${y > 0 ? 'border-t' : ''}`}
+                    style={{ left: `${x * width}%`, top: `${y * height}%`, width: `${width}%`, height: `${height}%` }}
                     onFocus={() => { if (pane.key !== tab.focus) updatePane(tab.key, pane.key, { focus: true }); }}
                   >
                     <TerminalView
@@ -382,8 +410,6 @@ export default function App() {
                       }}
                     />
                   </div>
-                ))}
-                </div>
                 ))}
               </div>
             ) : (

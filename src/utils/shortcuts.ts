@@ -24,6 +24,10 @@ export const SHORTCUTS = [
   { id: 'splitPaneDown', category: 'panes', label: 'Diviser le terminal en bas', fallback: 'Ctrl+Shift+D' },
   { id: 'focusPaneLeft', category: 'panes', label: 'Volet de gauche', fallback: 'Alt+ArrowLeft' },
   { id: 'focusPaneRight', category: 'panes', label: 'Volet de droite', fallback: 'Alt+ArrowRight' },
+  { id: 'swapPaneLeft', category: 'panes', label: 'Échanger avec le volet de gauche', fallback: 'Ctrl+Alt+ArrowLeft' },
+  { id: 'swapPaneRight', category: 'panes', label: 'Échanger avec le volet de droite', fallback: 'Ctrl+Alt+ArrowRight' },
+  { id: 'swapPaneUp', category: 'panes', label: 'Échanger avec le volet du haut', fallback: 'Ctrl+Alt+ArrowUp' },
+  { id: 'swapPaneDown', category: 'panes', label: 'Échanger avec le volet du bas', fallback: 'Ctrl+Alt+ArrowDown' },
 ] as const;
 
 export type ShortcutId = (typeof SHORTCUTS)[number]['id'];

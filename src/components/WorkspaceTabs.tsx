@@ -9,8 +9,8 @@ import { FILE_DRAG_TYPE } from "../context/openFileContext";
 import { useShortcutAction } from "../utils/shortcuts";
 
 export type TerminalPane = { key: number; cwd: string | null; exited: boolean };
-/** Colonne de volets empilés ; `key` stable : un volet ne change jamais de parent React. */
-export type PaneColumn = { key: number; panes: TerminalPane[] };
+/** Colonne de volets empilés, de haut en bas. */
+export type PaneColumn = { panes: TerminalPane[] };
 type TerminalTab = Extract<WorkspaceTab, { kind: 'terminal' }>;
 
 /** Volets d'un onglet de terminal, colonne par colonne, de haut en bas. */
