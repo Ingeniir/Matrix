@@ -128,6 +128,19 @@ export default function App() {
   useShortcutAction('splitPaneRight', () => splitPane('right'));
   useShortcutAction('splitPaneDown', () => splitPane('down'));
 
+  // Volet de la colonne voisine, à la même hauteur (ou le plus proche) ; rien au bord.
+  function focusColumn(step: number) {
+    if (activeTab?.kind !== 'terminal') return;
+    const { columns, focus } = activeTab;
+    const at = columns.findIndex(column => column.panes.some(pane => pane.key === focus));
+    const target = columns[at + step];
+    if (!target) return;
+    const row = columns[at].panes.findIndex(pane => pane.key === focus);
+    updatePane(activeTab.key, target.panes[Math.min(row, target.panes.length - 1)].key, { focus: true });
+  }
+  useShortcutAction('focusPaneLeft', () => focusColumn(-1));
+  useShortcutAction('focusPaneRight', () => focusColumn(1));
+
   // Fonctionnel (setTabs(prev => …)) : TerminalView ne lit ses rappels qu'au montage.
   function updatePane(tabKey: number, paneKey: number, patch: Partial<TerminalPane> & { focus?: true }) {
     setTabs(current => current.map(tab => {
