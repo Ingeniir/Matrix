@@ -1,6 +1,7 @@
 mod editor;
 mod explorer;
 mod git;
+mod lsp;
 mod terminal;
 use tauri::Manager;
 
@@ -9,9 +10,11 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
         .manage(terminal::TerminalState::default())
+        .manage(lsp::LanguageServerState::default())
         .on_window_event(|window, event| {
             if window.label() == "main" && matches!(event, tauri::WindowEvent::Destroyed) {
                 window.state::<terminal::TerminalState>().close();
+                window.state::<lsp::LanguageServerState>().close();
             }
         })
         .invoke_handler(tauri::generate_handler![
@@ -19,6 +22,10 @@ pub fn run() {
             terminal::write_terminal,
             terminal::resize_terminal,
             terminal::close_terminal,
+            lsp::language_server_root,
+            lsp::start_language_server,
+            lsp::write_language_server,
+            lsp::stop_language_server,
             get_current_git_branch,
             get_is_git_repository,
             get_git_changes,

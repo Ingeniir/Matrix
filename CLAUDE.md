@@ -26,7 +26,8 @@ Cible actuelle : **Windows uniquement** (PowerShell, chemins `C:\…`).
 | Frontend | React 19, TypeScript 6, Vite 8 (port fixe 1420) |
 | Style | Tailwind CSS v4 via `@tailwindcss/vite` (pas de `tailwind.config`, juste `@import "tailwindcss"` dans `App.css`) |
 | Terminal | `@xterm/xterm` + `@xterm/addon-fit` |
-| Éditeur | `@uiw/react-codemirror` + `@codemirror/language-data` (~140 langages chargés à la demande) |
+| Éditeur | `@uiw/react-codemirror` + `@codemirror/language-data` (~140 langages chargés à la demande), thème `@catppuccin/codemirror` (Mocha, fond de l'app conservé) |
+| LSP | `@codemirror/lsp-client` (complétion, survol, diagnostics, signature) ↔ serveurs installés par l'utilisateur |
 | Icônes | `@iconify/react`, `@iconify-json/*`, `find-file-icon` |
 | Paquets | **pnpm** |
 
@@ -49,6 +50,7 @@ Avant de déclarer une tâche finie : `pnpm build` et `cargo test` passent.
 src-tauri/src/
   lib.rs        Builder Tauri, enregistrement des commandes, resolve_local_path (garde-fou des chemins)
   terminal.rs   Sessions PTY PowerShell par id (une par onglet) : start/write/resize/close_terminal, toutes fermées à la destruction de la fenêtre
+  lsp.rs        Serveurs de langage de l'utilisateur (liste fermée, cherchés dans le PATH), racine du projet, cadrage Content-Length
   explorer.rs   list_directory : dossiers d'abord, puis tri par nom
   editor.rs     read_text_file / save_text_file (limite 2 Mio, UTF-8, sans octet nul, écriture atomique)
 src-tauri/tests/powershell_pty.rs   test d'intégration PTY (Windows)
@@ -61,6 +63,7 @@ src/
   components/ExplorerSidebar.tsx  Arborescence repliable, rechargée à chaque révision
   components/FilePreview.tsx      Éditeur CodeMirror, sauvegarde auto (1 s) + Ctrl+S
   context/openFileContext.ts      Contexte pour demander l'ouverture d'un fichier
+  utils/languageServer.ts         Fichier → serveur de langage (un par langage et projet), transport Channel, URI façon VS Code
   utils/editorLanguages.ts        Nom de fichier → langage CodeMirror (importé à la demande), détection de l'indentation
   types/explorer.ts               Type ExplorerEntry (miroir du struct Rust)
   ExplorerIcon.tsx                Icône selon nom/type
@@ -79,6 +82,10 @@ src/
 | `save_project_file` | `path, expected, replacement` | `()` |
 | `create_project_file` | `parent, name` | `()` (refus si le nom existe) |
 | `create_project_directory` | `parent, name` | `()` (refus si le nom existe) |
+| `language_server_root` | `language, path` | `String` (dossier du projet du fichier) |
+| `start_language_server` | `language, root, output: Channel<String>` | `u32` (id ; message `""` = serveur arrêté) |
+| `write_language_server` | `id, message` | `()` |
+| `stop_language_server` | `id` | `()` |
 | `search_project_entries` | `root, query` | `{ hits: { name, path, isDir }[], truncated }` (async, thread dédié) |
 
 Toute nouvelle commande : déclarée dans `generate_handler!` de `lib.rs`, arguments en camelCase côté TS,
@@ -109,6 +116,8 @@ erreurs `Result<T, String>` avec un **message en français lisible par l'utilisa
 - Périmètre : **tout le disque local**, comme le PowerShell de l'utilisateur (choix explicite pour suivre le `cd`).
   Conséquence : du code exécuté dans le webview peut lire/écrire n'importe quel fichier de l'utilisateur.
   D'où la CSP à poser et l'interdiction de charger du contenu distant ou d'injecter du HTML non fiable.
+- Serveurs de langage : le webview n'envoie qu'une **clé** de `SERVERS` (`lsp.rs`), jamais un programme ni des arguments.
+  Le Markdown des survols passe par `sanitizeHTML` (`languageServer.ts`) avant d'être affiché.
 - Capabilities (`src-tauri/capabilities/default.json`) au strict minimum ; justifier toute permission ajoutée.
 - `csp: null` dans `tauri.conf.json` : ne pas charger de contenu distant ; poser une CSP avant toute release.
 - Pas de `unwrap()`/`expect()` sur des données venant du webview ou du disque dans les commandes.
