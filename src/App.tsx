@@ -26,6 +26,9 @@ function paneLayout(tab: Extract<WorkspaceTab, { kind: 'terminal' }>) {
     .sort((a, b) => a.pane.key - b.pane.key);
 }
 
+/** Dernier dossier courant d'un terminal, repris au prochain lancement. */
+const LAST_CWD = 'matrix.lastCwd';
+
 export default function App() {
   const nextKey = useRef(2);
   useApplyTheme(useActiveTheme());
@@ -34,8 +37,9 @@ export default function App() {
     document.documentElement.style.setProperty('--matrix-panel-opacity', `${panelOpacity}%`);
   }, [panelOpacity]);
 
-  const [tabs, setTabs] = useState<WorkspaceTab[]>([
-    { kind: 'terminal', key: 1, columns: [{ panes: [{ key: 1, cwd: null, exited: false }] }], focus: 1 },
+  // Le premier terminal reprend le dernier dossier de la session précédente.
+  const [tabs, setTabs] = useState<WorkspaceTab[]>(() => [
+    { kind: 'terminal', key: 1, columns: [{ panes: [{ key: 1, cwd: localStorage.getItem(LAST_CWD), exited: false }] }], focus: 1 },
   ]);
   const [activeKey, setActiveKey] = useState<number | null>(1);
   const [lastTerminalKey, setLastTerminalKey] = useState<number | null>(1);
@@ -441,8 +445,10 @@ export default function App() {
                     <TerminalView
                       active={tab.key === activeKey}
                       focused={pane.key === tab.focus}
+                      startCwd={pane.cwd}
                       onCwd={path => {
                         updatePane(tab.key, pane.key, { cwd: path });
+                        if (path) localStorage.setItem(LAST_CWD, path);
                         setRevision(value => value + 1);
                       }}
                       onExit={() => updatePane(tab.key, pane.key, { exited: true })}

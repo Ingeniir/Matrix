@@ -118,8 +118,21 @@ fn git_bash() -> Option<PathBuf> {
         .find(|path| path.is_file())
 }
 
-fn shell_command(key: &str, program: &Path) -> CommandBuilder {
+/// Dossier de départ demandé par le webview, s'il est valide et existe encore ; sinon None
+/// (dossier de l'utilisateur). Chemin validé tel quel : les shells gèrent mal la forme \\?\.
+fn start_dir(cwd: Option<String>) -> Option<PathBuf> {
+    let cwd = cwd?;
+    crate::resolve_local_path(cwd.clone())
+        .ok()
+        .filter(|dir| dir.is_dir())
+        .map(|_| PathBuf::from(cwd))
+}
+
+fn shell_command(key: &str, program: &Path, dir: Option<&Path>) -> CommandBuilder {
     let mut cmd = CommandBuilder::new(program);
+    if let Some(dir) = dir {
+        cmd.cwd(dir);
+    }
     match key {
         "cmd" => cmd.args(["/K", CMD_INIT]),
         "bash" => {
@@ -148,8 +161,11 @@ pub fn start_terminal(
     cols: u16,
     rows: u16,
     shell: Option<String>,
+    cwd: Option<String>,
     output: Channel<Vec<u8>>,
 ) -> Result<u32, String> {
+    let dir = start_dir(cwd);
+    let dir = dir.as_deref();
     let pair = native_pty_system()
         .openpty(size(cols, rows))
         .map_err(|e| e.to_string())?;
@@ -160,10 +176,10 @@ pub fn start_terminal(
         // Automatique : PowerShell 7 comme Windows Terminal, sinon Windows PowerShell 5.1.
         None => pair
             .slave
-            .spawn_command(shell_command("pwsh", Path::new("pwsh.exe")))
+            .spawn_command(shell_command("pwsh", Path::new("pwsh.exe"), dir))
             .or_else(|_| {
                 let program = Path::new("powershell.exe");
-                pair.slave.spawn_command(shell_command("powershell", program))
+                pair.slave.spawn_command(shell_command("powershell", program, dir))
             }),
         Some(key) => {
             let (_, label) = SHELLS
@@ -173,7 +189,7 @@ pub fn start_terminal(
             let program = locate(key).ok_or_else(|| {
                 format!("{label} est introuvable sur cet ordinateur : choisissez un autre terminal dans les paramètres.")
             })?;
-            pair.slave.spawn_command(shell_command(key, &program))
+            pair.slave.spawn_command(shell_command(key, &program, dir))
         }
     }
     .map_err(|e| e.to_string())?;
@@ -258,6 +274,25 @@ pub fn close_terminal(state: State<'_, TerminalState>, id: u32) -> Result<(), St
 mod tests {
     use super::*;
 
+    #[test]
+    fn starts_in_the_last_folder_only_if_it_still_exists() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().to_string_lossy().into_owned();
+        assert_eq!(start_dir(Some(path.clone())), Some(PathBuf::from(&path)));
+
+        let file = dir.path().join("notes.txt");
+        std::fs::write(&file, "").unwrap();
+        assert_eq!(start_dir(Some(file.to_string_lossy().into_owned())), None);
+        assert_eq!(
+            start_dir(Some(
+                dir.path().join("supprimé").to_string_lossy().into_owned()
+            )),
+            None
+        );
+        assert_eq!(start_dir(Some(r"\\serveur\partage".into())), None);
+        assert_eq!(start_dir(None), None);
+    }
+
     // Le premier titre Matrix:CWD:<n°>: émis par le terminal, en 30 s au plus.
     fn first_cwd_signal(key: &str, program: &Path, expected: &'static [u8]) {
         let pair = native_pty_system().openpty(size(120, 30)).unwrap();
@@ -265,7 +300,7 @@ mod tests {
         let mut writer = pair.master.take_writer().unwrap();
         let mut child = pair
             .slave
-            .spawn_command(shell_command(key, program))
+            .spawn_command(shell_command(key, program, None))
             .unwrap();
 
         let (found, seen) = std::sync::mpsc::channel();
