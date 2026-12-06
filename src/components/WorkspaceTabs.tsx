@@ -4,9 +4,10 @@ import { Fragment, useEffect, useRef, useState, type DragEvent } from "react";
 import ExplorerIcon from "../ExplorerIcon";
 import WindowControls from "./WindowControls";
 import SettingsDialog from "./SettingsDialog";
+import CommandPalette from "./CommandPalette";
 import { Modal } from "../ui/Modal";
 import { FILE_DRAG_TYPE } from "../context/openFileContext";
-import { useShortcutAction } from "../utils/shortcuts";
+import { runCommand, useShortcutAction, type ShortcutId } from "../utils/shortcuts";
 
 export type TerminalPane = { key: number; cwd: string | null; exited: boolean };
 /** Colonne de volets empilés, de haut en bas. */
@@ -41,6 +42,8 @@ type WorkspaceTabsProps = {
   cwd: string | null;
   /** Crée le fichier `name` dans le dossier courant ; rejette avec un message à afficher. */
   onNewFile: (name: string) => Promise<void>;
+  /** Ouvre un fichier choisi dans la palette. */
+  onOpenFile: (path: string) => void;
   /** Cherche dans l'onglet affiché ; false si rien ne correspond. */
   onFind: (query: string, backwards: boolean, incremental: boolean) => boolean;
   /** Fin de recherche (Échap) : le clavier revient à l'onglet affiché. */
@@ -79,11 +82,26 @@ function labelOf(tab: WorkspaceTab) {
 
 // Barre d'onglets façon VS Code : terminaux et fichiers ouverts, une croix pour
 // fermer, et « + » qui ouvre un menu (popover natif, ancré au bouton).
-export default function WorkspaceTabs({ tabs, activeKey, onSelect, onClose, onAddTerminal, onDropFile, cwd, onNewFile, onFind, onFindDone }: WorkspaceTabsProps) {
+export default function WorkspaceTabs({ tabs, activeKey, onSelect, onClose, onAddTerminal, onDropFile, cwd, onNewFile, onOpenFile, onFind, onFindDone }: WorkspaceTabsProps) {
   // Position d'insertion affichée pendant un glisser-déposer, null sinon.
   const [dropIndex, setDropIndex] = useState<number | null>(null);
   const [newFileOpen, setNewFileOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+
+  // Palette de commandes : retient le focus d'avant pour le rendre avant de lancer la commande
+  // (« Effacer le terminal », « Aller à l'explorateur »… dépendent de lui).
+  const [paletteOpen, setPaletteOpen] = useState(false);
+  const focusBeforePalette = useRef<Element | null>(null);
+  useShortcutAction('commandPalette', () => {
+    focusBeforePalette.current = document.activeElement;
+    setPaletteOpen(true);
+  });
+  function closePalette(command?: ShortcutId) {
+    setPaletteOpen(false);
+    const previous = focusBeforePalette.current;
+    if (previous instanceof HTMLElement && previous.isConnected) previous.focus();
+    if (command) requestAnimationFrame(() => runCommand(command));
+  }
 
   // Recherche dans l'onglet affiché : Ctrl+F place le clavier dans le champ.
   const findInput = useRef<HTMLInputElement>(null);
@@ -314,6 +332,7 @@ export default function WorkspaceTabs({ tabs, activeKey, onSelect, onClose, onAd
     </nav>
 
     {settingsOpen && <SettingsDialog onClose={() => setSettingsOpen(false)} />}
+    {paletteOpen && <CommandPalette root={cwd} onClose={closePalette} onOpenFile={onOpenFile} />}
     {switcher !== null && (
       <TabSwitcher
         tabs={tabs}

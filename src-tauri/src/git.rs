@@ -14,6 +14,14 @@ pub(crate) fn is_git_repository(path: &Path) -> Result<bool, String> {
     }
 }
 
+/// Racine du dépôt (dossier de travail) contenant `path`, None hors dépôt ou dépôt nu.
+/// Séparateurs Windows, sans barre finale : comparable aux chemins de l'explorateur.
+pub(crate) fn work_root(path: &Path) -> Option<String> {
+    let repo = Repository::discover(path).ok()?;
+    let root = repo.workdir()?.to_string_lossy().replace('/', "\\");
+    Some(root.trim_end_matches('\\').to_string())
+}
+
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct GitBranch {
@@ -433,6 +441,21 @@ mod tests {
                 "{bad} devrait être refusé"
             );
         }
+    }
+
+    #[test]
+    fn finds_the_repository_root_from_a_subfolder() {
+        let dir = tempfile::tempdir().unwrap();
+        Repository::init(dir.path()).unwrap();
+        let sub = dir.path().join("src").join("deep");
+        std::fs::create_dir_all(&sub).unwrap();
+
+        let root = work_root(&sub).expect("racine du dépôt");
+        assert!(!root.ends_with('\\') && !root.contains('/'), "{root}");
+        assert_eq!(
+            Path::new(&root).canonicalize().unwrap(),
+            dir.path().canonicalize().unwrap()
+        );
     }
 
     #[test]
