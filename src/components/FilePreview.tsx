@@ -9,6 +9,7 @@ import type { ExplorerEntry } from '../types/explorer';
 import { detectIndent, findLanguage } from '../utils/editorLanguages';
 import { languageServerFor } from '../utils/languageServer';
 import {
+  EDITOR_AUTO_SAVE,
   EDITOR_FONT_SIZE,
   EDITOR_FONT_SIZES,
   EDITOR_VIM_MODE,
@@ -259,6 +260,7 @@ export default function FilePreview({ path, active, revision, onDirtyChange, onC
   const font = useMemo(() => fontTheme(Number(fontSize)), [fontSize]);
   const [vimMode] = useBooleanSetting(EDITOR_VIM_MODE, false);
   const [wordWrap] = useBooleanSetting(EDITOR_WORD_WRAP, false);
+  const [autoSave] = useBooleanSetting(EDITOR_AUTO_SAVE, true);
   // Rempli après la définition de `save` ; lu par les commandes « : » au moment de l'appel.
   const vimRef = useRef<VimActions>({ save: async () => false, close: () => {} });
   // Référence stable : un nouveau tableau à chaque rendu reconfigurerait l'éditeur à chaque frappe.
@@ -389,14 +391,14 @@ export default function FilePreview({ path, active, revision, onDirtyChange, onC
   }
 
   useEffect(() => {
-    if (!dirty || saving || saveError !== null || missing) return;
+    if (!autoSave || !dirty || saving || saveError !== null || missing) return;
 
     const timer = window.setTimeout(() => {
       void save();
     }, 1000);
 
     return () => window.clearTimeout(timer);
-  }, [dirty, saving, saveError, missing, save]);
+  }, [autoSave, dirty, saving, saveError, missing, save]);
 
   return (
     <section aria-label="Aperçu du fichier" className="flex min-h-0 flex-col" onKeyDownCapture={event => {

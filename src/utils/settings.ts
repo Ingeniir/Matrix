@@ -53,6 +53,9 @@ export const EDITOR_VIM_MODE = 'matrix.editor.vimMode';
 /** Retour à la ligne automatique des lignes trop longues dans l'éditeur. */
 export const EDITOR_WORD_WRAP = 'matrix.editor.wordWrap';
 
+/** Enregistrer un fichier modifié après une seconde d'inactivité. */
+export const EDITOR_AUTO_SAVE = 'matrix.editor.autoSave';
+
 // Prévenir les composants qui lisent un réglage quand un autre le modifie.
 const CHANGE_EVENT = 'matrix-setting-change';
 

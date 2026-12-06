@@ -8,6 +8,7 @@ import {
   CURSOR_BLINK,
   CURSOR_STYLE,
   CURSOR_STYLES,
+  EDITOR_AUTO_SAVE,
   EDITOR_FONT_SIZE,
   EDITOR_FONT_SIZES,
   EDITOR_VIM_MODE,
@@ -123,6 +124,7 @@ export default function SettingsDialog({ onClose }: { onClose: () => void }) {
           <>
             <EditorAppearanceSetting />
             <EditorEditingSetting />
+            <EditorSavingSetting />
           </>
         ) : (
           <p className="m-auto text-slate-400">Aucun paramètre « {section.label} » pour l'instant.</p>
@@ -594,6 +596,26 @@ function EditorEditingSetting() {
           hint="Coupe à l'affichage les lignes plus larges que l'éditeur, sans modifier le fichier."
           checked={wordWrap}
           onChange={setWordWrap}
+        />
+      </div>
+    </section>
+  );
+}
+
+function EditorSavingSetting() {
+  const [autoSave, setAutoSave] = useBooleanSetting(EDITOR_AUTO_SAVE, true);
+
+  return (
+    <section aria-labelledby="editor-saving-title">
+      <h3 id="editor-saving-title" className="font-medium text-slate-100">Enregistrement</h3>
+
+      <div className="mt-3 flex flex-col gap-4">
+        <SwitchRow
+          id="auto-save"
+          label="Enregistrement automatique"
+          hint="Enregistre le fichier une seconde après la dernière modification. Désactivé : Ctrl+S (ou :w en mode Vim)."
+          checked={autoSave}
+          onChange={setAutoSave}
         />
       </div>
     </section>
