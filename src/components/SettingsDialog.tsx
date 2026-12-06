@@ -53,7 +53,7 @@ import {
 import { readBackgroundImage, setBackgroundImage } from '../utils/backgroundImage';
 import { DEFAULT_EDITOR_THEME, EDITOR_THEMES, EDITOR_THEME_KEYS } from '../utils/editorThemes';
 import { applyMica, readMica } from '../utils/mica';
-import { SHORTCUTS, shortcutFromEvent, useShortcut, type ShortcutId } from '../utils/shortcuts';
+import { RECORDING_ATTRIBUTE, SHORTCUTS, shortcutFromEvent, useShortcut, type ShortcutId } from '../utils/shortcuts';
 import {
   BUILTIN_THEMES,
   CUSTOM_THEMES,
@@ -1638,6 +1638,7 @@ function ShortcutRow({ id, label }: { id: ShortcutId; label: string }) {
           aria-describedby={`shortcut-${id}-value`}
           onClick={() => setRecording(true)}
           onKeyDown={record}
+          {...{ [RECORDING_ATTRIBUTE]: recording ? '' : undefined }}
           onBlur={() => setRecording(false)}
           className={`min-w-28 rounded-md border px-2.5 py-1 text-center font-mono text-xs ${
             recording ? 'border-sky-500 text-sky-200' : 'border-slate-700 text-slate-300 hover:border-slate-500'

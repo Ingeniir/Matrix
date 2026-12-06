@@ -6,6 +6,7 @@ import WindowControls from "./WindowControls";
 import SettingsDialog from "./SettingsDialog";
 import { Modal } from "../ui/Modal";
 import { FILE_DRAG_TYPE } from "../context/openFileContext";
+import { useShortcutAction } from "../utils/shortcuts";
 
 export type WorkspaceTab =
   | { kind: 'terminal'; key: number; cwd: string | null; exited: boolean }
@@ -61,6 +62,7 @@ export default function WorkspaceTabs({ tabs, activeKey, onSelect, onClose, onAd
   const [dropIndex, setDropIndex] = useState<number | null>(null);
   const [newFileOpen, setNewFileOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  useShortcutAction('openSettings', () => setSettingsOpen(true));
   const [newFileError, setNewFileError] = useState<string | null>(null);
   const nameRef = useRef<HTMLInputElement>(null);
 

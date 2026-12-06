@@ -1,9 +1,12 @@
+import { useEffect, useRef } from 'react';
+
 import { useTextSetting } from './settings';
 
 /** Raccourcis de l'application, par catégorie des paramètres. */
 export const SHORTCUTS = [
   { id: 'commandPalette', category: 'general', label: 'Ouvrir la palette de commandes', fallback: 'Ctrl+P' },
   { id: 'findInFiles', category: 'general', label: 'Rechercher dans les fichiers', fallback: 'Ctrl+Shift+P' },
+  { id: 'openSettings', category: 'general', label: 'Ouvrir les paramètres', fallback: 'Ctrl+,' },
 ] as const;
 
 export type ShortcutId = (typeof SHORTCUTS)[number]['id'];
@@ -41,4 +44,32 @@ export function useShortcut(id: ShortcutId) {
   const value = typeof overrides[id] === 'string' ? overrides[id] : fallback;
   const set = (next: string) => setRaw(JSON.stringify({ ...overrides, [id]: next }));
   return [value, set] as const;
+}
+
+/** Attribut posé sur le champ qui enregistre un raccourci : ses frappes ne déclenchent rien. */
+export const RECORDING_ATTRIBUTE = 'data-recording-shortcut';
+
+/**
+ * Lance `action` quand le raccourci est tapé, où que soit le focus. Écoute en capture sur
+ * la fenêtre : passe avant xterm et CodeMirror, qui ne reçoivent pas la frappe.
+ */
+export function useShortcutAction(id: ShortcutId, action: () => void) {
+  const [shortcut] = useShortcut(id);
+  const latest = useRef(action);
+  useEffect(() => {
+    latest.current = action;
+  });
+
+  useEffect(() => {
+    if (!shortcut) return;
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.target instanceof Element && event.target.closest(`[${RECORDING_ATTRIBUTE}]`)) return;
+      if (shortcutFromEvent(event) !== shortcut) return;
+      event.preventDefault();
+      event.stopPropagation();
+      latest.current();
+    }
+    window.addEventListener('keydown', onKeyDown, true);
+    return () => window.removeEventListener('keydown', onKeyDown, true);
+  }, [shortcut]);
 }
