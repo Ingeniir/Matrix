@@ -13,10 +13,12 @@ import {
   FONT_WEIGHTS,
   LETTER_SPACINGS,
   SCREEN_READER_MODE,
+  SCROLLBACKS,
   TERMINAL_FONT_FAMILY,
   TERMINAL_FONT_SIZE,
   TERMINAL_FONT_WEIGHT,
   TERMINAL_LETTER_SPACING,
+  TERMINAL_SCROLLBACK,
   TERMINAL_SHELL,
   useBooleanSetting,
   useChoiceSetting,
@@ -80,6 +82,7 @@ export default function TerminalView({ active, onCwd, onExit, registerInput }: T
   const [fontWeight] = useChoiceSetting(TERMINAL_FONT_WEIGHT, FONT_WEIGHTS, '400');
   const [letterSpacing] = useChoiceSetting(TERMINAL_LETTER_SPACING, LETTER_SPACINGS, '0');
   const [fontSize] = useChoiceSetting(TERMINAL_FONT_SIZE, FONT_SIZES, '14');
+  const [scrollback] = useChoiceSetting(TERMINAL_SCROLLBACK, SCROLLBACKS, '1000');
   // Lu au montage seulement : changer de terminal ne touche pas aux onglets ouverts.
   const [shell] = useTextSetting(TERMINAL_SHELL);
 
@@ -94,6 +97,7 @@ export default function TerminalView({ active, onCwd, onExit, registerInput }: T
       fontWeight,
       letterSpacing: Number(letterSpacing),
       fontSize: Number(fontSize),
+      scrollback: Number(scrollback),
       theme: TERMINAL_THEME,
       screenReaderMode: screenReader,
     });
@@ -225,7 +229,9 @@ export default function TerminalView({ active, onCwd, onExit, registerInput }: T
     term.options.screenReaderMode = screenReader;
     term.options.cursorBlink = cursorBlink;
     term.options.cursorStyle = cursorStyle;
-  }, [screenReader, cursorBlink, cursorStyle]);
+    // Réduire l'historique efface aussitôt les lignes les plus anciennes.
+    term.options.scrollback = Number(scrollback);
+  }, [screenReader, cursorBlink, cursorStyle, scrollback]);
 
   // Nouvelle police, taille, graisse ou espacement = cellule mesurée à nouveau : recalculer
   // colonnes et lignes, sauf onglet caché (0 px) ; le ResizeObserver s'en chargera à son affichage.

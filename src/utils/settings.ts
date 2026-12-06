@@ -33,6 +33,10 @@ export const LETTER_SPACINGS = ['-4', '-3', '-2', '-1', '0', '1', '2', '3', '4']
 export const TERMINAL_FONT_SIZE = 'matrix.terminal.fontSize';
 export const FONT_SIZES = Array.from({ length: 25 }, (_, index) => String(8 + index));
 
+/** Lignes d'historique gardées par terminal, de 500 à 25 000 par pas de 500. */
+export const TERMINAL_SCROLLBACK = 'matrix.terminal.scrollback';
+export const SCROLLBACKS = Array.from({ length: 50 }, (_, index) => String(500 * (index + 1)));
+
 /** Clé du terminal intégré (liste `list_shells`) ; vide = automatique. */
 export const TERMINAL_SHELL = 'matrix.terminal.shell';
 

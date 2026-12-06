@@ -13,10 +13,12 @@ import {
   HIDE_HIDDEN_FILES,
   LETTER_SPACINGS,
   SCREEN_READER_MODE,
+  SCROLLBACKS,
   TERMINAL_FONT_FAMILY,
   TERMINAL_FONT_SIZE,
   TERMINAL_FONT_WEIGHT,
   TERMINAL_LETTER_SPACING,
+  TERMINAL_SCROLLBACK,
   TERMINAL_SHELL,
   useBooleanSetting,
   useChoiceSetting,
@@ -248,6 +250,7 @@ function TerminalSetting() {
         <FontWeightRow />
         <LetterSpacingRow />
         <FontSizeRow />
+        <ScrollbackRow />
       </div>
     </section>
   );
@@ -447,11 +450,28 @@ function FontSizeRow() {
   );
 }
 
+function ScrollbackRow() {
+  const [lines, setLines] = useChoiceSetting(TERMINAL_SCROLLBACK, SCROLLBACKS, '1000');
+
+  return (
+    <SliderRow
+      id="scrollback"
+      label="Historique"
+      hint="Lignes gardées par terminal, de 500 à 25 000. Plus il y en a, plus la mémoire utilisée augmente (~3 Ko par ligne)."
+      choices={SCROLLBACKS}
+      value={lines}
+      fallback="1000"
+      format={value => `${Number(value).toLocaleString('fr-FR')} lignes`}
+      onChange={setLines}
+    />
+  );
+}
+
 type SliderRowProps<T extends string> = {
   id: string;
   label: string;
   hint: string;
-  /** Valeurs entières consécutives, de la plus petite à la plus grande. */
+  /** Valeurs entières à pas régulier, de la plus petite à la plus grande. */
   choices: readonly T[];
   value: T;
   fallback: T;
@@ -474,7 +494,7 @@ function SliderRow<T extends string>({ id, label, hint, choices, value, fallback
           type="range"
           min={choices[0]}
           max={choices[choices.length - 1]}
-          step={1}
+          step={Number(choices[1]) - Number(choices[0])}
           value={value}
           onChange={event => onChange(event.target.value as T)}
           aria-labelledby={`${id}-label`}
@@ -484,7 +504,7 @@ function SliderRow<T extends string>({ id, label, hint, choices, value, fallback
         />
         <output
           aria-hidden="true"
-          className="w-12 text-right font-['JetBrainsMono_Nerd_Font_Mono','CaskaydiaMono_Nerd_Font_Mono',Consolas,monospace] tabular-nums text-sky-300"
+          className="min-w-12 whitespace-nowrap text-right font-['JetBrainsMono_Nerd_Font_Mono','CaskaydiaMono_Nerd_Font_Mono',Consolas,monospace] tabular-nums text-sky-300"
         >
           {text}
         </output>
