@@ -10,9 +10,11 @@ import {
   CURSOR_STYLE,
   CURSOR_STYLES,
   FONT_WEIGHTS,
+  LETTER_SPACINGS,
   SCREEN_READER_MODE,
   TERMINAL_FONT_FAMILY,
   TERMINAL_FONT_WEIGHT,
+  TERMINAL_LETTER_SPACING,
   TERMINAL_SHELL,
   useBooleanSetting,
   useChoiceSetting,
@@ -74,6 +76,7 @@ export default function TerminalView({ active, onCwd, onExit, registerInput }: T
   const [cursorStyle] = useChoiceSetting(CURSOR_STYLE, CURSOR_STYLES, 'bar');
   const [fontFamily] = useTextSetting(TERMINAL_FONT_FAMILY);
   const [fontWeight] = useChoiceSetting(TERMINAL_FONT_WEIGHT, FONT_WEIGHTS, '400');
+  const [letterSpacing] = useChoiceSetting(TERMINAL_LETTER_SPACING, LETTER_SPACINGS, '0');
   // Lu au montage seulement : changer de terminal ne touche pas aux onglets ouverts.
   const [shell] = useTextSetting(TERMINAL_SHELL);
 
@@ -86,6 +89,7 @@ export default function TerminalView({ active, onCwd, onExit, registerInput }: T
       cursorStyle,
       fontFamily: fontStack(fontFamily),
       fontWeight,
+      letterSpacing: Number(letterSpacing),
       fontSize: 14,
       theme: TERMINAL_THEME,
       screenReaderMode: screenReader,
@@ -220,16 +224,19 @@ export default function TerminalView({ active, onCwd, onExit, registerInput }: T
     term.options.cursorStyle = cursorStyle;
   }, [screenReader, cursorBlink, cursorStyle]);
 
-  // Nouvelle police ou graisse = cellule mesurée à nouveau : recalculer colonnes et lignes,
-  // sauf onglet caché (0 px) ; le ResizeObserver s'en chargera à son affichage.
+  // Nouvelle police, graisse ou espacement = cellule mesurée à nouveau : recalculer
+  // colonnes et lignes, sauf onglet caché (0 px) ; le ResizeObserver s'en chargera à son affichage.
   useEffect(() => {
-    const term = terminal.current;
+    const options = terminal.current?.options;
     const family = fontStack(fontFamily);
-    if (!term || (term.options.fontFamily === family && term.options.fontWeight === fontWeight)) return;
-    term.options.fontFamily = family;
-    term.options.fontWeight = fontWeight;
+    const spacing = Number(letterSpacing);
+    if (!options) return;
+    if (options.fontFamily === family && options.fontWeight === fontWeight && options.letterSpacing === spacing) return;
+    options.fontFamily = family;
+    options.fontWeight = fontWeight;
+    options.letterSpacing = spacing;
     if (host.current && host.current.clientWidth > 0) fitter.current?.fit();
-  }, [fontFamily, fontWeight]);
+  }, [fontFamily, fontWeight, letterSpacing]);
 
   return (
     <div

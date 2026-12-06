@@ -10,9 +10,11 @@ import {
   FONT_WEIGHTS,
   GIT_DECORATIONS,
   HIDE_HIDDEN_FILES,
+  LETTER_SPACINGS,
   SCREEN_READER_MODE,
   TERMINAL_FONT_FAMILY,
   TERMINAL_FONT_WEIGHT,
+  TERMINAL_LETTER_SPACING,
   TERMINAL_SHELL,
   useBooleanSetting,
   useChoiceSetting,
@@ -242,6 +244,7 @@ function TerminalSetting() {
         <CursorStyleRow />
         <FontFamilyRow />
         <FontWeightRow />
+        <LetterSpacingRow />
       </div>
     </section>
   );
@@ -404,6 +407,54 @@ function FontWeightRow() {
         ))}
       </select>
     </label>
+  );
+}
+
+function LetterSpacingRow() {
+  const [spacing, setSpacing] = useChoiceSetting(TERMINAL_LETTER_SPACING, LETTER_SPACINGS, '0');
+  const value = Number(spacing);
+  const text = `${value > 0 ? '+' : ''}${value} px`;
+
+  return (
+    <div className="flex items-center justify-between gap-4">
+      <span>
+        <span id="letter-spacing-label" className="text-slate-200">Espacement des lettres</span>
+        <span id="letter-spacing-hint" className="mt-1 block text-slate-400">
+          Écart ajouté entre les caractères, de -4 à +4 pixels.
+        </span>
+      </span>
+      <div className="flex w-64 shrink-0 items-center gap-3">
+        <input
+          type="range"
+          min={LETTER_SPACINGS[0]}
+          max={LETTER_SPACINGS[LETTER_SPACINGS.length - 1]}
+          step={1}
+          value={value}
+          // Valeur bornée par la liste : appliquée tout de suite au terminal.
+          onChange={event => setSpacing(event.target.value as typeof spacing)}
+          aria-labelledby="letter-spacing-label"
+          aria-describedby="letter-spacing-hint"
+          aria-valuetext={text}
+          className="min-w-0 flex-1 accent-sky-500"
+        />
+        <output
+          aria-hidden="true"
+          className="w-12 text-right font-['JetBrainsMono_Nerd_Font_Mono','CaskaydiaMono_Nerd_Font_Mono',Consolas,monospace] tabular-nums text-sky-300"
+        >
+          {text}
+        </output>
+        <button
+          type="button"
+          aria-label="Réinitialiser l'espacement des lettres à 0 px"
+          title="Réinitialiser (0 px)"
+          disabled={value === 0}
+          onClick={() => setSpacing('0')}
+          className="grid size-7 place-items-center rounded-full text-slate-300 hover:bg-slate-700 hover:text-slate-100 disabled:pointer-events-none disabled:opacity-40"
+        >
+          <Icon icon="hugeicons:arrow-reload-horizontal" aria-hidden="true" className="size-4" />
+        </button>
+      </div>
+    </div>
   );
 }
 
