@@ -22,7 +22,7 @@ Cible actuelle : **Windows uniquement** (PowerShell, chemins `C:\…`).
 | Couche | Outils |
 |---|---|
 | Shell desktop | Tauri 2, `tauri-plugin-opener`, `tauri-plugin-autostart` (piloté côté Rust, sans permission webview) |
-| Backend | Rust édition 2024, `portable-pty`, `serde`, `tempfile` |
+| Backend | Rust édition 2024, `portable-pty`, `serde`, `tempfile`, `git2`, `notify` (surveillance du dépôt : rien au repos, contrairement à un sondage) |
 | Frontend | React 19, TypeScript 6, Vite 8 (port fixe 1420) |
 | Style | Tailwind CSS v4 via `@tailwindcss/vite` (pas de `tailwind.config`, juste `@import "tailwindcss"` dans `App.css`) |
 | Terminal | `@xterm/xterm` + `@xterm/addon-fit` |
@@ -53,6 +53,7 @@ src-tauri/src/
   formatter.rs  Formateurs en ligne de commande (liste fermée, stdin → stdout, cherchés dans le PATH)
   lsp.rs        Serveurs de langage de l'utilisateur (liste fermée, cherchés dans le PATH), racine du projet, cadrage Content-Length
   explorer.rs   list_directory : dossiers d'abord, puis tri par nom
+  watcher.rs    Surveille le dépôt du cwd (ou le cwd seul hors dépôt), ignore les fichiers ignorés par Git et .git hors index/HEAD/refs, un signal par rafale → `revision` + 1
   editor.rs     read_text_file / save_text_file (limite 2 Mio, UTF-8, sans octet nul, écriture atomique)
 src-tauri/tests/powershell_pty.rs   test d'intégration PTY (Windows)
 

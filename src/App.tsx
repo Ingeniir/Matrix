@@ -1,4 +1,4 @@
-import { invoke } from '@tauri-apps/api/core';
+import { Channel, invoke } from '@tauri-apps/api/core';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 
@@ -118,6 +118,20 @@ export default function App() {
   const followedPane = followed && paneOf(followed);
   const cwd = followedPane?.cwd ?? null;
   const activeTab = tabs.find(tab => tab.key === activeKey);
+
+  // Changements faits hors de Matrix (autre éditeur, autre terminal, commit…) :
+  // le dépôt (ou le dossier) est surveillé, explorateur et panneau Git se relisent.
+  // La surveillance suivante remplace la précédente côté Rust.
+  useEffect(() => {
+    if (!cwd) return;
+    let active = true;
+    const onChange = new Channel<null>();
+    onChange.onmessage = () => { if (active) setRevision(value => value + 1); };
+    invoke('watch_directory', { path: cwd, onChange }).catch(() => {
+      // Dossier impossible à surveiller : le prompt et « Actualiser » restent disponibles.
+    });
+    return () => { active = false; };
+  }, [cwd]);
 
   // Écriture vers le PowerShell de chaque onglet terminal, enregistrée par TerminalView.
   const terminalInputs = useRef(new Map<number, (data: string) => void>());

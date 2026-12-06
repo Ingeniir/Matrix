@@ -4,6 +4,7 @@ mod formatter;
 mod git;
 mod lsp;
 mod terminal;
+mod watcher;
 use tauri::Manager;
 use tauri_plugin_autostart::ManagerExt;
 
@@ -17,6 +18,7 @@ pub fn run() {
         .plugin(tauri_plugin_autostart::Builder::new().build())
         .manage(terminal::TerminalState::default())
         .manage(lsp::LanguageServerState::default())
+        .manage(DirectoryWatch::default())
         .on_window_event(|window, event| {
             if window.label() == "main" && matches!(event, tauri::WindowEvent::Destroyed) {
                 window.state::<terminal::TerminalState>().close();
@@ -50,6 +52,7 @@ pub fn run() {
             unstage_git_paths,
             commit_git,
             get_git_file_diff,
+            watch_directory,
             pull_git,
             push_git,
             list_project_entries,
@@ -255,6 +258,30 @@ fn unstage_git_paths(path: String, paths: Vec<String>) -> Result<(), String> {
 fn commit_git(path: String, message: String) -> Result<(), String> {
     resolve_local_path(path.clone())?;
     git::commit(std::path::Path::new(&path), &message)
+}
+
+/// Surveillance du dossier suivi ; une seule à la fois, la suivante remplace la précédente.
+#[derive(Default)]
+struct DirectoryWatch(std::sync::Mutex<Option<notify::RecommendedWatcher>>);
+
+/// Message `null` sur `on_change` après chaque rafale de changements du dépôt
+/// (ou du dossier hors dépôt) : l'explorateur et le panneau Git se relisent.
+#[tauri::command]
+fn watch_directory(
+    path: String,
+    on_change: tauri::ipc::Channel<()>,
+    state: tauri::State<DirectoryWatch>,
+) -> Result<(), String> {
+    resolve_local_path(path.clone())?;
+    let watcher = watcher::watch(std::path::Path::new(&path), move || {
+        on_change.send(()).is_ok()
+    })?;
+    let mut current = state
+        .0
+        .lock()
+        .map_err(|_| "Surveillance du dossier indisponible.".to_string())?;
+    *current = Some(watcher);
+    Ok(())
 }
 
 /// `file` : relatif à la racine du dépôt, revalidé par `git::file_diff`.
