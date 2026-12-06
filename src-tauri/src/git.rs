@@ -1,9 +1,27 @@
 use git2::{
-    Commit, DiffOptions, ErrorCode, IndexAddOption, ObjectType, Patch, Repository, RepositoryState,
-    Status, StatusOptions,
+    Commit, DiffOptions, ErrorCode, IndexAddOption, ObjectType, Patch, Repository,
+    RepositoryInitOptions, RepositoryState, Status, StatusOptions,
 };
 use serde::Serialize;
 use std::path::{Component, Path};
+
+/// Crée un dépôt Git (branche `main`) dans le dossier de `path`, ou dans le dossier du fichier.
+/// Refus si ce dossier est déjà dans un dépôt.
+pub(crate) fn init_repository(path: &Path) -> Result<(), String> {
+    let dir = if path.is_file() {
+        path.parent().unwrap_or(path)
+    } else {
+        path
+    };
+    if Repository::discover(dir).is_ok() {
+        return Err("Ce dossier est déjà dans un dépôt Git.".into());
+    }
+    let mut opts = RepositoryInitOptions::new();
+    opts.initial_head("main");
+    Repository::init_opts(dir, &opts)
+        .map_err(|e| format!("Impossible d'initialiser le dépôt Git : {e}"))?;
+    Ok(())
+}
 
 /// Vrai si `path` est dans un dépôt Git, y compris dans un de ses sous-dossiers.
 pub(crate) fn is_git_repository(path: &Path) -> Result<bool, String> {
@@ -476,6 +494,20 @@ mod tests {
         assert!(is_git_repository(&sub).unwrap());
         assert!(result.is_unborn);
         assert_eq!(result.branch.as_deref(), Some("essai"));
+    }
+
+    #[test]
+    fn init_repository_creates_main_then_refuses_twice() {
+        let dir = tempfile::tempdir().unwrap();
+        let sub = dir.path().join("sous");
+        std::fs::create_dir(&sub).unwrap();
+        init_repository(dir.path()).unwrap();
+        assert_eq!(
+            current_branch(dir.path()).unwrap().branch.as_deref(),
+            Some("main")
+        );
+        assert!(init_repository(dir.path()).is_err());
+        assert!(init_repository(&sub).is_err());
     }
 
     #[test]

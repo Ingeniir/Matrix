@@ -109,6 +109,7 @@ src/
 | `start_custom_language_server` | `command, args, root, output: Channel<String>` | `u32` (serveur ajouté dans les paramètres, sans shell) |
 | `install_language_server` | `language` | `()` (lance la commande d'installation prévue dans `SERVERS` : npm, pip, rustup, go, winget) |
 | `locate_program` | `name` | `string \| null` (chemin absolu d'un programme du PATH) |
+| `init_git_repository` | `path` | `()` (dépôt Git sur `main` dans le dossier, ou celui du fichier ; refus si déjà dans un dépôt) |
 | `list_project_files` | `path` | `{ root, files, truncated }` (racine du dépôt Git sinon `path`, chemins relatifs, 20 000 max ; async) |
 | `search_project_entries` | `root, query` | `{ hits: { name, path, isDir }[], truncated }` (async, thread dédié) |
 

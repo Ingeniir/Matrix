@@ -1,6 +1,10 @@
 import { invoke } from "@tauri-apps/api/core";
 import { FileDiff, GitBranch, GitChanges } from "../types/git";
 
+export async function initGitRepository(path: string): Promise<void> {
+  return invoke<void>("init_git_repository", { path });
+}
+
 export async function getIsGitRepository(path: string): Promise<boolean> {
   return invoke<boolean>("get_is_git_repository", { path });
 }

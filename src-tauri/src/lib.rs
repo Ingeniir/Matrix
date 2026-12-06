@@ -45,6 +45,7 @@ pub fn run() {
             lsp::locate_program,
             lsp::install_language_server,
             lsp::start_custom_language_server,
+            init_git_repository,
             get_current_git_branch,
             get_is_git_repository,
             get_git_changes,
@@ -139,6 +140,13 @@ fn delete_project_entry(path: String) -> Result<(), String> {
 }
 
 /* Git Command */
+
+#[tauri::command]
+fn init_git_repository(path: String) -> Result<(), String> {
+    resolve_local_path(path.clone())?;
+    // Chemin validé tel quel : libgit2 gère mal la forme \\?\ canonique.
+    git::init_repository(std::path::Path::new(&path))
+}
 
 #[tauri::command]
 fn get_current_git_branch(path: String) -> Result<git::GitBranch, String> {

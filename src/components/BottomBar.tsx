@@ -2,7 +2,7 @@ import { homeDir } from '@tauri-apps/api/path';
 import { Fragment, useEffect, useRef, useState } from 'react';
 import { Icon } from "@iconify/react";
 
-import { getCurrentGitBranch } from "../api/git";
+import { getCurrentGitBranch, initGitRepository } from "../api/git";
 import { GitBranch } from "../types/git";
 import { SHORTCUTS, useShortcutMap, type ShortcutId } from "../utils/shortcuts";
 
@@ -94,7 +94,18 @@ export function crumbsOf(cwd: string, home: string): Crumb[] {
 // Barre du bas : fil d'Ariane du fichier ouvert ou du dossier courant, chaque dossier parent ramène le terminal à cet endroit.
 export default function BottomBar({ path, revision, onNavigate, context }: BottomBarProps) {
   const [home, setHome] = useState<string | null>(null);
-  const [git, setGit] = useState<GitBranch | null>(null);
+  // undefined : pas encore lu ; null : hors dépôt (bouton d'initialisation).
+  const [git, setGit] = useState<GitBranch | null | undefined>(undefined);
+  const [initError, setInitError] = useState<string | null>(null);
+
+  function initRepository() {
+    if (!path) return;
+    const target = path;
+    setInitError(null);
+    initGitRepository(target)
+      .then(() => getCurrentGitBranch(target))
+      .then(setGit, error => setInitError(String(error)));
+  }
 
   useEffect(() => {
     let active = true;
@@ -118,10 +129,11 @@ export default function BottomBar({ path, revision, onNavigate, context }: Botto
     return () => clearTimeout(timer);
   }, [path, shown]);
 
-  // Hors dépôt (ou chemin inconnu), rien n'est affiché : ce n'est pas une erreur.
+  // Hors dépôt (ou chemin illisible) : null, le bouton « Initialiser Git » remplace la branche.
   useEffect(() => {
+    setInitError(null);
     if (!path) {
-      setGit(null);
+      setGit(undefined);
       return;
     }
     let active = true;
@@ -166,7 +178,10 @@ export default function BottomBar({ path, revision, onNavigate, context }: Botto
       )}
       <div className="ml-auto flex min-w-0 items-center gap-4">
       <ShortcutTip context={context} />
-      {git?.branch && (
+      {initError && (
+        <span role="alert" className="max-w-60 truncate text-red-400" title={initError}>{initError}</span>
+      )}
+      {git?.branch ? (
         <div
           className="flex max-w-60 shrink-0 items-center gap-1.5 text-slate-300"
           title={git.isDetached ? `HEAD détaché sur ${git.branch}` : git.isUnborn ? `Branche ${git.branch} (aucun commit)` : `Branche ${git.branch}`}
@@ -175,6 +190,11 @@ export default function BottomBar({ path, revision, onNavigate, context }: Botto
           <Icon icon={git.isDetached ? 'hugeicons:git-commit' : 'hugeicons:git-branch'} className="size-3.5 shrink-0 text-sky-400" />
           <span className="truncate font-semibold">{git.branch}</span>
         </div>
+      ) : git === null && (
+        <button type="button" className={`${button} shrink-0`} title="Créer un dépôt Git dans ce dossier" onClick={initRepository}>
+          <Icon icon="hugeicons:git-branch" className="size-3.5" />
+          <span>Initialiser Git</span>
+        </button>
       )}
       </div>
     </footer>
