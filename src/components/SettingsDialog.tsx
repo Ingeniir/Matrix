@@ -2,6 +2,7 @@ import { Icon } from '@iconify/react';
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 
 import { Modal } from '../ui/Modal';
+import { HIDE_HIDDEN_FILES, useBooleanSetting } from '../utils/settings';
 import { ZOOM_MAX, ZOOM_MIN, ZOOM_STEP, applyZoom, readZoom } from '../utils/zoom';
 
 const SECTIONS = [
@@ -81,10 +82,13 @@ export default function SettingsDialog({ onClose }: { onClose: () => void }) {
         id="settings-panel"
         role="tabpanel"
         aria-labelledby={`settings-tab-${section.id}`}
-        className="flex min-h-0 flex-1 flex-col gap-4 overflow-auto p-4"
+        className="flex min-h-0 flex-1 flex-col gap-8 overflow-auto p-4"
       >
         {current === 'general' ? (
-          <ZoomSetting />
+          <>
+            <ZoomSetting />
+            <ExplorerSetting />
+          </>
         ) : (
           <p className="m-auto text-slate-400">Aucun paramètre « {section.label} » pour l'instant.</p>
         )}
@@ -161,6 +165,34 @@ function ZoomSetting() {
       {error && (
         <p role="alert" className="mt-2 break-words text-xs text-red-300">{error}</p>
       )}
+    </section>
+  );
+}
+
+function ExplorerSetting() {
+  const [hideHidden, setHideHidden] = useBooleanSetting(HIDE_HIDDEN_FILES, false);
+
+  return (
+    <section aria-labelledby="explorer-title">
+      <h3 id="explorer-title" className="font-medium text-slate-100">Explorateur</h3>
+
+      <label className="mt-3 flex cursor-pointer items-center justify-between gap-4">
+        <span>
+          <span className="text-slate-200">Masquer les fichiers cachés</span>
+          <span id="hide-hidden-hint" className="mt-1 block text-slate-400">
+            Fichiers et dossiers commençant par un point (.git, .env…) ou marqués cachés par Windows.
+          </span>
+        </span>
+        {/* Case à cocher native (clavier, lecteurs d'écran) dessinée en interrupteur. */}
+        <input
+          type="checkbox"
+          role="switch"
+          checked={hideHidden}
+          onChange={event => setHideHidden(event.target.checked)}
+          aria-describedby="hide-hidden-hint"
+          className="relative h-5 w-9 shrink-0 cursor-pointer appearance-none rounded-full bg-slate-600 transition-colors checked:bg-sky-500 before:absolute before:top-0.5 before:left-0.5 before:size-4 before:rounded-full before:bg-white before:transition-transform checked:before:translate-x-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-400 motion-reduce:transition-none motion-reduce:before:transition-none"
+        />
+      </label>
     </section>
   );
 }

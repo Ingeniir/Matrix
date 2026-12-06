@@ -7,6 +7,7 @@ import { Icon } from "@iconify/react";
 import { CloseFilesContext, OpenFileContext, fileDragProps } from '../context/openFileContext';
 import type { ExplorerEntry, SearchOutcome } from '../types/explorer';
 import { ButtonContextMenu, type MenuAction } from '../ui/ButtonContextMenu';
+import { HIDE_HIDDEN_FILES, useBooleanSetting } from '../utils/settings';
 
 type ExplorerSidebarProps = {
   cwd: string | null;
@@ -257,6 +258,7 @@ function DirectoryList({ path }: { path: string }) {
   const { revision } = useContext(RefreshContext);
   const [entries, setEntries] = useState<ExplorerEntry[] | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [hideHidden] = useBooleanSetting(HIDE_HIDDEN_FILES, false);
 
   useEffect(() => {
     let active = true;
@@ -294,9 +296,14 @@ function DirectoryList({ path }: { path: string }) {
     return <p className="py-1 text-slate-400">Dossier vide.</p>;
   }
 
+  const visible = hideHidden ? entries.filter(entry => !entry.hidden) : entries;
+  if (visible.length === 0) {
+    return <p className="py-1 text-slate-400">Ce dossier ne contient que des fichiers cachés.</p>;
+  }
+
   return (
     <ul>
-      {entries.map(entry => (
+      {visible.map(entry => (
         <EntryRow key={entry.name} entry={entry} parent={path} />
       ))}
     </ul>
