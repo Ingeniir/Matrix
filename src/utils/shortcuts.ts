@@ -41,6 +41,7 @@ export const SHORTCUTS = [
   { id: 'undo', category: 'editor', label: 'Annuler', fallback: 'Ctrl+Z' },
   { id: 'redo', category: 'editor', label: 'Rétablir', fallback: 'Ctrl+Y' },
   { id: 'saveFile', category: 'editor', label: 'Enregistrer le fichier', fallback: 'Ctrl+S' },
+  { id: 'find', category: 'editor', label: 'Rechercher (éditeur et terminal)', fallback: 'Ctrl+F' },
   { id: 'triggerCompletion', category: 'editor', label: 'Proposer la complétion', fallback: 'Ctrl+Space' },
   { id: 'toggleExplorerFocus', category: 'view', label: "Aller à l'explorateur / revenir", fallback: 'Ctrl+Shift+E' },
 ] as const;

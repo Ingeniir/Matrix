@@ -9,6 +9,7 @@ import FilePreview from './components/FilePreview';
 import TerminalView from './components/TerminalView';
 import WorkspaceTabs, { paneOf, panesOf, type TerminalPane, type WorkspaceTab } from './components/WorkspaceTabs';
 import { CloseFilesContext, OpenFileContext } from './context/openFileContext';
+import type { Finder } from './types/find';
 import { CONFIRM_KILL, HIDE_HIDDEN_FILES, PANEL_OPACITIES, PANEL_OPACITY, useBooleanSetting, useChoiceSetting } from './utils/settings';
 import { useShortcutAction } from './utils/shortcuts';
 import { useActiveTheme, useApplyTheme } from './utils/theme';
@@ -115,6 +116,13 @@ export default function App() {
 
   // Écriture vers le PowerShell de chaque onglet terminal, enregistrée par TerminalView.
   const terminalInputs = useRef(new Map<number, (data: string) => void>());
+  // Recherche par volet de terminal (clé du volet) et par fichier (clé de l'onglet) ;
+  // les clés viennent du même compteur, donc ne se chevauchent pas.
+  const finders = useRef(new Map<number, Finder>());
+  const finderOfActiveTab = () => {
+    if (!activeTab) return undefined;
+    return finders.current.get(activeTab.kind === 'terminal' ? paneOf(activeTab).key : activeTab.key);
+  };
 
   // Fil d'Ariane : envoie un Set-Location au terminal suivi et l'affiche.
   // Échap vide la ligne en cours (PSReadLine) ; les apostrophes, droites ou
@@ -388,6 +396,8 @@ export default function App() {
         onAddTerminal={addTerminal}
         onDropFile={dropFile}
         cwd={cwd}
+        onFind={(query, backwards, incremental) => finderOfActiveTab()?.find(query, backwards, incremental) ?? false}
+        onFindDone={() => finderOfActiveTab()?.focus()}
         onNewFile={async name => {
           if (!cwd) throw new Error('Aucun dossier courant : attends que le terminal soit prêt.');
           await invoke('create_project_file', { parent: cwd, name });
@@ -443,13 +453,22 @@ export default function App() {
                         if (send) terminalInputs.current.set(pane.key, send);
                         else terminalInputs.current.delete(pane.key);
                       }}
+                      registerFinder={finder => {
+                        if (finder) finders.current.set(pane.key, finder);
+                        else finders.current.delete(pane.key);
+                      }}
                     />
                   </div>
                 ))}
               </div>
             ) : (
               <div key={tab.key} className={tab.key === activeKey ? 'grid min-h-0 min-w-0' : 'hidden'}>
-                <FilePreview path={tab.path} active={tab.key === activeKey} revision={revision} onDirtyChange={markDirty} onClose={force => closeTab(tab.key, force)} />
+                <FilePreview path={tab.path} active={tab.key === activeKey} revision={revision} onDirtyChange={markDirty} onClose={force => closeTab(tab.key, force)}
+                  registerFinder={finder => {
+                    if (finder) finders.current.set(tab.key, finder);
+                    else finders.current.delete(tab.key);
+                  }}
+                />
               </div>
             ))}
 

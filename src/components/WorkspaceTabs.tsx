@@ -41,6 +41,10 @@ type WorkspaceTabsProps = {
   cwd: string | null;
   /** Crée le fichier `name` dans le dossier courant ; rejette avec un message à afficher. */
   onNewFile: (name: string) => Promise<void>;
+  /** Cherche dans l'onglet affiché ; false si rien ne correspond. */
+  onFind: (query: string, backwards: boolean, incremental: boolean) => boolean;
+  /** Fin de recherche (Échap) : le clavier revient à l'onglet affiché. */
+  onFindDone: () => void;
 };
 
 const MENU_ID = 'new-tab-menu';
@@ -75,11 +79,23 @@ function labelOf(tab: WorkspaceTab) {
 
 // Barre d'onglets façon VS Code : terminaux et fichiers ouverts, une croix pour
 // fermer, et « + » qui ouvre un menu (popover natif, ancré au bouton).
-export default function WorkspaceTabs({ tabs, activeKey, onSelect, onClose, onAddTerminal, onDropFile, cwd, onNewFile }: WorkspaceTabsProps) {
+export default function WorkspaceTabs({ tabs, activeKey, onSelect, onClose, onAddTerminal, onDropFile, cwd, onNewFile, onFind, onFindDone }: WorkspaceTabsProps) {
   // Position d'insertion affichée pendant un glisser-déposer, null sinon.
   const [dropIndex, setDropIndex] = useState<number | null>(null);
   const [newFileOpen, setNewFileOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+
+  // Recherche dans l'onglet affiché : Ctrl+F place le clavier dans le champ.
+  const findInput = useRef<HTMLInputElement>(null);
+  const [notFound, setNotFound] = useState(false);
+  useShortcutAction('find', () => {
+    findInput.current?.focus();
+    findInput.current?.select();
+  });
+  function find(backwards: boolean, incremental: boolean) {
+    const query = findInput.current?.value ?? '';
+    setNotFound(!onFind(query, backwards, incremental));
+  }
   useShortcutAction('openSettings', () => setSettingsOpen(true));
   // Comme « + » › Éditeur : demande le nom du fichier à créer.
   useShortcutAction('newEditorTab', () => setNewFileOpen(true));
@@ -220,6 +236,29 @@ export default function WorkspaceTabs({ tabs, activeKey, onSelect, onClose, onAd
 
       {/* Zone vide : déplacer la fenêtre, double-clic pour agrandir. */}
       <div data-tauri-drag-region className="min-w-8 flex-1" />
+      <label className={`relative flex w-52 shrink-0 translate-y-1 items-center self-center rounded-md border bg-slate-800/60 focus-within:border-sky-500 ${notFound ? 'border-red-400' : 'border-slate-700'}`}>
+        <Icon icon="hugeicons:search-01" aria-hidden="true" className="pointer-events-none absolute left-2 size-3.5 text-slate-400" />
+        <input
+          ref={findInput}
+          type="search"
+          aria-label="Rechercher dans l'onglet affiché"
+          aria-invalid={notFound}
+          placeholder="Rechercher"
+          spellCheck={false}
+          autoComplete="off"
+          onChange={() => find(false, true)}
+          onKeyDown={event => {
+            if (event.key === 'Enter') {
+              event.preventDefault();
+              find(event.shiftKey, false);
+            } else if (event.key === 'Escape') {
+              event.preventDefault();
+              onFindDone();
+            }
+          }}
+          className="w-full bg-transparent py-1 pr-2 pl-7 text-xs text-slate-100 placeholder:text-slate-500 focus:outline-none [&::-webkit-search-cancel-button]:hidden"
+        />
+      </label>
       <button
         type="button"
         aria-label="Paramètres"

@@ -4,10 +4,12 @@ import { invoke } from '@tauri-apps/api/core';
 import { indentUnit } from '@codemirror/language';
 import { startCompletion } from '@codemirror/autocomplete';
 import { redo, undo } from '@codemirror/commands';
+import { SearchQuery, findNext, findPrevious, search, setSearchQuery } from '@codemirror/search';
 import CodeMirror, { EditorState, EditorView, Facet, Prec, type Extension } from '@uiw/react-codemirror';
 import { DEFAULT_EDITOR_THEME, EDITOR_THEMES, EDITOR_THEME_KEYS } from '../utils/editorThemes';
 import { Vim, vim } from '@replit/codemirror-vim';
 import type { ExplorerEntry } from '../types/explorer';
+import type { Finder } from '../types/find';
 import { detectIndent, findLanguage } from '../utils/editorLanguages';
 import { formatWithLanguageServer, languageIdOf, languageServerFor } from '../utils/languageServer';
 import { shortcutFromEvent, useShortcut } from '../utils/shortcuts';
@@ -180,7 +182,8 @@ function editorShortcuts(bindings: [string, (view: EditorView) => boolean][]): E
   }));
 }
 
-const baseExtensions = [tooltipTheme, frenchPhrases, EditorState.tabSize.of(4)];
+// search() : état de recherche que lisent findNext / findPrevious (sans lui, ils ouvrent le panneau).
+const baseExtensions = [search(), tooltipTheme, frenchPhrases, EditorState.tabSize.of(4)];
 
 type Preview =
   | { status: 'loading' }
@@ -266,9 +269,11 @@ type FilePreviewProps = {
   onDirtyChange: (path: string, dirty: boolean) => void;
   /** Fermer l'onglet ; `force` saute la confirmation d'un fichier modifié. */
   onClose: (force: boolean) => void;
+  /** Reçoit au montage de quoi chercher dans le fichier, null au démontage. */
+  registerFinder: (finder: Finder | null) => void;
 }
 
-export default function FilePreview({ path, active, revision, onDirtyChange, onClose }: FilePreviewProps) {
+export default function FilePreview({ path, active, revision, onDirtyChange, onClose, registerFinder }: FilePreviewProps) {
   const [preview, setPreview] = useState<Preview>({ status: 'loading' });
   const [draft, setDraft] = useState<string | null>(null);
   const [saving, setSaving] = useState<boolean>(false);
@@ -336,6 +341,24 @@ export default function FilePreview({ path, active, revision, onDirtyChange, onC
   const [delaySetting] = useTextSetting(EDITOR_AUTO_SAVE_DELAY);
   const delay = autoSaveDelay(delaySetting);
   // Rempli après la définition de `save` ; lu par les commandes « : » au moment de l'appel.
+  // Recherche du champ de la barre d'onglets : sélectionne le résultat et le fait défiler.
+  useEffect(() => {
+    registerFinder({
+      find(query, backwards, incremental) {
+        const editor = view.current;
+        if (!editor) return false;
+        if (!query) return true;
+        editor.dispatch({ effects: setSearchQuery.of(new SearchQuery({ search: query })) });
+        // Saisie en cours : repartir du début du résultat courant pour le garder s'il correspond encore.
+        if (incremental) editor.dispatch({ selection: { anchor: editor.state.selection.main.from } });
+        return backwards ? findPrevious(editor) : findNext(editor);
+      },
+      focus: () => view.current?.focus(),
+    });
+    return () => registerFinder(null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- enregistré une fois, comme TerminalView.
+  }, []);
+
   const vimRef = useRef<VimActions>({ save: async () => false, close: () => {} });
   const [undoKey] = useShortcut('undo');
   const [redoKey] = useShortcut('redo');
