@@ -2,7 +2,8 @@ import * as ContextMenu from "@radix-ui/react-context-menu";
 import type { ReactElement } from "react";
 
 export type MenuAction =
-  | { type: "item"; label: string; shortcut?: string; danger?: boolean; disabled?: boolean; onSelect: () => void }
+  // `event.preventDefault()` dans onSelect garde le menu ouvert.
+  | { type: "item"; label: string; shortcut?: string; danger?: boolean; disabled?: boolean; onSelect: (event: Event) => void }
   | { type: "separator" };
 
 type Props = {
@@ -10,12 +11,13 @@ type Props = {
       Radix lui ajoute `data-state="open"` tant que le menu est ouvert. */
   children: ReactElement;
   actions: MenuAction[];
+  onOpenChange?: (open: boolean) => void;
 };
 
 // Menu au clic droit sur un élément existant.
-export function ButtonContextMenu({ children, actions }: Props) {
+export function ButtonContextMenu({ children, actions, onOpenChange }: Props) {
   return (
-    <ContextMenu.Root>
+    <ContextMenu.Root onOpenChange={onOpenChange}>
       <ContextMenu.Trigger asChild>{children}</ContextMenu.Trigger>
       <ContextMenu.Portal>
         <ContextMenu.Content

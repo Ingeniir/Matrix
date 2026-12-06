@@ -4,7 +4,7 @@ import { revealItemInDir } from '@tauri-apps/plugin-opener';
 
 import ExplorerIcon from '../ExplorerIcon';
 import { Icon } from "@iconify/react";
-import { OpenFileContext, fileDragProps } from '../context/openFileContext';
+import { CloseFilesContext, OpenFileContext, fileDragProps } from '../context/openFileContext';
 import type { ExplorerEntry, SearchOutcome } from '../types/explorer';
 import { ButtonContextMenu, type MenuAction } from '../ui/ButtonContextMenu';
 
@@ -142,7 +142,7 @@ export default function ExplorerSidebar({
 
 type NewEntryKind = 'file' | 'dir';
 
-function joinPath(parent: string, name: string) {
+export function joinPath(parent: string, name: string) {
   return `${parent.replace(/[\\/]+$/, '')}\\${name}`;
 }
 
@@ -314,7 +314,9 @@ function EntryRow({
   const [renaming, setRenaming] = useState(false);
   const [creating, setCreating] = useState<NewEntryKind | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
   const openFile = useContext(OpenFileContext);
+  const closeFiles = useContext(CloseFilesContext);
   const { refresh } = useContext(RefreshContext);
 
   const childPath = joinPath(parent, entry.name);
@@ -375,12 +377,19 @@ function EntryRow({
     { type: 'separator' },
     {
       type: 'item',
-      label: 'Supprimer',
+      label: confirmingDelete ? 'Confirmer la suppression' : 'Supprimer',
       danger: true,
-      onSelect: () => {
-        const what = entry.isDir ? 'le dossier' : 'le fichier';
-        if (!window.confirm(`Mettre ${what} « ${entry.name} » à la corbeille ?`)) return;
+      // Premier clic : le menu reste ouvert et demande confirmation.
+      // Second clic : ferme les onglets concernés (évite qu'une sauvegarde auto
+      // ne recrée le fichier) puis supprime.
+      onSelect: event => {
+        if (!confirmingDelete) {
+          event.preventDefault();
+          setConfirmingDelete(true);
+          return;
+        }
         setActionError(null);
+        closeFiles?.(childPath);
         invoke<void>('delete_project_entry', { path: childPath })
           .then(refresh)
           .catch(err => setActionError(String(err)));
@@ -408,10 +417,15 @@ function EntryRow({
     </>
   );
 
+  // Rouvrir le menu repart de « Supprimer ».
+  const onMenuOpenChange = (menuOpen: boolean) => {
+    if (!menuOpen) setConfirmingDelete(false);
+  };
+
   if (!entry.isDir) {
     return (
       <li>
-        <ButtonContextMenu actions={actions}>
+        <ButtonContextMenu actions={actions} onOpenChange={onMenuOpenChange}>
           <button
             type="button"
             onClick={() => openFile?.(childPath)}
@@ -429,7 +443,7 @@ function EntryRow({
 
   return (
     <li>
-      <ButtonContextMenu actions={actions}>
+      <ButtonContextMenu actions={actions} onOpenChange={onMenuOpenChange}>
         <button
           type="button"
           aria-expanded={open}

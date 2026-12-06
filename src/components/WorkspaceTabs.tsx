@@ -1,5 +1,5 @@
 import { Icon } from "@iconify/react";
-import { Fragment, useState, type DragEvent } from "react";
+import { Fragment, useRef, useState, type DragEvent } from "react";
 
 import ExplorerIcon from "../ExplorerIcon";
 import WindowControls from "./WindowControls";
@@ -17,6 +17,10 @@ type WorkspaceTabsProps = {
   onAddTerminal: () => void;
   /** Fichier glissé depuis l'explorateur, à insérer avant l'onglet n° `index`. */
   onDropFile: (path: string, index: number) => void;
+  /** Dossier courant, où « Éditeur » crée le fichier. */
+  cwd: string | null;
+  /** Crée le fichier `name` dans le dossier courant ; rejette avec un message à afficher. */
+  onNewFile: (name: string) => Promise<void>;
 };
 
 const MENU_ID = 'new-tab-menu';
@@ -50,9 +54,28 @@ function labelOf(tab: WorkspaceTab) {
 
 // Barre d'onglets façon VS Code : terminaux et fichiers ouverts, une croix pour
 // fermer, et « + » qui ouvre un menu (popover natif, ancré au bouton).
-export default function WorkspaceTabs({ tabs, activeKey, onSelect, onClose, onAddTerminal, onDropFile }: WorkspaceTabsProps) {
+export default function WorkspaceTabs({ tabs, activeKey, onSelect, onClose, onAddTerminal, onDropFile, cwd, onNewFile }: WorkspaceTabsProps) {
   // Position d'insertion affichée pendant un glisser-déposer, null sinon.
   const [dropIndex, setDropIndex] = useState<number | null>(null);
+  const [newFileOpen, setNewFileOpen] = useState(false);
+  const [newFileError, setNewFileError] = useState<string | null>(null);
+  const nameRef = useRef<HTMLInputElement>(null);
+
+  function closeNewFileDialog() {
+    setNewFileOpen(false);
+    setNewFileError(null);
+  }
+
+  async function submitNewFile() {
+    const name = nameRef.current?.value.trim() ?? '';
+    if (!name) return;
+    try {
+      await onNewFile(name);
+      closeNewFileDialog();
+    } catch (err) {
+      setNewFileError(err instanceof Error ? err.message : String(err));
+    }
+  }
 
   // Avant le premier onglet dont le milieu est à droite du pointeur, sinon à la fin.
   function dropIndexAt(event: DragEvent<HTMLElement>) {
@@ -67,9 +90,11 @@ export default function WorkspaceTabs({ tabs, activeKey, onSelect, onClose, onAd
   const menuItem = 'flex w-full items-center gap-2 rounded px-3 py-1.5 text-left hover:bg-sky-700';
 
   return (
+    <>
     <nav
       data-tauri-drag-region
-      className="pl-1 flex shrink-0 items-stretch bg-slate-900 text-sm select-none"
+      // Au-dessus du voile du modal : la barre reste utilisable pour déplacer la fenêtre.
+      className="relative z-50 pl-1 flex shrink-0 items-stretch bg-slate-900 text-sm select-none"
       onDragOver={event => {
         if (!event.dataTransfer.types.includes(FILE_DRAG_TYPE)) return;
         event.preventDefault();
@@ -185,18 +210,86 @@ export default function WorkspaceTabs({ tabs, activeKey, onSelect, onClose, onAd
           Terminal
         </button>
 
-        {/* ponytail: sans action pour l'instant, à brancher sur un éditeur vide. */}
         <button
           type="button"
           role="menuitem"
           popoverTarget={MENU_ID}
           popoverTargetAction="hide"
+          onClick={() => setNewFileOpen(true)}
           className={menuItem}
         >
           <Icon icon="hugeicons:source-code" aria-hidden="true" className="size-4 shrink-0" />
           Éditeur
         </button>
       </div>
+
     </nav>
+
+    {/* Pas de showModal() : il rendrait la barre de titre inerte et empêcherait de
+        déplacer la fenêtre. Le voile passe sous la barre (z-40 < z-50). */}
+    {newFileOpen && (
+      <div
+        className="fixed inset-0 z-40 grid place-items-center bg-black/40"
+        onMouseDown={event => { if (event.target === event.currentTarget) closeNewFileDialog(); }}
+      >
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="new-file-title"
+          aria-describedby="new-file-hint"
+          onKeyDown={event => { if (event.key === 'Escape') closeNewFileDialog(); }}
+          className="w-96 rounded-lg border border-slate-700 bg-slate-800 p-4 text-sm text-slate-100 shadow-xl"
+        >
+          <form
+            onSubmit={event => {
+              event.preventDefault();
+              void submitNewFile();
+            }}
+          >
+            <h2 id="new-file-title" className="flex items-center gap-2 text-base font-semibold">
+              <Icon icon="hugeicons:file-add" aria-hidden="true" className="size-5 text-sky-400" />
+              Nouveau fichier
+            </h2>
+            <p id="new-file-hint" className="mt-2 text-slate-400">
+              Ce fichier sera créé à la racine du projet
+              {cwd && <> : <span className="break-all text-slate-300">{cwd}</span></>}.
+            </p>
+
+            <input
+              ref={nameRef}
+              autoFocus
+              defaultValue="Document.txt"
+              // Tout sélectionné à l'ouverture : la frappe remplace le nom proposé.
+              onFocus={event => event.currentTarget.select()}
+              aria-label="Nom du nouveau fichier"
+              aria-invalid={newFileError !== null}
+              spellCheck={false}
+              onChange={() => setNewFileError(null)}
+              className="mt-3 w-full rounded border border-slate-600 bg-slate-900 px-2 py-1 outline-none focus:border-sky-500"
+            />
+            {newFileError && (
+              <p role="alert" className="mt-2 break-words text-xs text-red-300">{newFileError}</p>
+            )}
+
+            <div className="mt-4 flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={closeNewFileDialog}
+                className="rounded px-3 py-1.5 text-slate-300 hover:bg-slate-700"
+              >
+                Annuler
+              </button>
+              <button
+                type="submit"
+                className="rounded bg-sky-600 px-3 py-1.5 font-medium text-white hover:bg-sky-500"
+              >
+                Confirmer
+              </button>
+            </div>
+          </form>
+        </div>
+      </div>
+    )}
+    </>
   );
 }
