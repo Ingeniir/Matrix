@@ -149,6 +149,7 @@ erreurs `Result<T, String>` avec un **message en français lisible par l'utilisa
 - CSP de production dans `tauri.conf.json` (`devCsp: null` en dev) : rien de distant, `connect-src` limité à l'IPC,
   `style-src 'unsafe-inline'` (styles React et CodeMirror, d'où `dangerousDisableAssetCspModification`), `img-src blob:`
   (image de fond). Les icônes Iconify doivent être embarquées (`addCollection`, cf. `main.tsx`) : sinon téléchargées, donc bloquées.
+  `virtual:hugeicons` (`vite.config.ts`) n'embarque que les `hugeicons:nom` écrits en toutes lettres dans `src` : pas de nom construit dynamiquement.
 - Pas de `unwrap()`/`expect()` sur des données venant du webview ou du disque dans les commandes.
 - Un `Mutex` empoisonné ou une session absente renvoie une erreur, jamais un panic.
 
