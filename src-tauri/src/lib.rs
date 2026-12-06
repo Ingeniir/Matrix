@@ -49,6 +49,8 @@ pub fn run() {
             stage_git_paths,
             unstage_git_paths,
             commit_git,
+            pull_git,
+            push_git,
             list_project_entries,
             read_project_file,
             save_project_file,
@@ -252,6 +254,23 @@ fn unstage_git_paths(path: String, paths: Vec<String>) -> Result<(), String> {
 fn commit_git(path: String, message: String) -> Result<(), String> {
     resolve_local_path(path.clone())?;
     git::commit(std::path::Path::new(&path), &message)
+}
+
+/// Thread dédié : l'échange réseau ne fige pas l'interface.
+#[tauri::command]
+async fn pull_git(path: String) -> Result<(), String> {
+    resolve_local_path(path.clone())?;
+    tauri::async_runtime::spawn_blocking(move || git::pull(std::path::Path::new(&path)))
+        .await
+        .map_err(|err| err.to_string())?
+}
+
+#[tauri::command]
+async fn push_git(path: String) -> Result<(), String> {
+    resolve_local_path(path.clone())?;
+    tauri::async_runtime::spawn_blocking(move || git::push(std::path::Path::new(&path)))
+        .await
+        .map_err(|err| err.to_string())?
 }
 
 #[tauri::command]

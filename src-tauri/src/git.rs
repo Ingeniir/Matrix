@@ -274,6 +274,62 @@ pub(crate) fn commit(path: &Path, message: &str) -> Result<(), String> {
     Ok(())
 }
 
+/// `git pull --ff-only` : jamais de fusion implicite ; une divergence se règle dans le terminal.
+pub(crate) fn pull(path: &Path) -> Result<(), String> {
+    run_git(path, &["pull", "--ff-only"])
+}
+
+/// `git push` ; une branche sans amont est publiée sur `origin` et la suit ensuite.
+pub(crate) fn push(path: &Path) -> Result<(), String> {
+    if has_upstream(path) {
+        run_git(path, &["push"])
+    } else {
+        run_git(path, &["push", "--set-upstream", "origin", "HEAD"])
+    }
+}
+
+fn has_upstream(path: &Path) -> bool {
+    let upstream = || {
+        let repo = Repository::discover(path).ok()?;
+        let head = repo.head().ok()?;
+        repo.branch_upstream_name(head.name().ok()?).ok()
+    };
+    upstream().is_some()
+}
+
+// Réseau via git.exe et non libgit2 : identifiants (Credential Manager,
+// `gh auth setup-git`), SSH et hooks fonctionnent comme dans le terminal.
+fn run_git(path: &Path, args: &[&str]) -> Result<(), String> {
+    use std::os::windows::process::CommandExt;
+    use std::process::{Command, Stdio};
+
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+    let root = work_root(path).ok_or("Ce dossier n'est pas dans un dépôt Git.")?;
+    let git = crate::lsp::find_program("git").ok_or("Git est introuvable dans le PATH.")?;
+    // ponytail: pas de délai maximal ; un serveur muet bloque ce thread (dédié) jusqu'à sa coupure.
+    let output = Command::new(git)
+        .arg("-C")
+        .arg(&root)
+        .args(args)
+        // Sans terminal, Git échoue au lieu d'attendre un identifiant au clavier.
+        .env("GIT_TERMINAL_PROMPT", "0")
+        .stdin(Stdio::null())
+        .creation_flags(CREATE_NO_WINDOW)
+        .output()
+        .map_err(|e| format!("Impossible de lancer Git : {e}"))?;
+    if output.status.success() {
+        return Ok(());
+    }
+    // Dernière ligne utile de l'erreur, sans les conseils « hint: ».
+    let text = String::from_utf8_lossy(&output.stderr);
+    let reason = text
+        .lines()
+        .map(str::trim)
+        .rfind(|line| !line.is_empty() && !line.starts_with("hint:"))
+        .unwrap_or("erreur inconnue");
+    Err(format!("git {} a échoué : {reason}", args[0]))
+}
+
 fn check_paths(paths: &[String]) -> Result<(), String> {
     if paths.is_empty() || !paths.iter().all(|p| is_repo_relative(p)) {
         return Err("Chemin invalide dans le dépôt.".into());
@@ -323,6 +379,41 @@ mod tests {
         let result = current_branch(&file).unwrap();
         assert!(result.is_detached);
         assert_eq!(result.branch, Some(oid.to_string()[..7].to_string()));
+    }
+
+    #[test]
+    fn pushes_a_new_branch_then_pulls_from_its_upstream() {
+        let remote = tempfile::tempdir().unwrap();
+        Repository::init_bare(remote.path()).unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        let repo = Repository::init(dir.path()).unwrap();
+        repo.set_head("refs/heads/essai").unwrap();
+        repo.remote("origin", &remote.path().to_string_lossy())
+            .unwrap();
+        let tree = repo
+            .find_tree(repo.index().unwrap().write_tree().unwrap())
+            .unwrap();
+        let sig = git2::Signature::now("test", "test@example.com").unwrap();
+        let oid = repo
+            .commit(Some("HEAD"), &sig, &sig, "init", &tree, &[])
+            .unwrap();
+
+        assert!(!has_upstream(dir.path()));
+        push(dir.path()).unwrap();
+
+        let published = Repository::open_bare(remote.path()).unwrap();
+        assert_eq!(published.refname_to_id("refs/heads/essai").unwrap(), oid);
+        assert!(has_upstream(dir.path()));
+        pull(dir.path()).unwrap();
+    }
+
+    #[test]
+    fn pull_without_remote_reports_git_error() {
+        let dir = tempfile::tempdir().unwrap();
+        Repository::init(dir.path()).unwrap();
+
+        let error = pull(dir.path()).unwrap_err();
+        assert!(error.starts_with("git pull a échoué : "), "{error}");
     }
 
     fn summary(files: &[ChangedFile]) -> Vec<(&str, ChangeKind)> {

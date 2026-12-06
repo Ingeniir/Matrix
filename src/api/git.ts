@@ -28,3 +28,13 @@ export async function unstageGitPaths(path: string, paths: string[]): Promise<vo
 export async function commitGit(path: string, message: string): Promise<void> {
   return invoke<void>("commit_git", { path, message });
 }
+
+/** `git pull --ff-only` du dépôt qui contient `path`. */
+export async function pullGit(path: string): Promise<void> {
+  return invoke<void>("pull_git", { path });
+}
+
+/** `git push` ; une branche sans amont est publiée sur `origin`. */
+export async function pushGit(path: string): Promise<void> {
+  return invoke<void>("push_git", { path });
+}

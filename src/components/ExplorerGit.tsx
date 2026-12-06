@@ -2,7 +2,7 @@ import { useEffect, useState, type DragEvent } from "react";
 import { Icon } from "@iconify/react";
 
 import ExplorerIcon from "../ExplorerIcon";
-import { commitGit, getCurrentGitBranch, getGitChanges, stageGitPaths, unstageGitPaths } from "../api/git";
+import { commitGit, getCurrentGitBranch, getGitChanges, pullGit, pushGit, stageGitPaths, unstageGitPaths } from "../api/git";
 import { GitBranch, GitChangedFile, GitChanges } from "../types/git";
 import { KIND_BADGE } from "../utils/gitDecorations";
 
@@ -73,6 +73,23 @@ export default function ExplorerGit({ path, revision, onRefresh, className = "" 
     );
   }
 
+  // Pull ou push en cours : un seul échange réseau à la fois.
+  const [syncing, setSyncing] = useState<"pull" | "push" | null>(null);
+
+  function sync(kind: "pull" | "push") {
+    if (!path || syncing) return;
+    setSyncing(kind);
+    (kind === "pull" ? pullGit : pushGit)(path)
+      .then(
+        () => {
+          setStageError(null);
+          onRefresh();
+        },
+        err => setStageError(String(err)),
+      )
+      .finally(() => setSyncing(null));
+  }
+
   // Le formulaire de commit n'apparaît que s'il y a quelque chose à committer.
   const hasStaged = (changes?.staged.length ?? 0) > 0;
 
@@ -97,11 +114,39 @@ export default function ExplorerGit({ path, revision, onRefresh, className = "" 
         {git?.isUnborn && <span className="shrink-0 text-xs text-slate-500">aucun commit</span>}
         <button
           type="button"
+          disabled={!path || syncing !== null || git?.isUnborn}
+          onClick={() => sync("pull")}
+          aria-label="Pull"
+          aria-busy={syncing === "pull"}
+          title="Pull (avance rapide uniquement)"
+          className="ml-auto shrink-0 rounded p-1 text-lg text-slate-300 hover:bg-slate-800 disabled:opacity-40"
+        >
+          <Icon
+            icon={syncing === "pull" ? "hugeicons:loading-03" : "hugeicons:download-01"}
+            className={syncing === "pull" ? "animate-spin" : undefined}
+          />
+        </button>
+        <button
+          type="button"
+          disabled={!path || syncing !== null || git?.isUnborn || git?.isDetached}
+          onClick={() => sync("push")}
+          aria-label="Push"
+          aria-busy={syncing === "push"}
+          title="Push"
+          className="shrink-0 rounded p-1 text-lg text-slate-300 hover:bg-slate-800 disabled:opacity-40"
+        >
+          <Icon
+            icon={syncing === "push" ? "hugeicons:loading-03" : "hugeicons:upload-01"}
+            className={syncing === "push" ? "animate-spin" : undefined}
+          />
+        </button>
+        <button
+          type="button"
           disabled={!path}
           onClick={onRefresh}
           aria-label="Actualiser"
           title="Actualiser"
-          className="ml-auto shrink-0 rounded p-1 text-lg text-slate-300 hover:bg-slate-800 disabled:opacity-40"
+          className="shrink-0 rounded p-1 text-lg text-slate-300 hover:bg-slate-800 disabled:opacity-40"
         >
           <Icon icon="hugeicons:refresh-01" />
         </button>
