@@ -50,6 +50,9 @@ export const EDITOR_FONT_SIZES = Array.from({ length: 15 }, (_, index) => String
 /** Raccourcis et modes de Vim dans l'éditeur. */
 export const EDITOR_VIM_MODE = 'matrix.editor.vimMode';
 
+/** Retour à la ligne automatique des lignes trop longues dans l'éditeur. */
+export const EDITOR_WORD_WRAP = 'matrix.editor.wordWrap';
+
 // Prévenir les composants qui lisent un réglage quand un autre le modifie.
 const CHANGE_EVENT = 'matrix-setting-change';
 

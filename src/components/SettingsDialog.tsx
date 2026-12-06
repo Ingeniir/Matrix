@@ -11,6 +11,7 @@ import {
   EDITOR_FONT_SIZE,
   EDITOR_FONT_SIZES,
   EDITOR_VIM_MODE,
+  EDITOR_WORD_WRAP,
   FONT_SIZES,
   FONT_WEIGHTS,
   GIT_DECORATIONS,
@@ -573,6 +574,7 @@ function EditorAppearanceSetting() {
 
 function EditorEditingSetting() {
   const [vimMode, setVimMode] = useBooleanSetting(EDITOR_VIM_MODE, false);
+  const [wordWrap, setWordWrap] = useBooleanSetting(EDITOR_WORD_WRAP, false);
 
   return (
     <section aria-labelledby="editor-editing-title">
@@ -585,6 +587,13 @@ function EditorEditingSetting() {
           hint="Modes normal, insertion et visuel de Vim dans l'éditeur (Échap pour revenir au mode normal)."
           checked={vimMode}
           onChange={setVimMode}
+        />
+        <SwitchRow
+          id="word-wrap"
+          label="Retour à la ligne automatique"
+          hint="Coupe à l'affichage les lignes plus larges que l'éditeur, sans modifier le fichier."
+          checked={wordWrap}
+          onChange={setWordWrap}
         />
       </div>
     </section>

@@ -8,7 +8,14 @@ import { Vim, vim } from '@replit/codemirror-vim';
 import type { ExplorerEntry } from '../types/explorer';
 import { detectIndent, findLanguage } from '../utils/editorLanguages';
 import { languageServerFor } from '../utils/languageServer';
-import { EDITOR_FONT_SIZE, EDITOR_FONT_SIZES, EDITOR_VIM_MODE, useBooleanSetting, useChoiceSetting } from '../utils/settings';
+import {
+  EDITOR_FONT_SIZE,
+  EDITOR_FONT_SIZES,
+  EDITOR_VIM_MODE,
+  EDITOR_WORD_WRAP,
+  useBooleanSetting,
+  useChoiceSetting,
+} from '../utils/settings';
 
 // Police du terminal. Posée dans le thème CodeMirror (et non en CSS externe) avec une
 // hauteur de ligne entière : l'éditeur la mesure, numéros et lignes restent alignés.
@@ -251,6 +258,7 @@ export default function FilePreview({ path, active, revision, onDirtyChange, onC
   const [fontSize] = useChoiceSetting(EDITOR_FONT_SIZE, EDITOR_FONT_SIZES, '14');
   const font = useMemo(() => fontTheme(Number(fontSize)), [fontSize]);
   const [vimMode] = useBooleanSetting(EDITOR_VIM_MODE, false);
+  const [wordWrap] = useBooleanSetting(EDITOR_WORD_WRAP, false);
   // Rempli après la définition de `save` ; lu par les commandes « : » au moment de l'appel.
   const vimRef = useRef<VimActions>({ save: async () => false, close: () => {} });
   // Référence stable : un nouveau tableau à chaque rendu reconfigurerait l'éditeur à chaque frappe.
@@ -260,11 +268,12 @@ export default function FilePreview({ path, active, revision, onDirtyChange, onC
       ...(vimMode ? [vim({ status: true }), vimActions.of(vimRef)] : []),
       ...baseExtensions,
       font,
+      ...(wordWrap ? [EditorView.lineWrapping] : []),
       indentUnit.of(indent),
       ...(language ? [language] : []),
       ...(lsp.extension ? [lsp.extension] : []),
     ],
-    [vimMode, font, indent, language, lsp.extension],
+    [vimMode, font, wordWrap, indent, language, lsp.extension],
   );
 
   // Dernier état connu, lu par la vérification du disque sans la relancer à chaque frappe.
