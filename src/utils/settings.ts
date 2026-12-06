@@ -9,6 +9,9 @@ export const GIT_DECORATIONS = 'matrix.explorer.gitDecorations';
 /** Exposer le contenu du terminal aux lecteurs d'écran (NVDA, Narrateur…). */
 export const SCREEN_READER_MODE = 'matrix.terminal.screenReaderMode';
 
+/** Faire clignoter le curseur du terminal. */
+export const CURSOR_BLINK = 'matrix.terminal.cursorBlink';
+
 // Prévenir les composants qui lisent un réglage quand un autre le modifie.
 const CHANGE_EVENT = 'matrix-setting-change';
 

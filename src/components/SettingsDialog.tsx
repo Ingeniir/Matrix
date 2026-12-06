@@ -2,7 +2,7 @@ import { Icon } from '@iconify/react';
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 
 import { Modal } from '../ui/Modal';
-import { GIT_DECORATIONS, HIDE_HIDDEN_FILES, SCREEN_READER_MODE, useBooleanSetting } from '../utils/settings';
+import { CURSOR_BLINK, GIT_DECORATIONS, HIDE_HIDDEN_FILES, SCREEN_READER_MODE, useBooleanSetting } from '../utils/settings';
 import { ZOOM_MAX, ZOOM_MIN, ZOOM_STEP, applyZoom, readZoom } from '../utils/zoom';
 
 const SECTIONS = [
@@ -200,6 +200,7 @@ function ExplorerSetting() {
 
 function TerminalSetting() {
   const [screenReader, setScreenReader] = useBooleanSetting(SCREEN_READER_MODE, false);
+  const [cursorBlink, setCursorBlink] = useBooleanSetting(CURSOR_BLINK, true);
 
   return (
     <section aria-labelledby="terminal-title">
@@ -212,6 +213,13 @@ function TerminalSetting() {
           hint="Rend la sortie du terminal lisible par NVDA, le Narrateur ou JAWS. Légèrement plus lent : à activer seulement si vous en utilisez un."
           checked={screenReader}
           onChange={setScreenReader}
+        />
+        <SwitchRow
+          id="cursor-blink"
+          label="Curseur clignotant"
+          hint="Fait clignoter le curseur du terminal ; désactivé, il reste fixe."
+          checked={cursorBlink}
+          onChange={setCursorBlink}
         />
       </div>
     </section>

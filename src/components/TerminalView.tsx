@@ -5,7 +5,7 @@ import { FitAddon } from '@xterm/addon-fit';
 
 import '@xterm/xterm/css/xterm.css';
 
-import { SCREEN_READER_MODE, useBooleanSetting } from '../utils/settings';
+import { CURSOR_BLINK, SCREEN_READER_MODE, useBooleanSetting } from '../utils/settings';
 
 // Schéma « One Half Dark (modded) » du profil PowerShell de Windows Terminal.
 const TERMINAL_THEME = {
@@ -48,13 +48,14 @@ export default function TerminalView({ active, onCwd, onExit, registerInput }: T
   // Prêt au premier prompt, c'est-à-dire une fois le profil (oh-my-posh…) chargé.
   const [ready, setReady] = useState(false);
   const [screenReader] = useBooleanSetting(SCREEN_READER_MODE, false);
+  const [cursorBlink] = useBooleanSetting(CURSOR_BLINK, true);
 
   useEffect(() => {
     const element = host.current;
     if (!element) return;
 
     const term = new Terminal({
-      cursorBlink: true,
+      cursorBlink,
       cursorStyle: 'bar',
       // Version Nerd Font : garde les icônes d'oh-my-posh/starship et Terminal-Icons.
       fontFamily: '"JetBrainsMono Nerd Font Mono", "JetBrainsMono Nerd Font", "CaskaydiaMono Nerd Font Mono", Consolas, monospace',
@@ -181,10 +182,14 @@ export default function TerminalView({ active, onCwd, onExit, registerInput }: T
     if (active) terminal.current?.focus();
   }, [active]);
 
-  // Réglage modifié dans les paramètres : appliqué à chaud, sans relancer PowerShell.
+  // Réglages modifiés dans les paramètres : appliqués à chaud, sans relancer PowerShell.
+  // xterm ignore une option réaffectée à la même valeur.
   useEffect(() => {
-    if (terminal.current) terminal.current.options.screenReaderMode = screenReader;
-  }, [screenReader]);
+    const term = terminal.current;
+    if (!term) return;
+    term.options.screenReaderMode = screenReader;
+    term.options.cursorBlink = cursorBlink;
+  }, [screenReader, cursorBlink]);
 
   return (
     <div
