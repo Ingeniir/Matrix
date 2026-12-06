@@ -88,6 +88,20 @@ const tooltipTheme = EditorView.theme({
   ])),
   '.cm-tooltip.cm-completionInfo': { padding: '6px 10px', maxWidth: '28rem' },
   '.cm-tooltip.cm-completionInfo, .cm-tooltip-hover': { fontSize: '13px', lineHeight: '1.5' },
+  // Documentation (détail d'une suggestion, survol) : le code sur un fond plus sombre.
+  '.cm-lsp-documentation pre': {
+    backgroundColor: '#090c0f',
+    border: '1px solid #1e293b', // slate-800
+    borderRadius: '4px',
+    padding: '6px 8px',
+    margin: '6px 0',
+    overflowX: 'auto',
+  },
+  '.cm-lsp-documentation :not(pre) > code': {
+    backgroundColor: '#090c0f',
+    borderRadius: '3px',
+    padding: '0 4px',
+  },
 });
 
 // Panneau Rechercher/Remplacer (Ctrl+F, fourni par la config de base) en français.
