@@ -39,6 +39,7 @@ export const SHORTCUTS = [
   { id: 'toggleExplorer', category: 'view', label: "Afficher / masquer l'explorateur", fallback: 'Ctrl+B' },
   { id: 'toggleHiddenFiles', category: 'view', label: 'Afficher / masquer les fichiers cachés', fallback: 'Ctrl+Shift+.' },
   { id: 'undo', category: 'editor', label: 'Annuler', fallback: 'Ctrl+Z' },
+  { id: 'redo', category: 'editor', label: 'Rétablir', fallback: 'Ctrl+Y' },
   { id: 'toggleExplorerFocus', category: 'view', label: "Aller à l'explorateur / revenir", fallback: 'Ctrl+Shift+E' },
 ] as const;
 

@@ -2,7 +2,7 @@ import { useEffect, useState, useRef, useCallback, useMemo, type RefObject } fro
 import { invoke } from '@tauri-apps/api/core';
 
 import { indentUnit } from '@codemirror/language';
-import { undo } from '@codemirror/commands';
+import { redo, undo } from '@codemirror/commands';
 import CodeMirror, { EditorState, EditorView, Facet, Prec, type Extension } from '@uiw/react-codemirror';
 import { DEFAULT_EDITOR_THEME, EDITOR_THEMES, EDITOR_THEME_KEYS } from '../utils/editorThemes';
 import { Vim, vim } from '@replit/codemirror-vim';
@@ -157,7 +157,7 @@ const frenchPhrases = EditorState.phrases.of({
 // Raccourcis de l'éditeur réglés dans les paramètres (combinaison → commande CodeMirror).
 // Les touches par défaut de CodeMirror qui ne sont plus assignées sont avalées : un raccourci
 // changé ou supprimé ne reste pas actif sous son ancienne touche.
-const CODEMIRROR_DEFAULTS = ['Ctrl+Z'];
+const CODEMIRROR_DEFAULTS = ['Ctrl+Z', 'Ctrl+Y', 'Ctrl+Shift+Z'];
 
 function editorShortcuts(bindings: [string, (view: EditorView) => boolean][]): Extension {
   return Prec.highest(EditorView.domEventHandlers({
@@ -337,7 +337,11 @@ export default function FilePreview({ path, active, revision, onDirtyChange, onC
   // Rempli après la définition de `save` ; lu par les commandes « : » au moment de l'appel.
   const vimRef = useRef<VimActions>({ save: async () => false, close: () => {} });
   const [undoKey] = useShortcut('undo');
-  const shortcuts = useMemo(() => editorShortcuts([[undoKey, undo]]), [undoKey]);
+  const [redoKey] = useShortcut('redo');
+  const shortcuts = useMemo(
+    () => editorShortcuts([[undoKey, undo], [redoKey, redo]]),
+    [undoKey, redoKey],
+  );
   // Référence stable : un nouveau tableau à chaque rendu reconfigurerait l'éditeur à chaque frappe.
   const extensions = useMemo(
     () => [
