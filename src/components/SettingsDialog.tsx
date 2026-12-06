@@ -934,13 +934,15 @@ function LanguageServersSetting() {
     setStored(JSON.stringify(next));
   }
 
+  // Relu après une installation : le serveur installé doit passer au vert.
+  const [detection, setDetection] = useState(0);
   useEffect(() => {
     let active = true;
     invoke<LanguageServerInfo[]>('list_language_servers')
       .then(list => { if (active) setServers(list); })
       .catch(err => { if (active) setError(String(err)); });
     return () => { active = false; };
-  }, []);
+  }, [detection]);
 
   return (
     <section aria-labelledby="language-servers-title">
@@ -970,7 +972,10 @@ function LanguageServersSetting() {
               name={server.label}
               program={server.program ?? server.candidates.join(', ')}
               path={server.path}
-              missing={`Introuvable. Installer : ${server.install}`}
+              missing="Introuvable dans le PATH."
+              install={server.install}
+              onInstall={() => invoke<void>('install_language_server', { language: server.key })
+                .finally(() => setDetection(value => value + 1))}
             />
           ))}
           {custom.map(server => (
@@ -1124,11 +1129,28 @@ type LanguageServerRowProps = {
   path: string | null;
   /** Texte affiché à la place du chemin quand le programme est introuvable. */
   missing: string;
+  /** Commande d'installation, proposée tant que le programme est introuvable. */
+  install?: string;
+  onInstall?: () => Promise<void>;
   children?: ReactNode;
 };
 
-function LanguageServerRow({ settingKey, name, program, path, missing, children }: LanguageServerRowProps) {
+function LanguageServerRow({ settingKey, name, program, path, missing, install, onInstall, children }: LanguageServerRowProps) {
   const [enabled, setEnabled] = useBooleanSetting(languageServerSetting(settingKey), true);
+  const [installing, setInstalling] = useState(false);
+  const [installed, setInstalled] = useState(false);
+  const [installError, setInstallError] = useState<string | null>(null);
+
+  function runInstall() {
+    if (!onInstall) return;
+    setInstalling(true);
+    setInstallError(null);
+    onInstall()
+      .then(() => setInstalled(true))
+      .catch(err => setInstallError(String(err)))
+      .finally(() => setInstalling(false));
+  }
+
   const id = `language-server-${settingKey.replace(/[^\w-]/g, '-')}`;
   const status = !path ? 'introuvable' : enabled ? 'détecté et actif' : 'désactivé';
 
@@ -1161,6 +1183,43 @@ function LanguageServerRow({ settingKey, name, program, path, missing, children 
           {path ?? missing}
         </span>
       </div>
+
+      {!path && install && onInstall && (
+        <div className="mt-2 flex items-center gap-3 border-t border-slate-700/60 pt-2 text-xs">
+          <p id={`${id}-install`} className="min-w-0 flex-1 text-slate-400">
+            Installation :{' '}
+            <code className="break-all font-['JetBrainsMono_Nerd_Font_Mono','CaskaydiaMono_Nerd_Font_Mono',Consolas,monospace] text-slate-300">
+              {install}
+            </code>
+            {installed && !installing && (
+              // Le PATH de Matrix date de son lancement : un nouveau dossier n'y est pas encore.
+              <span role="status" className="mt-1 block text-amber-300">
+                Installé, mais pas encore trouvé : redémarre Matrix pour relire le PATH.
+              </span>
+            )}
+          </p>
+          <button
+            type="button"
+            onClick={runInstall}
+            disabled={installing}
+            aria-describedby={`${id}-install`}
+            className="flex shrink-0 items-center gap-1.5 rounded-md bg-sky-600 px-2.5 py-1 font-medium text-white hover:bg-sky-500 disabled:cursor-wait disabled:opacity-70"
+          >
+            {installing ? (
+              <span
+                aria-hidden="true"
+                className="size-3 animate-spin rounded-full border-2 border-white/40 border-t-white motion-reduce:animate-none"
+              />
+            ) : (
+              <Icon icon="hugeicons:add-01" aria-hidden="true" className="size-3.5" />
+            )}
+            {installing ? 'Installation…' : 'Installer'}
+          </button>
+        </div>
+      )}
+      {installError && (
+        <p role="alert" className="mt-2 break-words text-xs text-red-300">{installError}</p>
+      )}
     </li>
   );
 }

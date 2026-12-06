@@ -71,7 +71,8 @@ const SERVERS: &[Server] = &[
         label: "C / C++",
         commands: &[("clangd", &[])],
         markers: &["compile_commands.json", "CMakeLists.txt", ".clangd"],
-        install: "winget install LLVM.LLVM",
+        // Sans les accords : winget attendrait une réponse qu'aucune console ne peut donner.
+        install: "winget install -e --id LLVM.LLVM --accept-source-agreements --accept-package-agreements",
     },
     Server {
         key: "css",
@@ -130,6 +131,47 @@ pub fn list_language_servers() -> Vec<ServerInfo> {
             }
         })
         .collect()
+}
+
+/// Lance la commande d'installation prévue pour ce serveur (npm, pip, rustup, go, winget),
+/// sans shell. Le webview n'envoie qu'une clé de `SERVERS`.
+#[tauri::command]
+pub async fn install_language_server(language: String) -> Result<(), String> {
+    let server = server(&language)?;
+    tauri::async_runtime::spawn_blocking(move || install(server.install))
+        .await
+        .map_err(|err| err.to_string())?
+}
+
+fn install(command: &str) -> Result<(), String> {
+    let words = crate::formatter::split_command(command)?;
+    let (name, args) = words.split_first().ok_or("Commande d'installation vide.")?;
+    let program = find_program(name)
+        .ok_or_else(|| format!("{name} est introuvable dans le PATH : installe-le d'abord."))?;
+
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+    // ponytail: pas de délai maximal (winget télécharge LLVM, plusieurs minutes) ni de progression.
+    let output = Command::new(&program)
+        .args(args)
+        .stdin(Stdio::null())
+        .creation_flags(CREATE_NO_WINDOW)
+        .output()
+        .map_err(|err| format!("Impossible de lancer {name} : {err}"))?;
+    if output.status.success() {
+        return Ok(());
+    }
+    // Dernière ligne utile de l'erreur (ou de la sortie, winget n'écrit que là).
+    let text = [output.stderr, output.stdout]
+        .iter()
+        .map(|bytes| String::from_utf8_lossy(bytes).into_owned())
+        .collect::<Vec<_>>()
+        .join("\n");
+    let reason = text
+        .lines()
+        .map(str::trim)
+        .rfind(|line| !line.is_empty())
+        .unwrap_or("erreur inconnue");
+    Err(format!("L'installation a échoué ({command}) : {reason}"))
 }
 
 /// Chemin absolu d'un programme du PATH (serveur ajouté par l'utilisateur), s'il existe.
@@ -501,6 +543,18 @@ mod tests {
         assert_eq!(root_with(&["build.zig"], &file).unwrap(), project);
         // Chemins et `..` ignorés : sans marqueur valable, le dossier du fichier.
         assert_eq!(root_with(&["..", r"..\build.zig", ""], &file).unwrap(), src);
+    }
+
+    #[test]
+    fn installers_must_be_in_the_path() {
+        let error = install("matrix-introuvable install zls").unwrap_err();
+        assert!(error.starts_with("matrix-introuvable est introuvable"));
+        assert!(
+            install("cmd /c exit 3")
+                .unwrap_err()
+                .starts_with("L'installation a échoué")
+        );
+        assert!(install("cmd /c exit 0").is_ok());
     }
 
     #[test]

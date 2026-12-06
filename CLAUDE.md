@@ -100,6 +100,7 @@ src/
 | `stop_language_server` | `id` | `()` |
 | `list_language_servers` | — | `{ key, label, program, path, candidates, install }[]` (serveurs prévus, celui trouvé dans le PATH) |
 | `start_custom_language_server` | `command, args, root, output: Channel<String>` | `u32` (serveur ajouté dans les paramètres, sans shell) |
+| `install_language_server` | `language` | `()` (lance la commande d'installation prévue dans `SERVERS` : npm, pip, rustup, go, winget) |
 | `locate_program` | `name` | `string \| null` (chemin absolu d'un programme du PATH) |
 | `search_project_entries` | `root, query` | `{ hits: { name, path, isDir }[], truncated }` (async, thread dédié) |
 
