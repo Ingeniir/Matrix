@@ -19,6 +19,8 @@ import {
   EDITOR_FONT_SIZE,
   EDITOR_FONT_SIZES,
   EDITOR_THEME,
+  PANEL_OPACITIES,
+  PANEL_OPACITY,
   EDITOR_FORMAT_ON_SAVE,
   EDITOR_FORMATTERS,
   EDITOR_VIM_MODE,
@@ -1497,6 +1499,7 @@ function EditorThemeSetting() {
 }
 
 function BackgroundImageSetting() {
+  const [opacity, setOpacity] = useChoiceSetting(PANEL_OPACITY, PANEL_OPACITIES, '100');
   const [preview, setPreview] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
@@ -1573,6 +1576,18 @@ function BackgroundImageSetting() {
       {preview && (
         <img src={preview} alt="Image de fond actuelle" className="mt-3 h-28 w-full rounded-md border border-slate-700 object-cover" />
       )}
+      <div className="mt-4">
+        <SliderRow
+          id="panel-opacity"
+          label="Opacité des panneaux"
+          hint="Terminal, éditeur et explorateur, avec une image de fond ou le fond Mica."
+          choices={PANEL_OPACITIES}
+          value={opacity}
+          fallback="100"
+          format={value => `${value} %`}
+          onChange={setOpacity}
+        />
+      </div>
     </section>
   );
 }

@@ -55,7 +55,7 @@ export default function ExplorerTabs({ cwd, revision, onRefresh }: ExplorerTabsP
         <div
           role="tablist"
           aria-label="Panneau de la barre latérale"
-          className="m-2 mt-0 mr-0 flex gap-1 rounded-b-lg border border-slate-700 bg-(--matrix-card) p-1 text-[13px]"
+          className="m-2 mt-0 mr-0 flex gap-1 rounded-b-lg border border-slate-700 bg-(--matrix-panel) p-1 text-[13px]"
         >
           {PANELS.map(({ id, label, icon }) => (
             <button

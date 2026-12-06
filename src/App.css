@@ -6,6 +6,20 @@
   --matrix-card: #001b26;
   --matrix-popover: #101418;
   --matrix-terminal: #001b26;
+  /* Fonds des panneaux tels qu'affichés ; --matrix-frame = cadre de l'onglet actif. */
+  --matrix-panel: var(--matrix-card);
+  --matrix-terminal-panel: var(--matrix-terminal);
+  --matrix-frame: var(--matrix-card);
+}
+
+/* Derrière une image de fond ou le fond Mica, les panneaux prennent l'opacité réglée
+   (--matrix-panel-opacity, posée par App.tsx). Le cadre devient transparent : le terminal
+   et l'éditeur qu'il contient portent déjà la couleur, sans opacité cumulée. */
+html[data-background-image],
+html[data-mica] {
+  --matrix-panel: color-mix(in srgb, var(--matrix-card) var(--matrix-panel-opacity, 100%), transparent);
+  --matrix-terminal-panel: color-mix(in srgb, var(--matrix-terminal) var(--matrix-panel-opacity, 100%), transparent);
+  --matrix-frame: transparent;
 }
 
 /* Fond Mica (Windows 11, utils/mica.ts) : la fenêtre est transparente et ces zones

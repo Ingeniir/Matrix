@@ -60,10 +60,11 @@ const TERMINAL_THEME = {
 };
 
 /** Couleurs du thème choisi ; les 16 couleurs ANSI restent celles du schéma ci-dessus. */
+// Le fond du thème est porté par le conteneur (--matrix-terminal), xterm reste transparent.
 function xtermTheme(theme: MatrixTheme) {
-  if (theme.id === DEFAULT_THEME_ID) return TERMINAL_THEME;
-  const { background, foreground, cursor, cursorAccent, selection } = theme.variants.dark.terminal;
-  return { ...TERMINAL_THEME, background, foreground, cursor, cursorAccent, selectionBackground: selection };
+  if (theme.id === DEFAULT_THEME_ID) return { ...TERMINAL_THEME, background: '#00000000' };
+  const { foreground, cursor, cursorAccent, selection } = theme.variants.dark.terminal;
+  return { ...TERMINAL_THEME, background: '#00000000', foreground, cursor, cursorAccent, selectionBackground: selection };
 }
 
 type TerminalViewProps = {
@@ -109,7 +110,9 @@ export default function TerminalView({ active, onCwd, onExit, onBusy, registerIn
       letterSpacing: Number(letterSpacing),
       fontSize: Number(fontSize),
       scrollback: Number(scrollback),
-      theme: TERMINAL_THEME,
+      theme: xtermTheme(theme),
+      // Fond transparent : la couleur vient du conteneur (--matrix-terminal-panel), réglable en opacité.
+      allowTransparency: true,
       screenReaderMode: screenReader,
     });
 
@@ -279,7 +282,7 @@ export default function TerminalView({ active, onCwd, onExit, onBusy, registerIn
       role="tabpanel"
       aria-label="Terminal"
       aria-busy={!ready}
-      className={active ? 'relative grid min-h-0 min-w-0 grid-rows-[minmax(0,1fr)] bg-(--matrix-terminal) p-3' : 'hidden'}
+      className={active ? 'relative grid min-h-0 min-w-0 grid-rows-[minmax(0,1fr)] bg-(--matrix-terminal-panel) p-3' : 'hidden'}
     >
       {/* Pas de padding ici : FitAddon mesure ce div sans retirer son padding,
           ce qui donnait des lignes en trop, coupées en bas. */}
@@ -288,7 +291,7 @@ export default function TerminalView({ active, onCwd, onExit, onBusy, registerIn
       {!ready && (
         <div
           role="status"
-          className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-(--matrix-terminal) text-sm text-slate-400"
+          className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-(--matrix-terminal-panel) text-sm text-slate-400"
         >
           <span
             aria-hidden="true"

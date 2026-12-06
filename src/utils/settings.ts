@@ -46,6 +46,8 @@ export const TERMINAL_SHELL = 'matrix.terminal.shell';
 /** Taille du texte de l'éditeur, en pixels entiers de 10 à 24. */
 export const EDITOR_FONT_SIZE = 'matrix.editor.fontSize';
 export const EDITOR_THEME = 'matrix.editor.theme';
+export const PANEL_OPACITY = 'matrix.theme.panelOpacity';
+export const PANEL_OPACITIES = Array.from({ length: 17 }, (_, index) => String(20 + index * 5));
 export const EDITOR_FONT_SIZES = Array.from({ length: 15 }, (_, index) => String(10 + index));
 
 /** Raccourcis et modes de Vim dans l'éditeur. */

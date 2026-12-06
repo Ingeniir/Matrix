@@ -543,7 +543,7 @@ export default function FilePreview({ path, active, revision, onDirtyChange, onC
             // Thème par défaut sur le fond de la sidebar (`!` : les styles CodeMirror, hors layer,
             // priment sur Tailwind) ; les autres gardent leur propre fond.
             className={editorTheme.key === DEFAULT_EDITOR_THEME
-              ? 'h-full [&_.cm-editor]:bg-(--matrix-card)! [&_.cm-gutters]:bg-(--matrix-card)! [&_.cm-activeLineGutter]:bg-[#6699ff0b]! [&_.cm-panels]:bg-(--matrix-card)! [&_.cm-panels]:border-slate-700!'
+              ? 'h-full [&_.cm-editor]:bg-(--matrix-panel)! [&_.cm-gutters]:bg-(--matrix-panel)! [&_.cm-activeLineGutter]:bg-[#6699ff0b]! [&_.cm-panels]:bg-(--matrix-panel)! [&_.cm-panels]:border-slate-700!'
               : 'h-full'}
           />
         </div>
