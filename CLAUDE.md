@@ -59,7 +59,7 @@ src-tauri/tests/powershell_pty.rs   test d'intégration PTY (Windows)
 src/
   App.tsx                         Orchestration : onglets (terminaux divisés en volets, fichiers), cwd du volet actif du dernier terminal affiché, confirmation à la fermeture d'un fichier modifié
   components/WorkspaceTabs.tsx    Barre d'onglets façon VS Code (terminaux + fichiers ouverts, ×, « + » avec menu popover natif)
-  components/CommandPalette.tsx   Palette (Ctrl+P) : fichiers du dossier courant (search_project_entries), commandes après « > » (runCommand)
+  components/CommandPalette.tsx   Palette (Ctrl+P) : recherche floue (utils/fuzzy.ts) des fichiers depuis la racine du dépôt (list_project_files), commandes après « > » (runCommand)
   components/SettingsDialog.tsx   Grand modal des paramètres (bouton ⚙ de la barre de titre), vide pour l'instant
   utils/gitDecorations.ts         Badges Git (A/U/M/D…) partagés, état Git de chaque fichier et dossier de l'arbre
   utils/settings.ts               Réglages booléens (localStorage + useSyncExternalStore), partagés entre paramètres et explorateur
@@ -108,6 +108,7 @@ src/
 | `start_custom_language_server` | `command, args, root, output: Channel<String>` | `u32` (serveur ajouté dans les paramètres, sans shell) |
 | `install_language_server` | `language` | `()` (lance la commande d'installation prévue dans `SERVERS` : npm, pip, rustup, go, winget) |
 | `locate_program` | `name` | `string \| null` (chemin absolu d'un programme du PATH) |
+| `list_project_files` | `path` | `{ root, files, truncated }` (racine du dépôt Git sinon `path`, chemins relatifs, 20 000 max ; async) |
 | `search_project_entries` | `root, query` | `{ hits: { name, path, isDir }[], truncated }` (async, thread dédié) |
 
 Toute nouvelle commande : déclarée dans `generate_handler!` de `lib.rs`, arguments en camelCase côté TS,

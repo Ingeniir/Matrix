@@ -1,9 +1,9 @@
 import { invoke } from '@tauri-apps/api/core';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 
 import ExplorerIcon from '../ExplorerIcon';
-import type { SearchOutcome } from '../types/explorer';
 import { Modal } from '../ui/Modal';
+import { fuzzyScore } from '../utils/fuzzy';
 import { SHORTCUTS, SHORTCUT_CATEGORIES, useShortcutMap, type ShortcutId } from '../utils/shortcuts';
 
 // Hors palette : actions propres au texte de l'éditeur (raccourcis CodeMirror), commande sans
@@ -24,87 +24,94 @@ function matches(text: string, query: string) {
 
 type Item =
   | { kind: 'command'; id: ShortcutId; label: string; section: string; keys: string }
-  | { kind: 'file'; id: string; label: string; path: string };
+  | { kind: 'file'; id: string; relative: string; positions: number[] };
 
 const MAX_FILES = 50;
 
-/** Fichiers dont le nom contient la recherche : noms qui commencent par elle d'abord, puis chemins courts. */
-function useProjectFiles(root: string | null, query: string) {
-  const [files, setFiles] = useState<{ name: string; path: string }[]>([]);
+type ProjectFiles = { root: string; files: string[]; truncated: boolean };
+
+/** Fichiers du projet (depuis la racine du dépôt Git), lus une fois à l'ouverture de la palette. */
+function useProjectFiles(cwd: string | null) {
+  const [project, setProject] = useState<ProjectFiles | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    const needle = query.trim().toLowerCase();
-    if (!root || !needle) {
-      setFiles([]);
-      setError(null);
-      return;
-    }
+    if (!cwd) return;
     let active = true;
-    // Même recherche que l'explorateur (Rust, thread dédié), après une courte pause de frappe.
-    const timer = window.setTimeout(() => {
-      invoke<SearchOutcome>('search_project_entries', { root, query: needle })
-        .then(({ hits }) => {
-          if (!active) return;
-          const rank = (name: string) => (name.toLowerCase().startsWith(needle) ? 0 : 1);
-          setError(null);
-          setFiles(hits
-            .filter(hit => !hit.isDir)
-            .sort((a, b) => rank(a.name) - rank(b.name) || a.path.length - b.path.length)
-            .slice(0, MAX_FILES));
-        })
-        .catch(err => active && setError(String(err)));
-    }, 120);
+    invoke<ProjectFiles>('list_project_files', { path: cwd })
+      .then(result => active && setProject(result))
+      .catch(err => active && setError(String(err)));
     return () => {
       active = false;
-      window.clearTimeout(timer);
     };
-  }, [root, query]);
+  }, [cwd]);
 
-  return { files, error };
+  return { project, error };
+}
+
+/** Nom du fichier, lettres trouvées en gras ; dossier à part. */
+function FileLabel({ relative, positions }: { relative: string; positions: number[] }) {
+  const nameStart = Math.max(relative.lastIndexOf('\\'), relative.lastIndexOf('/')) + 1;
+  const found = new Set(positions);
+  const name = [...relative.slice(nameStart)].map((char, index) => (
+    found.has(nameStart + index)
+      ? <strong key={index} className="font-semibold text-sky-200">{char}</strong>
+      : char
+  ));
+  return (
+    <>
+      <span className="shrink-0">{name}</span>
+      <span className="truncate text-xs opacity-60">{relative.slice(0, Math.max(0, nameStart - 1))}</span>
+    </>
+  );
 }
 
 type CommandPaletteProps = {
-  /** Dossier où chercher les fichiers (dossier courant du terminal suivi). */
+  /** Dossier courant du terminal suivi : la recherche part de la racine de son dépôt Git. */
   root: string | null;
   /** Ferme la palette ; `command` est lancée une fois le focus rendu à l'onglet. */
   onClose: (command?: ShortcutId) => void;
   onOpenFile: (path: string) => void;
 };
 
-// Comme VS Code : un nom cherche un fichier du projet, « > » en tête cherche une commande.
+// Comme VS Code : un nom cherche un fichier du projet (recherche floue), « > » en tête une commande.
 export default function CommandPalette({ root, onClose, onOpenFile }: CommandPaletteProps) {
   const shortcuts = useShortcutMap();
   const [query, setQuery] = useState('');
   const [selected, setSelected] = useState(0);
   const commandMode = query.startsWith('>');
-  const { files, error } = useProjectFiles(commandMode ? null : root, query);
+  const { project, error } = useProjectFiles(root);
+
+  const files = useMemo(() => {
+    if (commandMode || !project) return [];
+    return project.files
+      .map(relative => ({ relative, hit: fuzzyScore(query, relative) }))
+      .filter((file): file is { relative: string; hit: NonNullable<ReturnType<typeof fuzzyScore>> } => file.hit !== null)
+      .sort((a, b) => b.hit.score - a.hit.score)
+      .slice(0, MAX_FILES);
+  }, [commandMode, project, query]);
 
   const results: Item[] = commandMode
     ? COMMANDS
       .filter(command => matches(`${command.section} ${command.label}`, query.slice(1)))
       .map(command => ({ kind: 'command', id: command.id, label: command.label, section: command.section, keys: shortcuts[command.id] }))
-    : files.map(file => ({ kind: 'file', id: file.path, label: file.name, path: file.path }));
+    : files.map(({ relative, hit }) => ({ kind: 'file', id: relative, relative, positions: hit.positions }));
   const current = Math.min(selected, results.length - 1);
 
   function pick(item: Item) {
     if (item.kind === 'command') {
       onClose(item.id);
-    } else {
+    } else if (project) {
       onClose();
-      onOpenFile(item.path);
+      onOpenFile(`${project.root}\\${item.relative}`);
     }
   }
-
-  // Chemin affiché relatif au dossier de recherche.
-  const relative = (path: string) => (root && path.toLowerCase().startsWith(root.toLowerCase())
-    ? path.slice(root.length).replace(/^[\\/]/, '')
-    : path);
 
   const empty = commandMode
     ? 'Aucune commande trouvée.'
     : !root ? 'Aucun dossier courant : tape « > » pour les commandes.'
     : error ? `Recherche impossible : ${error}`
+    : !project ? 'Lecture des fichiers du projet…'
     : query.trim() ? 'Aucun fichier trouvé.'
     : 'Tape un nom de fichier, ou « > » pour les commandes.';
 
@@ -162,15 +169,17 @@ export default function CommandPalette({ root, onClose, onOpenFile }: CommandPal
               </>
             ) : (
               <>
-                <ExplorerIcon name={item.label} isDir={false} className="size-4 shrink-0" />
-                <span className="shrink-0">{item.label}</span>
-                <span className="truncate text-xs opacity-60">{relative(item.path)}</span>
+                <ExplorerIcon name={item.relative.split(/[\\/]/).pop() ?? item.relative} isDir={false} className="size-4 shrink-0" />
+                <FileLabel relative={item.relative} positions={item.positions} />
               </>
             )}
           </li>
         ))}
         {results.length === 0 && <li className="px-3 py-1.5 text-slate-400">{empty}</li>}
       </ul>
+      {!commandMode && project?.truncated && (
+        <p className="px-3 pt-2 text-xs text-slate-500">Projet trop grand : seuls les {project.files.length} premiers fichiers sont cherchés.</p>
+      )}
     </Modal>
   );
 }
