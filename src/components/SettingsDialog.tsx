@@ -10,6 +10,7 @@ import {
   CURSOR_STYLES,
   EDITOR_FONT_SIZE,
   EDITOR_FONT_SIZES,
+  EDITOR_VIM_MODE,
   FONT_SIZES,
   FONT_WEIGHTS,
   GIT_DECORATIONS,
@@ -118,7 +119,10 @@ export default function SettingsDialog({ onClose }: { onClose: () => void }) {
             <StartupSetting />
           </>
         ) : current === 'editor' ? (
-          <EditorAppearanceSetting />
+          <>
+            <EditorAppearanceSetting />
+            <EditorEditingSetting />
+          </>
         ) : (
           <p className="m-auto text-slate-400">Aucun paramètre « {section.label} » pour l'instant.</p>
         )}
@@ -561,6 +565,26 @@ function EditorAppearanceSetting() {
           fallback="14"
           format={value => `${value} px`}
           onChange={setSize}
+        />
+      </div>
+    </section>
+  );
+}
+
+function EditorEditingSetting() {
+  const [vimMode, setVimMode] = useBooleanSetting(EDITOR_VIM_MODE, false);
+
+  return (
+    <section aria-labelledby="editor-editing-title">
+      <h3 id="editor-editing-title" className="font-medium text-slate-100">Édition</h3>
+
+      <div className="mt-3 flex flex-col gap-4">
+        <SwitchRow
+          id="vim-mode"
+          label="Mode Vim"
+          hint="Modes normal, insertion et visuel de Vim dans l'éditeur (Échap pour revenir au mode normal)."
+          checked={vimMode}
+          onChange={setVimMode}
         />
       </div>
     </section>

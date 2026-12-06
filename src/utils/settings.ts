@@ -47,6 +47,9 @@ export const TERMINAL_SHELL = 'matrix.terminal.shell';
 export const EDITOR_FONT_SIZE = 'matrix.editor.fontSize';
 export const EDITOR_FONT_SIZES = Array.from({ length: 15 }, (_, index) => String(10 + index));
 
+/** Raccourcis et modes de Vim dans l'éditeur. */
+export const EDITOR_VIM_MODE = 'matrix.editor.vimMode';
+
 // Prévenir les composants qui lisent un réglage quand un autre le modifie.
 const CHANGE_EVENT = 'matrix-setting-change';
 

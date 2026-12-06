@@ -4,10 +4,11 @@ import { invoke } from '@tauri-apps/api/core';
 import { indentUnit } from '@codemirror/language';
 import CodeMirror, { EditorState, EditorView, type Extension } from '@uiw/react-codemirror';
 import { catppuccinMocha } from '@catppuccin/codemirror';
+import { vim } from '@replit/codemirror-vim';
 import type { ExplorerEntry } from '../types/explorer';
 import { detectIndent, findLanguage } from '../utils/editorLanguages';
 import { languageServerFor } from '../utils/languageServer';
-import { EDITOR_FONT_SIZE, EDITOR_FONT_SIZES, useChoiceSetting } from '../utils/settings';
+import { EDITOR_FONT_SIZE, EDITOR_FONT_SIZES, EDITOR_VIM_MODE, useBooleanSetting, useChoiceSetting } from '../utils/settings';
 
 // Police du terminal. Posée dans le thème CodeMirror (et non en CSS externe) avec une
 // hauteur de ligne entière : l'éditeur la mesure, numéros et lignes restent alignés.
@@ -219,16 +220,19 @@ export default function FilePreview({ path, active, revision, onDirtyChange }: F
   const indent = useMemo(() => detectIndent(original), [original]);
   const [fontSize] = useChoiceSetting(EDITOR_FONT_SIZE, EDITOR_FONT_SIZES, '14');
   const font = useMemo(() => fontTheme(Number(fontSize)), [fontSize]);
+  const [vimMode] = useBooleanSetting(EDITOR_VIM_MODE, false);
   // Référence stable : un nouveau tableau à chaque rendu reconfigurerait l'éditeur à chaque frappe.
   const extensions = useMemo(
     () => [
+      // Vim en tête : ses touches doivent passer avant les autres raccourcis.
+      ...(vimMode ? [vim()] : []),
       ...baseExtensions,
       font,
       indentUnit.of(indent),
       ...(language ? [language] : []),
       ...(lsp.extension ? [lsp.extension] : []),
     ],
-    [font, indent, language, lsp.extension],
+    [vimMode, font, indent, language, lsp.extension],
   );
 
   // Dernier état connu, lu par la vérification du disque sans la relancer à chaque frappe.
