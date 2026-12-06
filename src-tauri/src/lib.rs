@@ -4,6 +4,7 @@ mod formatter;
 mod git;
 mod lsp;
 mod terminal;
+mod watcher;
 use tauri::Manager;
 use tauri_plugin_autostart::ManagerExt;
 
@@ -17,6 +18,7 @@ pub fn run() {
         .plugin(tauri_plugin_autostart::Builder::new().build())
         .manage(terminal::TerminalState::default())
         .manage(lsp::LanguageServerState::default())
+        .manage(DirectoryWatch::default())
         .on_window_event(|window, event| {
             if window.label() == "main" && matches!(event, tauri::WindowEvent::Destroyed) {
                 window.state::<terminal::TerminalState>().close();
@@ -43,12 +45,24 @@ pub fn run() {
             lsp::locate_program,
             lsp::install_language_server,
             lsp::start_custom_language_server,
+            init_git_repository,
             get_current_git_branch,
             get_is_git_repository,
             get_git_changes,
             stage_git_paths,
             unstage_git_paths,
             commit_git,
+            get_last_git_commit,
+            uncommit_git,
+            get_unpushed_git_commits,
+            push_git_commit,
+            get_git_history,
+            get_git_commit_files,
+            get_git_commit_diff,
+            get_git_file_diff,
+            watch_directory,
+            pull_git,
+            push_git,
             list_project_entries,
             read_project_file,
             save_project_file,
@@ -133,6 +147,13 @@ fn delete_project_entry(path: String) -> Result<(), String> {
 }
 
 /* Git Command */
+
+#[tauri::command]
+fn init_git_repository(path: String) -> Result<(), String> {
+    resolve_local_path(path.clone())?;
+    // Chemin validé tel quel : libgit2 gère mal la forme \\?\ canonique.
+    git::init_repository(std::path::Path::new(&path))
+}
 
 #[tauri::command]
 fn get_current_git_branch(path: String) -> Result<git::GitBranch, String> {
@@ -252,6 +273,101 @@ fn unstage_git_paths(path: String, paths: Vec<String>) -> Result<(), String> {
 fn commit_git(path: String, message: String) -> Result<(), String> {
     resolve_local_path(path.clone())?;
     git::commit(std::path::Path::new(&path), &message)
+}
+
+#[tauri::command]
+fn get_last_git_commit(path: String) -> Result<Option<git::LastCommit>, String> {
+    resolve_local_path(path.clone())?;
+    git::last_commit(std::path::Path::new(&path))
+}
+
+#[tauri::command]
+fn uncommit_git(path: String) -> Result<(), String> {
+    resolve_local_path(path.clone())?;
+    git::uncommit(std::path::Path::new(&path))
+}
+
+#[tauri::command]
+fn get_unpushed_git_commits(path: String) -> Result<Vec<git::LastCommit>, String> {
+    resolve_local_path(path.clone())?;
+    git::unpushed_commits(std::path::Path::new(&path))
+}
+
+#[tauri::command]
+fn get_git_history(path: String) -> Result<Vec<git::LastCommit>, String> {
+    resolve_local_path(path.clone())?;
+    git::history(std::path::Path::new(&path))
+}
+
+/// `id` : identifiant complet, revalidé par `git::commit_files`.
+#[tauri::command]
+fn get_git_commit_files(path: String, id: String) -> Result<Vec<git::ChangedFile>, String> {
+    resolve_local_path(path.clone())?;
+    git::commit_files(std::path::Path::new(&path), &id)
+}
+
+/// `file` : relatif à la racine du dépôt, revalidé par `git::commit_file_diff`.
+#[tauri::command]
+fn get_git_commit_diff(path: String, id: String, file: String) -> Result<git::FileDiff, String> {
+    resolve_local_path(path.clone())?;
+    git::commit_file_diff(std::path::Path::new(&path), &id, &file)
+}
+
+/// `id` : identifiant complet, revalidé par `git::push_commit`.
+#[tauri::command]
+async fn push_git_commit(path: String, id: String) -> Result<(), String> {
+    resolve_local_path(path.clone())?;
+    tauri::async_runtime::spawn_blocking(move || git::push_commit(std::path::Path::new(&path), &id))
+        .await
+        .map_err(|e| format!("Push interrompu : {e}"))?
+}
+
+/// Surveillance du dossier suivi ; une seule à la fois, la suivante remplace la précédente.
+#[derive(Default)]
+struct DirectoryWatch(std::sync::Mutex<Option<notify::RecommendedWatcher>>);
+
+/// Message `null` sur `on_change` après chaque rafale de changements du dépôt
+/// (ou du dossier hors dépôt) : l'explorateur et le panneau Git se relisent.
+#[tauri::command]
+fn watch_directory(
+    path: String,
+    on_change: tauri::ipc::Channel<()>,
+    state: tauri::State<DirectoryWatch>,
+) -> Result<(), String> {
+    resolve_local_path(path.clone())?;
+    let watcher = watcher::watch(std::path::Path::new(&path), move || {
+        on_change.send(()).is_ok()
+    })?;
+    let mut current = state
+        .0
+        .lock()
+        .map_err(|_| "Surveillance du dossier indisponible.".to_string())?;
+    *current = Some(watcher);
+    Ok(())
+}
+
+/// `file` : relatif à la racine du dépôt, revalidé par `git::file_diff`.
+#[tauri::command]
+fn get_git_file_diff(path: String, file: String, staged: bool) -> Result<git::FileDiff, String> {
+    resolve_local_path(path.clone())?;
+    git::file_diff(std::path::Path::new(&path), &file, staged)
+}
+
+/// Thread dédié : l'échange réseau ne fige pas l'interface.
+#[tauri::command]
+async fn pull_git(path: String) -> Result<(), String> {
+    resolve_local_path(path.clone())?;
+    tauri::async_runtime::spawn_blocking(move || git::pull(std::path::Path::new(&path)))
+        .await
+        .map_err(|err| err.to_string())?
+}
+
+#[tauri::command]
+async fn push_git(path: String) -> Result<(), String> {
+    resolve_local_path(path.clone())?;
+    tauri::async_runtime::spawn_blocking(move || git::push(std::path::Path::new(&path)))
+        .await
+        .map_err(|err| err.to_string())?
 }
 
 #[tauri::command]

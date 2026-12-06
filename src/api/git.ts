@@ -1,5 +1,9 @@
 import { invoke } from "@tauri-apps/api/core";
-import { GitBranch, GitChanges } from "../types/git";
+import { FileDiff, GitBranch, GitChangedFile, GitChanges, LastCommit } from "../types/git";
+
+export async function initGitRepository(path: string): Promise<void> {
+  return invoke<void>("init_git_repository", { path });
+}
 
 export async function getIsGitRepository(path: string): Promise<boolean> {
   return invoke<boolean>("get_is_git_repository", { path });
@@ -27,4 +31,54 @@ export async function unstageGitPaths(path: string, paths: string[]): Promise<vo
 /** Committe l'index ; `message` = résumé, ligne vide, description. */
 export async function commitGit(path: string, message: string): Promise<void> {
   return invoke<void>("commit_git", { path, message });
+}
+
+/** Commit pointé par HEAD, null sans commit. */
+export async function getLastGitCommit(path: string): Promise<LastCommit | null> {
+  return invoke<LastCommit | null>("get_last_git_commit", { path });
+}
+
+/** `git reset --soft HEAD~1` : refusé si le commit est déjà poussé. */
+export async function uncommitGit(path: string): Promise<void> {
+  return invoke<void>("uncommit_git", { path });
+}
+
+/** Commits non poussés de la branche courante, du plus récent au plus ancien. */
+export async function getUnpushedGitCommits(path: string): Promise<LastCommit[]> {
+  return invoke<LastCommit[]>("get_unpushed_git_commits", { path });
+}
+
+/** Pousse la branche jusqu'au commit `id` inclus ; les plus récents restent locaux. */
+export async function pushGitCommit(path: string, id: string): Promise<void> {
+  return invoke<void>("push_git_commit", { path, id });
+}
+
+/** Commits de la branche courante, du plus récent au plus ancien (200 au plus). */
+export async function getGitHistory(path: string): Promise<LastCommit[]> {
+  return invoke<LastCommit[]>("get_git_history", { path });
+}
+
+/** Fichiers touchés par le commit `id` (comparé à son premier parent). */
+export async function getGitCommitFiles(path: string, id: string): Promise<GitChangedFile[]> {
+  return invoke<GitChangedFile[]>("get_git_commit_files", { path, id });
+}
+
+/** Différences de `file` (relatif à la racine) dans le commit `id`. */
+export async function getGitCommitDiff(path: string, id: string, file: string): Promise<FileDiff> {
+  return invoke<FileDiff>("get_git_commit_diff", { path, id, file });
+}
+
+/** Différences de `file` (relatif à la racine) : HEAD → index si `staged`, sinon index → disque. */
+export async function getGitFileDiff(path: string, file: string, staged: boolean): Promise<FileDiff> {
+  return invoke<FileDiff>("get_git_file_diff", { path, file, staged });
+}
+
+/** `git pull --ff-only` du dépôt qui contient `path`. */
+export async function pullGit(path: string): Promise<void> {
+  return invoke<void>("pull_git", { path });
+}
+
+/** `git push` ; une branche sans amont est publiée sur `origin`. */
+export async function pushGit(path: string): Promise<void> {
+  return invoke<void>("push_git", { path });
 }

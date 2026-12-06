@@ -22,7 +22,7 @@ Cible actuelle : **Windows uniquement** (PowerShell, chemins `C:\…`).
 | Couche | Outils |
 |---|---|
 | Shell desktop | Tauri 2, `tauri-plugin-opener`, `tauri-plugin-autostart` (piloté côté Rust, sans permission webview) |
-| Backend | Rust édition 2024, `portable-pty`, `serde`, `tempfile` |
+| Backend | Rust édition 2024, `portable-pty`, `serde`, `tempfile`, `git2`, `notify` (surveillance du dépôt : rien au repos, contrairement à un sondage) |
 | Frontend | React 19, TypeScript 6, Vite 8 (port fixe 1420) |
 | Style | Tailwind CSS v4 via `@tailwindcss/vite` (pas de `tailwind.config`, juste `@import "tailwindcss"` dans `App.css`) |
 | Terminal | `@xterm/xterm` + `@xterm/addon-fit` |
@@ -53,6 +53,7 @@ src-tauri/src/
   formatter.rs  Formateurs en ligne de commande (liste fermée, stdin → stdout, cherchés dans le PATH)
   lsp.rs        Serveurs de langage de l'utilisateur (liste fermée, cherchés dans le PATH), racine du projet, cadrage Content-Length
   explorer.rs   list_directory : dossiers d'abord, puis tri par nom
+  watcher.rs    Surveille le dépôt du cwd (ou le cwd seul hors dépôt), ignore les fichiers ignorés par Git et .git hors index/HEAD/refs, un signal par rafale → `revision` + 1
   editor.rs     read_text_file / save_text_file (limite 2 Mio, UTF-8, sans octet nul, écriture atomique)
 src-tauri/tests/powershell_pty.rs   test d'intégration PTY (Windows)
 
@@ -108,6 +109,14 @@ src/
 | `start_custom_language_server` | `command, args, root, output: Channel<String>` | `u32` (serveur ajouté dans les paramètres, sans shell) |
 | `install_language_server` | `language` | `()` (lance la commande d'installation prévue dans `SERVERS` : npm, pip, rustup, go, winget) |
 | `locate_program` | `name` | `string \| null` (chemin absolu d'un programme du PATH) |
+| `init_git_repository` | `path` | `()` (dépôt Git sur `main` dans le dossier, ou celui du fichier ; refus si déjà dans un dépôt) |
+| `get_last_git_commit` | `path` | `{ id, summary, author, time, pushed } \| null` (commit pointé par HEAD) |
+| `uncommit_git` | `path` | `()` (comme `git reset --soft HEAD~1` ; refus si déjà poussé) |
+| `get_unpushed_git_commits` | `path` | `{ id, summary, author, time, pushed }[]` (commits absents de l'amont, récents d'abord, 200 max) |
+| `push_git_commit` | `path, id` | `()` (`git push <distant> <id>:<branche>` : jusqu'à ce commit inclus ; sans amont, publie sur `origin`) |
+| `get_git_history` | `path` | `{ id, summary, author, time, pushed }[]` (commits de HEAD, récents d'abord, 200 max) |
+| `get_git_commit_files` | `path, id` | `{ path, kind }[]` (fichiers du commit, comparé à son premier parent) |
+| `get_git_commit_diff` | `path, id, file` | `FileDiff` (différences de `file` dans ce commit) |
 | `list_project_files` | `path` | `{ root, files, truncated }` (racine du dépôt Git sinon `path`, chemins relatifs, 20 000 max ; async) |
 | `search_project_entries` | `root, query` | `{ hits: { name, path, isDir }[], truncated }` (async, thread dédié) |
 

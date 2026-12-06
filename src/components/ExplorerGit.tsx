@@ -1,10 +1,13 @@
-import { useEffect, useState, type DragEvent } from "react";
+import { useContext, useEffect, useState, type DragEvent } from "react";
 import { Icon } from "@iconify/react";
 
 import ExplorerIcon from "../ExplorerIcon";
-import { commitGit, getCurrentGitBranch, getGitChanges, stageGitPaths, unstageGitPaths } from "../api/git";
-import { GitBranch, GitChangedFile, GitChanges } from "../types/git";
+import { commitGit, getCurrentGitBranch, getGitChanges, getLastGitCommit, getUnpushedGitCommits, pullGit, pushGit, pushGitCommit, stageGitPaths, uncommitGit, unstageGitPaths } from "../api/git";
+import { Modal } from "../ui/Modal";
+import GitHistory, { CommitSummary } from "./GitHistory";
+import { GitBranch, GitChangedFile, GitChanges, LastCommit } from "../types/git";
 import { KIND_BADGE } from "../utils/gitDecorations";
+import { OpenDiffContext } from "../context/openFileContext";
 
 type ExplorerGitProps = {
   /** Dossier courant du terminal suivi, dans un dépôt Git. */
@@ -34,19 +37,30 @@ type RowAction = {
 export default function ExplorerGit({ path, revision, onRefresh, className = "" }: ExplorerGitProps) {
   const [git, setGit] = useState<GitBranch | null>(null);
   const [changes, setChanges] = useState<GitChanges | null>(null);
+  const [last, setLast] = useState<LastCommit | null>(null);
+  // Clic droit sur le dernier commit : l'historique remplace tout le panneau.
+  const [history, setHistory] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [stageError, setStageError] = useState<string | null>(null);
+  const openDiff = useContext(OpenDiffContext);
+  // Clic sur un fichier : ses différences, côté index (HEAD → index) ou disque (index → disque).
+  const opener = (staged: boolean) => (file: string) => changes && openDiff?.(changes.root, file, staged);
 
   useEffect(() => {
     if (!path) {
       setGit(null);
       setChanges(null);
+      setLast(null);
       return;
     }
     let active = true;
     getCurrentGitBranch(path).then(
       result => active && setGit(result),
       () => active && setGit(null),
+    );
+    getLastGitCommit(path).then(
+      result => active && setLast(result),
+      () => active && setLast(null),
     );
     getGitChanges(path).then(
       result => {
@@ -73,6 +87,53 @@ export default function ExplorerGit({ path, revision, onRefresh, className = "" 
     );
   }
 
+  // Pull ou push en cours : un seul échange réseau à la fois.
+  const [syncing, setSyncing] = useState<"pull" | "push" | null>(null);
+
+  // `commitId` : pousse jusqu'à ce commit seulement, les plus récents restent locaux.
+  function sync(kind: "pull" | "push", commitId?: string) {
+    if (!path || syncing) return;
+    setSyncing(kind);
+    const run = kind === "pull" ? pullGit(path) : commitId ? pushGitCommit(path, commitId) : pushGit(path);
+    run
+      .then(
+        () => {
+          setStageError(null);
+          onRefresh();
+        },
+        err => setStageError(String(err)),
+      )
+      .finally(() => setSyncing(null));
+  }
+
+  // Annulation en cours : un seul clic pris en compte.
+  const [uncommitting, setUncommitting] = useState(false);
+
+  function uncommit() {
+    if (!path || uncommitting) return;
+    setUncommitting(true);
+    uncommitGit(path)
+      .then(
+        () => {
+          setStageError(null);
+          onRefresh();
+        },
+        err => setStageError(String(err)),
+      )
+      .finally(() => setUncommitting(false));
+  }
+
+  // Plusieurs commits à pousser : le modal laisse choisir jusqu'où.
+  const [unpushed, setUnpushed] = useState<LastCommit[] | null>(null);
+
+  function pushLast() {
+    if (!path || syncing) return;
+    getUnpushedGitCommits(path).then(
+      list => (list.length > 1 ? setUnpushed(list) : sync("push")),
+      err => setStageError(String(err)),
+    );
+  }
+
   // Le formulaire de commit n'apparaît que s'il y a quelque chose à committer.
   const hasStaged = (changes?.staged.length ?? 0) > 0;
 
@@ -83,6 +144,10 @@ export default function ExplorerGit({ path, revision, onRefresh, className = "" 
       aria-label="Git"
       className={`m-2 mr-0 flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg border border-slate-700 bg-(--matrix-panel) text-[13px] text-slate-400 ${className}`}
     >
+      {history && path ? (
+        <GitHistory path={path} root={changes?.root ?? path} revision={revision} onBack={() => setHistory(false)} />
+      ) : (
+      <>
       <header className="flex shrink-0 items-center gap-2 border-b border-slate-700 px-3 py-2">
         <Icon
           icon={git?.isDetached ? "hugeicons:git-commit" : "hugeicons:git-branch"}
@@ -97,11 +162,39 @@ export default function ExplorerGit({ path, revision, onRefresh, className = "" 
         {git?.isUnborn && <span className="shrink-0 text-xs text-slate-500">aucun commit</span>}
         <button
           type="button"
+          disabled={!path || syncing !== null || git?.isUnborn}
+          onClick={() => sync("pull")}
+          aria-label="Pull"
+          aria-busy={syncing === "pull"}
+          title="Pull (avance rapide uniquement)"
+          className="ml-auto shrink-0 rounded p-1 text-lg text-slate-300 hover:bg-slate-800 disabled:opacity-40"
+        >
+          <Icon
+            icon={syncing === "pull" ? "hugeicons:loading-03" : "hugeicons:download-01"}
+            className={syncing === "pull" ? "animate-spin" : undefined}
+          />
+        </button>
+        <button
+          type="button"
+          disabled={!path || syncing !== null || git?.isUnborn || git?.isDetached}
+          onClick={() => sync("push")}
+          aria-label="Push"
+          aria-busy={syncing === "push"}
+          title="Push"
+          className="shrink-0 rounded p-1 text-lg text-slate-300 hover:bg-slate-800 disabled:opacity-40"
+        >
+          <Icon
+            icon={syncing === "push" ? "hugeicons:loading-03" : "hugeicons:upload-01"}
+            className={syncing === "push" ? "animate-spin" : undefined}
+          />
+        </button>
+        <button
+          type="button"
           disabled={!path}
           onClick={onRefresh}
           aria-label="Actualiser"
           title="Actualiser"
-          className="ml-auto shrink-0 rounded p-1 text-lg text-slate-300 hover:bg-slate-800 disabled:opacity-40"
+          className="shrink-0 rounded p-1 text-lg text-slate-300 hover:bg-slate-800 disabled:opacity-40"
         >
           <Icon icon="hugeicons:refresh-01" />
         </button>
@@ -121,6 +214,7 @@ export default function ExplorerGit({ path, revision, onRefresh, className = "" 
         dragType={STAGED_DRAG_TYPE}
         acceptType={UNSTAGED_DRAG_TYPE}
         onDropPath={target => apply(stageGitPaths, [target])}
+        onOpen={opener(true)}
         action={{
           icon: "hugeicons:minus-sign",
           label: "Retirer de l'index",
@@ -139,6 +233,7 @@ export default function ExplorerGit({ path, revision, onRefresh, className = "" 
           dragType={UNSTAGED_DRAG_TYPE}
           acceptType={STAGED_DRAG_TYPE}
           onDropPath={target => apply(unstageGitPaths, [target])}
+          onOpen={opener(false)}
           action={{
             icon: "hugeicons:add-01",
             label: "Indexer",
@@ -148,6 +243,27 @@ export default function ExplorerGit({ path, revision, onRefresh, className = "" 
           }}
           className={hasStaged ? "border-b border-slate-700" : ""}
         />
+        {/* Le formulaire de commit prend la place du dernier commit. */}
+        {!hasStaged && last && (
+          <LastCommitBar
+            commit={last}
+            busy={uncommitting}
+            pushing={syncing === "push"}
+            onUncommit={uncommit}
+            onPush={pushLast}
+            onOpenHistory={() => setHistory(true)}
+          />
+        )}
+        {unpushed && (
+          <UnpushedDialog
+            commits={unpushed}
+            onClose={() => setUnpushed(null)}
+            onPush={id => {
+              setUnpushed(null);
+              sync("push", id);
+            }}
+          />
+        )}
         {hasStaged && (
           <CommitForm
             path={path}
@@ -159,7 +275,132 @@ export default function ExplorerGit({ path, revision, onRefresh, className = "" 
           />
         )}
       </div>
+      </>
+      )}
     </section>
+  );
+}
+
+const ICON_BUTTON =
+  "shrink-0 cursor-pointer rounded p-1 text-base text-slate-300 hover:bg-slate-800 disabled:cursor-default disabled:opacity-40 disabled:hover:bg-transparent";
+
+// Dernier commit sous les modifications : annulation (au survol) et push.
+function LastCommitBar({
+  commit,
+  busy,
+  pushing,
+  onUncommit,
+  onPush,
+  onOpenHistory,
+}: {
+  commit: LastCommit;
+  busy: boolean;
+  pushing: boolean;
+  onUncommit: () => void;
+  onPush: () => void;
+  onOpenHistory: () => void;
+}) {
+  return (
+    // Clic (gauche ou droit), Entrée ou Espace hors des deux boutons : historique.
+    <div
+      role="button"
+      tabIndex={0}
+      aria-label={`Dernier commit : ${commit.summary}. Ouvrir l'historique`}
+      title="Ouvrir l'historique"
+      onClick={event => {
+        if ((event.target as Element).closest("button")) return;
+        onOpenHistory();
+      }}
+      onContextMenu={event => {
+        if ((event.target as Element).closest("button")) return;
+        event.preventDefault();
+        onOpenHistory();
+      }}
+      onKeyDown={event => {
+        if (event.target !== event.currentTarget || (event.key !== "Enter" && event.key !== " ")) return;
+        event.preventDefault();
+        onOpenHistory();
+      }}
+      className="group flex shrink-0 cursor-pointer items-center gap-2 border-t border-slate-700 px-3 py-2 outline-none hover:bg-slate-800/60 focus-visible:bg-slate-800"
+    >
+      <Icon icon="hugeicons:git-commit" className="size-4 shrink-0 text-sky-400" />
+      <CommitSummary commit={commit} />
+      {!commit.pushed && (
+        <button
+          type="button"
+          disabled={busy}
+          onClick={onUncommit}
+          aria-busy={busy}
+          aria-label="Annuler le commit"
+          title="Annuler le commit (les fichiers repassent dans l'index)"
+          className={`${ICON_BUTTON} opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100`}
+        >
+          <Icon icon={busy ? "hugeicons:loading-03" : "hugeicons:arrow-turn-backward"} className={busy ? "animate-spin" : undefined} />
+        </button>
+      )}
+      <button
+        type="button"
+        disabled={pushing || commit.pushed}
+        onClick={onPush}
+        aria-busy={pushing}
+        aria-label="Push"
+        title={commit.pushed ? "Déjà poussé" : "Push"}
+        className={ICON_BUTTON}
+      >
+        <Icon icon={pushing ? "hugeicons:loading-03" : "hugeicons:upload-01"} className={pushing ? "animate-spin" : undefined} />
+      </button>
+    </div>
+  );
+}
+
+// Commits non poussés, du plus récent au plus ancien : pousser l'un emporte ceux du dessous.
+function UnpushedDialog({
+  commits,
+  onClose,
+  onPush,
+}: {
+  commits: LastCommit[];
+  onClose: () => void;
+  onPush: (id: string) => void;
+}) {
+  // Ligne survolée : elle et celles du dessous partiront ensemble.
+  const [hovered, setHovered] = useState<number | null>(null);
+  return (
+    <Modal labelledBy="unpushed-title" describedBy="unpushed-hint" onClose={onClose} className="flex max-h-[70vh] w-[min(32rem,90vw)] flex-col p-4">
+      <h2 id="unpushed-title" className="font-semibold text-slate-100">
+        Commits non poussés ({commits.length})
+      </h2>
+      <p id="unpushed-hint" className="mb-3 text-xs text-slate-400">
+        Pousser un commit envoie aussi tous ceux du dessous.
+      </p>
+      <ul className="min-h-0 overflow-auto" onMouseLeave={() => setHovered(null)}>
+        {commits.map((commit, index) => (
+          <li
+            key={commit.id}
+            onMouseEnter={() => setHovered(index)}
+            className={`flex items-center gap-2 rounded px-2 py-1.5 ${hovered !== null && index >= hovered ? "bg-sky-950/50" : ""}`}
+          >
+            <Icon icon="hugeicons:git-commit" className="size-4 shrink-0 text-sky-400" />
+            <CommitSummary commit={commit} />
+            <button
+              type="button"
+              onClick={() => onPush(commit.id)}
+              onFocus={() => setHovered(index)}
+              aria-label={`Pousser jusqu'à ${commit.summary || commit.id.slice(0, 7)}`}
+              title={index === commits.length - 1 ? "Pousser ce commit" : `Pousser ce commit et les ${commits.length - 1 - index} du dessous`}
+              className={ICON_BUTTON}
+            >
+              <Icon icon="hugeicons:upload-01" />
+            </button>
+          </li>
+        ))}
+      </ul>
+      <div className="mt-3 flex justify-end">
+        <button type="button" onClick={onClose} className="cursor-pointer rounded px-3 py-1 text-slate-300 hover:bg-slate-700">
+          Annuler
+        </button>
+      </div>
+    </Modal>
   );
 }
 
@@ -250,6 +491,7 @@ function ChangesZone({
   dragType,
   acceptType,
   onDropPath,
+  onOpen,
   action,
   className = "",
 }: {
@@ -261,6 +503,7 @@ function ChangesZone({
   /** Type accepté au dépôt : celui de l'autre zone. */
   acceptType: string;
   onDropPath: (path: string) => void;
+  onOpen: (path: string) => void;
   action: RowAction;
   className?: string;
 }) {
@@ -310,7 +553,7 @@ function ChangesZone({
       ) : files.length === 0 ? (
         <p className="px-1 py-1 text-slate-500">{empty}</p>
       ) : (
-        <GitTreeList nodes={buildTree(files)} dragType={dragType} action={action} />
+        <GitTreeList nodes={buildTree(files)} dragType={dragType} action={action} onOpen={onOpen} />
       )}
     </div>
   );
@@ -360,7 +603,7 @@ function dragProps(path: string, dragType: string) {
   };
 }
 
-type GitTreeProps = { dragType: string; action: RowAction };
+type GitTreeProps = { dragType: string; action: RowAction; onOpen: (path: string) => void };
 
 function GitTreeList({ nodes, ...props }: GitTreeProps & { nodes: GitTreeNode[] }) {
   return (
@@ -372,7 +615,7 @@ function GitTreeList({ nodes, ...props }: GitTreeProps & { nodes: GitTreeNode[] 
   );
 }
 
-function GitTreeRow({ node, dragType, action }: GitTreeProps & { node: GitTreeNode }) {
+function GitTreeRow({ node, dragType, action, onOpen }: GitTreeProps & { node: GitTreeNode }) {
   // Dossiers dépliés par défaut : on veut voir les fichiers modifiés d'emblée.
   const [open, setOpen] = useState(true);
 
@@ -385,11 +628,14 @@ function GitTreeRow({ node, dragType, action }: GitTreeProps & { node: GitTreeNo
         className="group flex min-w-0 items-center gap-2 rounded py-0.5 pl-5 pr-1 hover:bg-slate-800"
       >
         <ExplorerIcon name={node.name} isDir={false} />
-        <span
-          className={`min-w-0 flex-1 truncate ${badge.color} ${node.file.kind === "deleted" ? "line-through" : ""}`}
+        <button
+          type="button"
+          onClick={() => onOpen(node.path)}
+          aria-label={`Voir les différences : ${node.path}`}
+          className={`min-w-0 flex-1 cursor-pointer truncate text-left ${badge.color} ${node.file.kind === "deleted" ? "line-through" : ""}`}
         >
           {node.name}
-        </span>
+        </button>
         <div className="flex shrink-0 items-center gap-1">
           <span aria-label={badge.label} className={`text-xs font-semibold ${badge.color}`}>
             {badge.letter}
@@ -431,7 +677,7 @@ function GitTreeRow({ node, dragType, action }: GitTreeProps & { node: GitTreeNo
 
       {open && (
         <div className="ml-2 border-l border-slate-700 pl-3">
-          <GitTreeList nodes={node.children} dragType={dragType} action={action} />
+          <GitTreeList nodes={node.children} dragType={dragType} action={action} onOpen={onOpen} />
         </div>
       )}
     </li>

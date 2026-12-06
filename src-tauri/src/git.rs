@@ -1,9 +1,27 @@
 use git2::{
-    Commit, ErrorCode, IndexAddOption, ObjectType, Repository, RepositoryState, Status,
-    StatusOptions,
+    Commit, DiffOptions, ErrorCode, IndexAddOption, ObjectType, Patch, Repository,
+    RepositoryInitOptions, RepositoryState, Status, StatusOptions,
 };
 use serde::Serialize;
 use std::path::{Component, Path};
+
+/// Crée un dépôt Git (branche `main`) dans le dossier de `path`, ou dans le dossier du fichier.
+/// Refus si ce dossier est déjà dans un dépôt.
+pub(crate) fn init_repository(path: &Path) -> Result<(), String> {
+    let dir = if path.is_file() {
+        path.parent().unwrap_or(path)
+    } else {
+        path
+    };
+    if Repository::discover(dir).is_ok() {
+        return Err("Ce dossier est déjà dans un dépôt Git.".into());
+    }
+    let mut opts = RepositoryInitOptions::new();
+    opts.initial_head("main");
+    Repository::init_opts(dir, &opts)
+        .map_err(|e| format!("Impossible d'initialiser le dépôt Git : {e}"))?;
+    Ok(())
+}
 
 /// Vrai si `path` est dans un dépôt Git, y compris dans un de ses sous-dossiers.
 pub(crate) fn is_git_repository(path: &Path) -> Result<bool, String> {
@@ -274,6 +292,431 @@ pub(crate) fn commit(path: &Path, message: &str) -> Result<(), String> {
     Ok(())
 }
 
+#[derive(Serialize, Debug)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct LastCommit {
+    /// Identifiant complet (40 caractères hexadécimaux).
+    pub id: String,
+    /// Première ligne du message.
+    pub summary: String,
+    pub author: String,
+    /// Secondes depuis l'époque Unix.
+    pub time: i64,
+    /// Déjà sur la branche suivie : l'annuler réécrirait l'historique distant.
+    pub pushed: bool,
+}
+
+/// Commit pointé par HEAD, None sans commit.
+pub(crate) fn last_commit(path: &Path) -> Result<Option<LastCommit>, String> {
+    let repo = open_repository(path)?;
+    let error = |e: git2::Error| format!("Impossible de lire le dernier commit : {e}");
+    let head = match repo.head() {
+        Ok(head) => head,
+        Err(e) if e.code() == ErrorCode::UnbornBranch => return Ok(None),
+        Err(e) => return Err(error(e)),
+    };
+    let commit = head.peel_to_commit().map_err(error)?;
+    let pushed = is_pushed(&repo, &head, commit.id());
+    Ok(Some(commit_info(&commit, pushed)))
+}
+
+fn commit_info(commit: &Commit, pushed: bool) -> LastCommit {
+    LastCommit {
+        id: commit.id().to_string(),
+        summary: commit.summary().ok().flatten().unwrap_or("").to_string(),
+        author: String::from_utf8_lossy(commit.author().name_bytes()).into_owned(),
+        time: commit.time().seconds(),
+        pushed,
+    }
+}
+
+/// Commit de la branche amont de HEAD, None sans amont.
+fn upstream_id(repo: &Repository, head: &git2::Reference) -> Option<git2::Oid> {
+    let name = repo.branch_upstream_name(head.name().ok()?).ok()?;
+    repo.refname_to_id(name.as_str().ok()?).ok()
+}
+
+/// Vrai si `id` est atteignable depuis la branche amont de HEAD.
+fn is_pushed(repo: &Repository, head: &git2::Reference, id: git2::Oid) -> bool {
+    upstream_id(repo, head)
+        .is_some_and(|up| up == id || repo.graph_descendant_of(up, id).unwrap_or(false))
+}
+
+/// Au plus ce nombre de commits listés : une branche jamais publiée peut en avoir des milliers.
+const MAX_UNPUSHED: usize = 200;
+
+/// Commits de HEAD absents de l'amont (sans amont : d'aucune branche distante),
+/// du plus récent au plus ancien.
+pub(crate) fn unpushed_commits(path: &Path) -> Result<Vec<LastCommit>, String> {
+    let repo = open_repository(path)?;
+    let error = |e: git2::Error| format!("Impossible de lister les commits non poussés : {e}");
+    let head = match repo.head() {
+        Ok(head) => head,
+        Err(e) if e.code() == ErrorCode::UnbornBranch => return Ok(Vec::new()),
+        Err(e) => return Err(error(e)),
+    };
+    let mut walk = repo.revwalk().map_err(error)?;
+    walk.set_sorting(git2::Sort::TOPOLOGICAL).map_err(error)?;
+    walk.push_head().map_err(error)?;
+    match upstream_id(&repo, &head) {
+        Some(up) => walk.hide(up).map_err(error)?,
+        None => walk.hide_glob("refs/remotes/*").map_err(error)?,
+    }
+    walk.take(MAX_UNPUSHED)
+        .map(|oid| {
+            let commit = repo.find_commit(oid.map_err(error)?).map_err(error)?;
+            Ok(commit_info(&commit, false))
+        })
+        .collect()
+}
+
+/// Identifiant complet uniquement : jamais d'option ni de nom de référence passé à git.exe.
+fn parse_oid(id: &str) -> Result<git2::Oid, String> {
+    Some(id)
+        .filter(|id| id.len() == 40 && id.bytes().all(|b| b.is_ascii_hexdigit()))
+        .and_then(|id| git2::Oid::from_str(id).ok())
+        .ok_or_else(|| "Identifiant de commit invalide.".to_string())
+}
+
+/// Commits de HEAD, du plus récent au plus ancien (200 au plus), `pushed` renseigné.
+pub(crate) fn history(path: &Path) -> Result<Vec<LastCommit>, String> {
+    let unpushed: std::collections::HashSet<String> =
+        unpushed_commits(path)?.into_iter().map(|c| c.id).collect();
+    let repo = open_repository(path)?;
+    let error = |e: git2::Error| format!("Impossible de lire l'historique : {e}");
+    if repo
+        .head()
+        .is_err_and(|e| e.code() == ErrorCode::UnbornBranch)
+    {
+        return Ok(Vec::new());
+    }
+    let mut walk = repo.revwalk().map_err(error)?;
+    walk.set_sorting(git2::Sort::TOPOLOGICAL | git2::Sort::TIME)
+        .map_err(error)?;
+    walk.push_head().map_err(error)?;
+    walk.take(MAX_UNPUSHED)
+        .map(|oid| {
+            let commit = repo.find_commit(oid.map_err(error)?).map_err(error)?;
+            let pushed = !unpushed.contains(&commit.id().to_string());
+            Ok(commit_info(&commit, pushed))
+        })
+        .collect()
+}
+
+/// Différences d'un commit avec son premier parent (avec l'arbre vide pour le premier commit).
+fn commit_diff<'r>(
+    repo: &'r Repository,
+    id: &str,
+    options: &mut DiffOptions,
+) -> Result<git2::Diff<'r>, String> {
+    let oid = parse_oid(id)?;
+    let error = |e: git2::Error| format!("Impossible de lire le commit : {e}");
+    let commit = repo.find_commit(oid).map_err(error)?;
+    let parent = match commit.parent(0) {
+        Ok(parent) => Some(parent.tree().map_err(error)?),
+        Err(_) => None,
+    };
+    let tree = commit.tree().map_err(error)?;
+    repo.diff_tree_to_tree(parent.as_ref(), Some(&tree), Some(options))
+        .map_err(error)
+}
+
+/// Fichiers touchés par le commit `id`, triés.
+pub(crate) fn commit_files(path: &Path, id: &str) -> Result<Vec<ChangedFile>, String> {
+    let repo = open_repository(path)?;
+    let diff = commit_diff(&repo, id, &mut DiffOptions::new())?;
+    let mut files: Vec<ChangedFile> = diff
+        .deltas()
+        .filter_map(|delta| {
+            let kind = match delta.status() {
+                git2::Delta::Added => ChangeKind::Added,
+                git2::Delta::Deleted => ChangeKind::Deleted,
+                git2::Delta::Renamed => ChangeKind::Renamed,
+                git2::Delta::Typechange => ChangeKind::TypeChanged,
+                _ => ChangeKind::Modified,
+            };
+            let file = delta.new_file().path().or(delta.old_file().path())?;
+            Some(ChangedFile {
+                path: file.to_string_lossy().replace('\\', "/"),
+                kind,
+            })
+        })
+        .collect();
+    files.sort_by(|a, b| a.path.cmp(&b.path));
+    Ok(files)
+}
+
+/// Différences unifiées de `file` (relatif à la racine) dans le commit `id`.
+pub(crate) fn commit_file_diff(path: &Path, id: &str, file: &str) -> Result<FileDiff, String> {
+    if !is_repo_relative(file) {
+        return Err("Chemin invalide dans le dépôt.".into());
+    }
+    let repo = open_repository(path)?;
+    let mut options = DiffOptions::new();
+    options.pathspec(file).disable_pathspec_match(true);
+    let diff = commit_diff(&repo, id, &mut options)?;
+    to_file_diff(&diff)
+}
+
+/// Pousse la branche courante jusqu'à `id` inclus (`git push <distant> <id>:<branche>`) :
+/// les commits plus anciens partent avec lui, les plus récents restent locaux.
+/// Sans amont, la branche est publiée sur `origin` et la suit ensuite.
+pub(crate) fn push_commit(path: &Path, id: &str) -> Result<(), String> {
+    let oid = parse_oid(id)?;
+    let repo = open_repository(path)?;
+    let error = |e: git2::Error| format!("Impossible de pousser : {e}");
+    let head = repo.head().map_err(error)?;
+    if !head.is_branch() {
+        return Err("HEAD détaché : pousse depuis le terminal.".into());
+    }
+    let head_id = head.target().ok_or("HEAD ne pointe sur aucun commit.")?;
+    if head_id != oid && !repo.graph_descendant_of(head_id, oid).map_err(error)? {
+        return Err("Ce commit n'est pas sur la branche courante.".into());
+    }
+    let refname = head.name().map_err(error)?.to_string();
+    let branch = head.shorthand().map_err(error)?.to_string();
+    let upstream = repo
+        .branch_upstream_remote(&refname)
+        .ok()
+        .and_then(|remote| remote.as_str().ok().map(str::to_string))
+        .zip(
+            repo.branch_upstream_merge(&refname)
+                .ok()
+                .and_then(|merge| merge.as_str().ok().map(str::to_string)),
+        );
+    let (remote, dest) = upstream
+        .clone()
+        .unwrap_or_else(|| ("origin".into(), format!("refs/heads/{branch}")));
+    run_git(path, &["push", &remote, &format!("{oid}:{dest}")])?;
+    if upstream.is_none() {
+        // Comme `push --set-upstream` (inutilisable avec un identifiant pour source).
+        let mut config = repo.config().map_err(error)?;
+        config
+            .set_str(&format!("branch.{branch}.remote"), &remote)
+            .map_err(error)?;
+        config
+            .set_str(&format!("branch.{branch}.merge"), &dest)
+            .map_err(error)?;
+    }
+    Ok(())
+}
+
+/// Annule le dernier commit, comme `git reset --soft HEAD~1` : ses fichiers repassent
+/// dans l'index, le disque n'est pas touché. Refus si le commit est déjà poussé.
+pub(crate) fn uncommit(path: &Path) -> Result<(), String> {
+    let repo = open_repository(path)?;
+    if repo.state() != RepositoryState::Clean {
+        return Err(
+            "Opération Git en cours (fusion, rebase…) : termine-la dans le terminal.".into(),
+        );
+    }
+    let error = |e: git2::Error| format!("Impossible d'annuler le commit : {e}");
+    let mut head = match repo.head() {
+        Ok(head) => head,
+        Err(e) if e.code() == ErrorCode::UnbornBranch => {
+            return Err("Aucun commit à annuler.".into());
+        }
+        Err(e) => return Err(error(e)),
+    };
+    let commit = head.peel_to_commit().map_err(error)?;
+    if is_pushed(&repo, &head, commit.id()) {
+        return Err(
+            "Ce commit est déjà poussé : l'annuler réécrirait l'historique distant.".into(),
+        );
+    }
+    match commit.parent(0) {
+        Ok(parent) => repo
+            .reset(parent.as_object(), git2::ResetType::Soft, None)
+            .map_err(error),
+        // Premier commit : la branche redevient « sans commit », l'index reste tel quel.
+        Err(_) if head.is_branch() => head.delete().map_err(error),
+        Err(_) => Err("Premier commit sur un HEAD détaché : annule-le dans le terminal.".into()),
+    }
+}
+
+#[derive(Serialize, Debug, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub(crate) enum DiffLineKind {
+    Context,
+    Added,
+    Removed,
+}
+
+#[derive(Serialize, Debug)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct DiffLine {
+    pub kind: DiffLineKind,
+    /// Numéro dans l'ancienne version (absent pour une ligne ajoutée).
+    pub old: Option<u32>,
+    /// Numéro dans la nouvelle version (absent pour une ligne supprimée).
+    pub new: Option<u32>,
+    pub text: String,
+}
+
+#[derive(Serialize, Debug)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct DiffHunk {
+    /// `@@ -a,b +c,d @@ contexte`
+    pub header: String,
+    pub lines: Vec<DiffLine>,
+}
+
+#[derive(Serialize, Debug)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct FileDiff {
+    pub binary: bool,
+    pub hunks: Vec<DiffHunk>,
+    /// Vrai si des lignes ont été coupées au-delà de `MAX_DIFF_LINES`.
+    pub truncated: bool,
+}
+
+// Au-delà, l'affichage d'un tableau HTML devient lent ; le terminal reste là pour le reste.
+const MAX_DIFF_LINES: usize = 20_000;
+
+/// Différences unifiées d'un fichier (chemin relatif à la racine du dépôt) :
+/// HEAD → index si `staged`, sinon index → disque (fichiers non suivis compris).
+pub(crate) fn file_diff(path: &Path, file: &str, staged: bool) -> Result<FileDiff, String> {
+    if !is_repo_relative(file) {
+        return Err("Chemin invalide dans le dépôt.".into());
+    }
+    let repo = open_repository(path)?;
+    let error = |e: git2::Error| format!("Impossible de calculer les différences : {e}");
+
+    let mut options = DiffOptions::new();
+    options.pathspec(file).disable_pathspec_match(true);
+    let diff = if staged {
+        let head = match repo.head() {
+            Ok(head) => Some(head.peel_to_tree().map_err(error)?),
+            Err(e) if e.code() == ErrorCode::UnbornBranch => None,
+            Err(e) => return Err(error(e)),
+        };
+        repo.diff_tree_to_index(head.as_ref(), None, Some(&mut options))
+    } else {
+        options
+            .include_untracked(true)
+            .recurse_untracked_dirs(true)
+            .show_untracked_content(true);
+        repo.diff_index_to_workdir(None, Some(&mut options))
+    }
+    .map_err(error)?;
+    to_file_diff(&diff)
+}
+
+/// Lignes de toutes les différences de `diff` (une seule entrée attendue), `MAX_DIFF_LINES` au plus.
+fn to_file_diff(diff: &git2::Diff) -> Result<FileDiff, String> {
+    let error = |e: git2::Error| format!("Impossible de calculer les différences : {e}");
+    let mut result = FileDiff {
+        binary: false,
+        hunks: Vec::new(),
+        truncated: false,
+    };
+    let mut count = 0;
+    for index in 0..diff.deltas().len() {
+        let Some(patch) = Patch::from_diff(diff, index).map_err(error)? else {
+            continue;
+        };
+        if patch.delta().flags().is_binary() {
+            result.binary = true;
+            continue;
+        }
+        for h in 0..patch.num_hunks() {
+            let (hunk, lines) = patch.hunk(h).map_err(error)?;
+            let mut out = DiffHunk {
+                header: text_of(hunk.header()),
+                lines: Vec::with_capacity(lines),
+            };
+            for l in 0..lines {
+                let line = patch.line_in_hunk(h, l).map_err(error)?;
+                // Les marqueurs « pas de saut de ligne final » ('=', '>', '<') sont ignorés.
+                let kind = match line.origin() {
+                    ' ' => DiffLineKind::Context,
+                    '+' => DiffLineKind::Added,
+                    '-' => DiffLineKind::Removed,
+                    _ => continue,
+                };
+                if count == MAX_DIFF_LINES {
+                    result.truncated = true;
+                    break;
+                }
+                count += 1;
+                out.lines.push(DiffLine {
+                    kind,
+                    old: line.old_lineno(),
+                    new: line.new_lineno(),
+                    text: text_of(line.content()),
+                });
+            }
+            result.hunks.push(out);
+            if result.truncated {
+                return Ok(result);
+            }
+        }
+    }
+    Ok(result)
+}
+
+fn text_of(bytes: &[u8]) -> String {
+    String::from_utf8_lossy(bytes)
+        .trim_end_matches(['\n', '\r'])
+        .to_string()
+}
+
+/// `git pull --ff-only` : jamais de fusion implicite ; une divergence se règle dans le terminal.
+pub(crate) fn pull(path: &Path) -> Result<(), String> {
+    run_git(path, &["pull", "--ff-only"])
+}
+
+/// `git push` ; une branche sans amont est publiée sur `origin` et la suit ensuite.
+pub(crate) fn push(path: &Path) -> Result<(), String> {
+    if has_upstream(path) {
+        run_git(path, &["push"])
+    } else {
+        run_git(path, &["push", "--set-upstream", "origin", "HEAD"])
+    }
+}
+
+fn has_upstream(path: &Path) -> bool {
+    let upstream = || {
+        let repo = Repository::discover(path).ok()?;
+        let head = repo.head().ok()?;
+        repo.branch_upstream_name(head.name().ok()?).ok()
+    };
+    upstream().is_some()
+}
+
+// Réseau via git.exe et non libgit2 : identifiants (Credential Manager,
+// `gh auth setup-git`), SSH et hooks fonctionnent comme dans le terminal.
+fn run_git(path: &Path, args: &[&str]) -> Result<(), String> {
+    use std::os::windows::process::CommandExt;
+    use std::process::{Command, Stdio};
+
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+    let root = work_root(path).ok_or("Ce dossier n'est pas dans un dépôt Git.")?;
+    let git = crate::lsp::find_program("git").ok_or("Git est introuvable dans le PATH.")?;
+    // ponytail: pas de délai maximal ; un serveur muet bloque ce thread (dédié) jusqu'à sa coupure.
+    let output = Command::new(git)
+        .arg("-C")
+        .arg(&root)
+        .args(args)
+        // Sans terminal, Git échoue au lieu d'attendre un identifiant au clavier.
+        .env("GIT_TERMINAL_PROMPT", "0")
+        .stdin(Stdio::null())
+        .creation_flags(CREATE_NO_WINDOW)
+        .output()
+        .map_err(|e| format!("Impossible de lancer Git : {e}"))?;
+    if output.status.success() {
+        return Ok(());
+    }
+    // Dernière ligne utile de l'erreur, sans les conseils « hint: ».
+    let text = String::from_utf8_lossy(&output.stderr);
+    let reason = text
+        .lines()
+        .map(str::trim)
+        .rfind(|line| !line.is_empty() && !line.starts_with("hint:"))
+        .unwrap_or("erreur inconnue");
+    Err(format!("git {} a échoué : {reason}", args[0]))
+}
+
 fn check_paths(paths: &[String]) -> Result<(), String> {
     if paths.is_empty() || !paths.iter().all(|p| is_repo_relative(p)) {
         return Err("Chemin invalide dans le dépôt.".into());
@@ -301,6 +744,20 @@ mod tests {
     }
 
     #[test]
+    fn init_repository_creates_main_then_refuses_twice() {
+        let dir = tempfile::tempdir().unwrap();
+        let sub = dir.path().join("sous");
+        std::fs::create_dir(&sub).unwrap();
+        init_repository(dir.path()).unwrap();
+        assert_eq!(
+            current_branch(dir.path()).unwrap().branch.as_deref(),
+            Some("main")
+        );
+        assert!(init_repository(dir.path()).is_err());
+        assert!(init_repository(&sub).is_err());
+    }
+
+    #[test]
     fn reads_branch_and_detached_head_from_a_file() {
         let dir = tempfile::tempdir().unwrap();
         let repo = Repository::init(dir.path()).unwrap();
@@ -323,6 +780,181 @@ mod tests {
         let result = current_branch(&file).unwrap();
         assert!(result.is_detached);
         assert_eq!(result.branch, Some(oid.to_string()[..7].to_string()));
+    }
+
+    #[test]
+    fn pushes_a_new_branch_then_pulls_from_its_upstream() {
+        let remote = tempfile::tempdir().unwrap();
+        Repository::init_bare(remote.path()).unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        let repo = Repository::init(dir.path()).unwrap();
+        repo.set_head("refs/heads/essai").unwrap();
+        repo.remote("origin", &remote.path().to_string_lossy())
+            .unwrap();
+        let tree = repo
+            .find_tree(repo.index().unwrap().write_tree().unwrap())
+            .unwrap();
+        let sig = git2::Signature::now("test", "test@example.com").unwrap();
+        let oid = repo
+            .commit(Some("HEAD"), &sig, &sig, "init", &tree, &[])
+            .unwrap();
+
+        assert!(!has_upstream(dir.path()));
+        push(dir.path()).unwrap();
+
+        let published = Repository::open_bare(remote.path()).unwrap();
+        assert_eq!(published.refname_to_id("refs/heads/essai").unwrap(), oid);
+        assert!(has_upstream(dir.path()));
+        pull(dir.path()).unwrap();
+    }
+
+    #[test]
+    fn diffs_a_file_against_index_and_head() {
+        let dir = tempfile::tempdir().unwrap();
+        let repo = Repository::init(dir.path()).unwrap();
+        std::fs::write(dir.path().join("a.txt"), "un\ndeux\n").unwrap();
+        stage(dir.path(), &["a.txt".into()]).unwrap();
+        let tree = repo
+            .find_tree(repo.index().unwrap().write_tree().unwrap())
+            .unwrap();
+        let sig = git2::Signature::now("test", "test@example.com").unwrap();
+        repo.commit(Some("HEAD"), &sig, &sig, "init", &tree, &[])
+            .unwrap();
+        std::fs::write(dir.path().join("a.txt"), "un\n2\n").unwrap();
+
+        let lines = |diff: FileDiff| -> Vec<(DiffLineKind, Option<u32>, Option<u32>, String)> {
+            assert!(!diff.binary && !diff.truncated);
+            diff.hunks
+                .into_iter()
+                .flat_map(|hunk| hunk.lines)
+                .map(|l| (l.kind, l.old, l.new, l.text))
+                .collect()
+        };
+        let expected = vec![
+            (DiffLineKind::Context, Some(1), Some(1), "un".to_string()),
+            (DiffLineKind::Removed, Some(2), None, "deux".to_string()),
+            (DiffLineKind::Added, None, Some(2), "2".to_string()),
+        ];
+
+        assert_eq!(
+            lines(file_diff(dir.path(), "a.txt", false).unwrap()),
+            expected
+        );
+        assert!(lines(file_diff(dir.path(), "a.txt", true).unwrap()).is_empty());
+
+        stage(dir.path(), &["a.txt".into()]).unwrap();
+        assert_eq!(
+            lines(file_diff(dir.path(), "a.txt", true).unwrap()),
+            expected
+        );
+        assert!(lines(file_diff(dir.path(), "a.txt", false).unwrap()).is_empty());
+
+        // Fichier non suivi : tout son contenu est ajouté.
+        std::fs::write(dir.path().join("b.txt"), "x\n").unwrap();
+        assert_eq!(
+            lines(file_diff(dir.path(), "b.txt", false).unwrap()),
+            vec![(DiffLineKind::Added, None, Some(1), "x".to_string())]
+        );
+        assert!(file_diff(dir.path(), "../a.txt", false).is_err());
+    }
+
+    #[test]
+    fn pushes_up_to_a_commit_and_keeps_newer_ones_local() {
+        let remote = tempfile::tempdir().unwrap();
+        Repository::init_bare(remote.path()).unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        init_repository(dir.path()).unwrap();
+        let repo = Repository::open(dir.path()).unwrap();
+        let mut config = repo.config().unwrap();
+        config.set_str("user.name", "test").unwrap();
+        config.set_str("user.email", "test@example.com").unwrap();
+        repo.remote("origin", remote.path().to_str().unwrap())
+            .unwrap();
+        for name in ["a", "b", "c"] {
+            std::fs::write(dir.path().join(name), name).unwrap();
+            stage(dir.path(), &[name.into()]).unwrap();
+            commit(dir.path(), name).unwrap();
+        }
+        let all = unpushed_commits(dir.path()).unwrap();
+        let summaries: Vec<_> = all.iter().map(|c| c.summary.as_str()).collect();
+        assert_eq!(summaries, ["c", "b", "a"]);
+
+        assert!(push_commit(dir.path(), "--force").is_err());
+        assert!(push_commit(dir.path(), &"0".repeat(40)).is_err());
+
+        // « b » part avec « a » ; « c » reste à pousser, la branche suit désormais origin/main.
+        push_commit(dir.path(), &all[1].id).unwrap();
+        let left = unpushed_commits(dir.path()).unwrap();
+        assert_eq!(left.len(), 1);
+        assert_eq!(left[0].summary, "c");
+        assert!(!last_commit(dir.path()).unwrap().unwrap().pushed);
+        assert!(uncommit(dir.path()).is_ok());
+        let pushed = last_commit(dir.path()).unwrap().unwrap();
+        assert!(pushed.pushed);
+        assert!(uncommit(dir.path()).is_err());
+    }
+
+    #[test]
+    fn lists_history_files_and_diff_of_a_commit() {
+        let dir = tempfile::tempdir().unwrap();
+        let repo = Repository::init(dir.path()).unwrap();
+        let mut config = repo.config().unwrap();
+        config.set_str("user.name", "Ada").unwrap();
+        config.set_str("user.email", "ada@example.com").unwrap();
+        assert!(history(dir.path()).unwrap().is_empty());
+
+        std::fs::write(dir.path().join("a.txt"), "un\n").unwrap();
+        stage(dir.path(), &["a.txt".into()]).unwrap();
+        commit(dir.path(), "premier").unwrap();
+        std::fs::write(dir.path().join("a.txt"), "deux\n").unwrap();
+        std::fs::create_dir(dir.path().join("src")).unwrap();
+        std::fs::write(dir.path().join("src").join("b.rs"), "").unwrap();
+        stage(dir.path(), &["a.txt".into(), "src".into()]).unwrap();
+        commit(dir.path(), "second").unwrap();
+
+        let log = history(dir.path()).unwrap();
+        let summaries: Vec<_> = log.iter().map(|c| c.summary.as_str()).collect();
+        assert_eq!(summaries, ["second", "premier"]);
+        assert_eq!(log[0].author, "Ada");
+        assert!(!log[0].pushed);
+
+        assert_eq!(
+            summary(&commit_files(dir.path(), &log[0].id).unwrap()),
+            [
+                ("a.txt", ChangeKind::Modified),
+                ("src/b.rs", ChangeKind::Added)
+            ]
+        );
+        // Premier commit : comparé à l'arbre vide.
+        assert_eq!(
+            summary(&commit_files(dir.path(), &log[1].id).unwrap()),
+            [("a.txt", ChangeKind::Added)]
+        );
+
+        let diff = commit_file_diff(dir.path(), &log[0].id, "a.txt").unwrap();
+        let lines: Vec<_> = diff.hunks[0]
+            .lines
+            .iter()
+            .map(|l| (&l.kind, l.text.as_str()))
+            .collect();
+        assert_eq!(
+            lines,
+            [
+                (&DiffLineKind::Removed, "un"),
+                (&DiffLineKind::Added, "deux")
+            ]
+        );
+        assert!(commit_file_diff(dir.path(), &log[0].id, "../x").is_err());
+        assert!(commit_files(dir.path(), "HEAD").is_err());
+    }
+
+    #[test]
+    fn pull_without_remote_reports_git_error() {
+        let dir = tempfile::tempdir().unwrap();
+        Repository::init(dir.path()).unwrap();
+
+        let error = pull(dir.path()).unwrap_err();
+        assert!(error.starts_with("git pull a échoué : "), "{error}");
     }
 
     fn summary(files: &[ChangedFile]) -> Vec<(&str, ChangeKind)> {
@@ -425,6 +1057,42 @@ mod tests {
 
         // Rien de neuf dans l'index depuis HEAD.
         assert!(commit(dir.path(), "vide").is_err());
+    }
+
+    #[test]
+    fn uncommit_puts_files_back_in_the_index() {
+        let dir = tempfile::tempdir().unwrap();
+        let repo = Repository::init(dir.path()).unwrap();
+        let mut config = repo.config().unwrap();
+        config.set_str("user.name", "test").unwrap();
+        config.set_str("user.email", "test@example.com").unwrap();
+        assert!(last_commit(dir.path()).unwrap().is_none());
+        assert!(uncommit(dir.path()).is_err());
+
+        std::fs::write(dir.path().join("a.txt"), "a").unwrap();
+        stage(dir.path(), &["a.txt".into()]).unwrap();
+        commit(dir.path(), "premier").unwrap();
+        std::fs::write(dir.path().join("b.txt"), "b").unwrap();
+        stage(dir.path(), &["b.txt".into()]).unwrap();
+        commit(dir.path(), "second\n\ndétails").unwrap();
+
+        let last = last_commit(dir.path()).unwrap().unwrap();
+        assert_eq!(
+            (last.summary.as_str(), last.id.len(), last.pushed),
+            ("second", 40, false)
+        );
+
+        uncommit(dir.path()).unwrap();
+        assert_eq!(last_commit(dir.path()).unwrap().unwrap().summary, "premier");
+        assert_eq!(
+            summary(&changes(dir.path()).unwrap().staged),
+            [("b.txt", ChangeKind::Added)]
+        );
+
+        // Premier commit : la branche redevient vide, les deux fichiers restent indexés.
+        uncommit(dir.path()).unwrap();
+        assert!(last_commit(dir.path()).unwrap().is_none());
+        assert_eq!(changes(dir.path()).unwrap().staged.len(), 2);
     }
 
     #[test]

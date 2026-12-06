@@ -1,4 +1,4 @@
-import { invoke } from '@tauri-apps/api/core';
+import { Channel, invoke } from '@tauri-apps/api/core';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 
@@ -8,7 +8,8 @@ import ExplorerTabs from './components/ExplorerTabs';
 import FilePreview from './components/FilePreview';
 import TerminalView from './components/TerminalView';
 import WorkspaceTabs, { paneOf, panesOf, type TerminalPane, type WorkspaceTab } from './components/WorkspaceTabs';
-import { CloseFilesContext, OpenFileContext } from './context/openFileContext';
+import { CloseFilesContext, OpenDiffContext, OpenFileContext } from './context/openFileContext';
+import DiffView from './components/DiffView';
 import type { Finder } from './types/find';
 import { CONFIRM_KILL, HIDE_HIDDEN_FILES, PANEL_OPACITIES, PANEL_OPACITY, useBooleanSetting, useChoiceSetting } from './utils/settings';
 import { useShortcutAction } from './utils/shortcuts';
@@ -117,6 +118,20 @@ export default function App() {
   const followedPane = followed && paneOf(followed);
   const cwd = followedPane?.cwd ?? null;
   const activeTab = tabs.find(tab => tab.key === activeKey);
+
+  // Changements faits hors de Matrix (autre éditeur, autre terminal, commit…) :
+  // le dépôt (ou le dossier) est surveillé, explorateur et panneau Git se relisent.
+  // La surveillance suivante remplace la précédente côté Rust.
+  useEffect(() => {
+    if (!cwd) return;
+    let active = true;
+    const onChange = new Channel<null>();
+    onChange.onmessage = () => { if (active) setRevision(value => value + 1); };
+    invoke('watch_directory', { path: cwd, onChange }).catch(() => {
+      // Dossier impossible à surveiller : le prompt et « Actualiser » restent disponibles.
+    });
+    return () => { active = false; };
+  }, [cwd]);
 
   // Écriture vers le PowerShell de chaque onglet terminal, enregistrée par TerminalView.
   const terminalInputs = useRef(new Map<number, (data: string) => void>());
@@ -250,9 +265,25 @@ export default function App() {
       return;
     }
 
-    // Comme VS Code : un seul aperçu à la fois, le nouveau fichier prend sa place.
-    const tab: WorkspaceTab = { kind: 'editor', key: nextKey.current++, path, dirty: false, preview: true };
-    const previous = tabs.find(other => other.kind === 'editor' && other.preview);
+    showPreview({ kind: 'editor', key: nextKey.current++, path, dirty: false, preview: true });
+  }
+
+  // Clic dans le panneau Git : différences du fichier, en aperçu comme un fichier.
+  function openDiff(root: string, file: string, staged: boolean, commit?: string) {
+    const existing = tabs.find(
+      tab => tab.kind === 'diff' && tab.root === root && tab.file === file && tab.staged === staged && tab.commit === commit,
+    );
+    if (existing) {
+      setTabs(current => current.map(tab => (tab.key === existing.key ? { ...tab, preview: false } : tab)));
+      selectTab(existing.key);
+      return;
+    }
+    showPreview({ kind: 'diff', key: nextKey.current++, root, file, staged, commit, preview: true });
+  }
+
+  // Comme VS Code : un seul aperçu à la fois (fichier ou différences), le nouveau prend sa place.
+  function showPreview(tab: WorkspaceTab) {
+    const previous = tabs.find(other => other.kind !== 'terminal' && other.preview);
     if (!previous) {
       addTab(tab);
       return;
@@ -319,7 +350,9 @@ export default function App() {
     }
     const reopened: WorkspaceTab = tab.kind === 'editor'
       ? { ...tab, key: nextKey.current++, dirty: false, preview: false }
-      : newTerminalTab();
+      : tab.kind === 'diff'
+        ? { ...tab, key: nextKey.current++, preview: false }
+        : newTerminalTab();
     const next = [...tabs.slice(0, index), reopened, ...tabs.slice(index)];
     setTabs(next);
     selectTab(reopened.key, next);
@@ -415,13 +448,15 @@ export default function App() {
         {/* Masqué mais monté : dossiers dépliés et panneau Git choisi sont conservés. */}
         <div ref={explorer} className={explorerVisible ? 'contents' : 'hidden'}>
           <OpenFileContext.Provider value={openFile}>
-            <CloseFilesContext.Provider value={closeFilesUnder}>
-              <ExplorerTabs
-                cwd={cwd}
-                revision={revision}
-                onRefresh={() => setRevision(value => value + 1)}
-              />
-            </CloseFilesContext.Provider>
+            <OpenDiffContext.Provider value={openDiff}>
+              <CloseFilesContext.Provider value={closeFilesUnder}>
+                <ExplorerTabs
+                  cwd={cwd}
+                  revision={revision}
+                  onRefresh={() => setRevision(value => value + 1)}
+                />
+              </CloseFilesContext.Provider>
+            </OpenDiffContext.Provider>
           </OpenFileContext.Provider>
         </div>
 
@@ -468,6 +503,10 @@ export default function App() {
                     />
                   </div>
                 ))}
+              </div>
+            ) : tab.kind === 'diff' ? (
+              <div key={tab.key} className={tab.key === activeKey ? 'grid min-h-0 min-w-0' : 'hidden'}>
+                <DiffView root={tab.root} file={tab.file} staged={tab.staged} commit={tab.commit} revision={revision} />
               </div>
             ) : (
               <div key={tab.key} className={tab.key === activeKey ? 'grid min-h-0 min-w-0' : 'hidden'}>

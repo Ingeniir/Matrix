@@ -28,6 +28,7 @@ git2 = "0.21"
 trash = "5.4.0"
 tauri-plugin-autostart = "2"
 windows-registry = "0.6"
+notify = { version = "8", default-features = false }
 
 
 # Read the optimization guideline for more details: https://tauri.app/concept/size/#cargo-configuration
