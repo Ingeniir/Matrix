@@ -80,7 +80,7 @@ src/
 | `write_terminal` | `id, data: String` | `()` |
 | `resize_terminal` | `id, cols, rows` | `()` |
 | `close_terminal` | `id` | `()` |
-| `list_project_entries` | `path` | `ExplorerEntry[]` (`{ name, isDir }`) |
+| `list_project_entries` | `path` | `ExplorerEntry[]` (`{ name, isDir, hidden }`) |
 | `read_project_file` | `path` | `String` |
 | `save_project_file` | `path, expected, replacement` | `()` |
 | `create_project_file` | `parent, name` | `()` (refus si le nom existe) |

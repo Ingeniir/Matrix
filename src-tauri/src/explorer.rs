@@ -5,16 +5,25 @@ use std::{fs, io, path::Path};
 pub(crate) struct ExplorerEntry {
     pub name: String,
     pub is_dir: bool,
+    /// Caché pour Windows (attribut) ou par convention (nom commençant par un point).
+    pub hidden: bool,
 }
 
+const FILE_ATTRIBUTE_HIDDEN: u32 = 0x2;
+
 pub(crate) fn list_directory(path: &Path) -> io::Result<Vec<ExplorerEntry>> {
+    use std::os::windows::fs::MetadataExt;
+
     let mut entries = Vec::new();
 
     for item in fs::read_dir(path)? {
         let item = item?;
+        let name = item.file_name().to_string_lossy().into_owned();
+        let attributes = item.metadata()?.file_attributes();
         entries.push(ExplorerEntry {
-            name: item.file_name().to_string_lossy().into_owned(),
+            hidden: name.starts_with('.') || attributes & FILE_ATTRIBUTE_HIDDEN != 0,
             is_dir: item.file_type()?.is_dir(),
+            name,
         });
     }
 
@@ -197,6 +206,28 @@ mod tests {
                 .windows(2)
                 .any(|pair| !pair[0].is_dir && pair[1].is_dir)
         );
+    }
+
+    #[test]
+    fn marks_dotfiles_and_windows_hidden_entries() {
+        let dir = tempfile::tempdir().unwrap();
+        for name in [".env", "secret.txt", "visible.txt"] {
+            fs::write(dir.path().join(name), "").unwrap();
+        }
+        let status = std::process::Command::new("attrib")
+            .arg("+h")
+            .arg(dir.path().join("secret.txt"))
+            .status()
+            .unwrap();
+        assert!(status.success());
+
+        let hidden: Vec<_> = list_directory(dir.path())
+            .unwrap()
+            .into_iter()
+            .filter(|entry| entry.hidden)
+            .map(|entry| entry.name)
+            .collect();
+        assert_eq!(hidden, [".env", "secret.txt"]);
     }
 
     #[test]
