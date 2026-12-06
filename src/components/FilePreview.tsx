@@ -14,6 +14,8 @@ const fontTheme = EditorView.theme({
     fontSize: '14px', // comme le terminal
     lineHeight: '20px',
   },
+  // Pas de contour pointillé au focus : le curseur suffit à montrer l'éditeur actif.
+  '&.cm-focused': { outline: 'none' },
 });
 
 // Panneau Rechercher/Remplacer (Ctrl+F, fourni par la config de base) en français.
