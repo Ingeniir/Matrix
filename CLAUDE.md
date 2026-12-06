@@ -50,6 +50,7 @@ Avant de déclarer une tâche finie : `pnpm build` et `cargo test` passent.
 src-tauri/src/
   lib.rs        Builder Tauri, enregistrement des commandes, resolve_local_path (garde-fou des chemins)
   terminal.rs   Sessions PTY PowerShell par id (une par onglet) : start/write/resize/close_terminal, toutes fermées à la destruction de la fenêtre
+  formatter.rs  Formateurs en ligne de commande (liste fermée, stdin → stdout, cherchés dans le PATH)
   lsp.rs        Serveurs de langage de l'utilisateur (liste fermée, cherchés dans le PATH), racine du projet, cadrage Content-Length
   explorer.rs   list_directory : dossiers d'abord, puis tri par nom
   editor.rs     read_text_file / save_text_file (limite 2 Mio, UTF-8, sans octet nul, écriture atomique)
@@ -80,6 +81,8 @@ src/
 |---|---|---|
 | `start_terminal` | `cols, rows, shell: string \| null, output: Channel<Vec<u8>>` | `u32` (id de session ; `null` = automatique) |
 | `list_shells` | — | `{ key, label }[]` (terminaux installés : pwsh, powershell, cmd, bash de Git) |
+| `list_formatters` | `language` | `{ key, label }[]` (formateurs installés pour ce langage : Prettier, rustfmt, Ruff, Black, gofmt, clang-format) |
+| `format_with_formatter` | `key, path, text` | `String` (texte formaté en LF, disque inchangé ; 10 s max) |
 | `get_launch_at_login` | — | `bool` (Matrix lancé à l'ouverture de session) |
 | `set_launch_at_login` | `enabled` | `()` (clé Run du registre via `tauri-plugin-autostart`) |
 | `write_terminal` | `id, data: String` | `()` |

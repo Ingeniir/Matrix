@@ -1,5 +1,6 @@
 mod editor;
 mod explorer;
+mod formatter;
 mod git;
 mod lsp;
 mod terminal;
@@ -29,6 +30,8 @@ pub fn run() {
             terminal::close_terminal,
             terminal::list_shells,
             get_launch_at_login,
+            list_formatters,
+            format_with_formatter,
             set_launch_at_login,
             lsp::language_server_root,
             lsp::start_language_server,
@@ -129,6 +132,26 @@ fn get_current_git_branch(path: String) -> Result<git::GitBranch, String> {
     resolve_local_path(path.clone())?;
     // Chemin validé tel quel : libgit2 gère mal la forme \\?\ canonique.
     git::current_branch(std::path::Path::new(&path))
+}
+
+/// Formateurs installés pour un langage (recherche dans le PATH, hors du fil principal).
+#[tauri::command]
+async fn list_formatters(language: String) -> Result<Vec<formatter::FormatterInfo>, String> {
+    tauri::async_runtime::spawn_blocking(move || formatter::available(&language))
+        .await
+        .map_err(|err| err.to_string())
+}
+
+/// Texte de `path` passé par le formateur choisi ; le disque n'est pas modifié.
+#[tauri::command]
+async fn format_with_formatter(key: String, path: String, text: String) -> Result<String, String> {
+    resolve_local_path(path.clone())?;
+    // Chemin validé tel quel (pas sa forme \\?\ canonique) : les formateurs y cherchent leur configuration.
+    tauri::async_runtime::spawn_blocking(move || {
+        formatter::format(&key, std::path::Path::new(&path), &text)
+    })
+    .await
+    .map_err(|err| err.to_string())?
 }
 
 #[tauri::command]

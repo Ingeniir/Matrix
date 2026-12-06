@@ -72,6 +72,23 @@ export function autoSaveDelay(raw: string) {
 /** Formater le fichier par son serveur de langage avant chaque enregistrement. */
 export const EDITOR_FORMAT_ON_SAVE = 'matrix.editor.formatOnSave';
 
+/** Formateur choisi par langage (identifiant LSP → clé de `list_formatters`), en JSON. */
+export const EDITOR_FORMATTERS = 'matrix.editor.formatters';
+/** Sans choix pour un langage : son serveur de langage formate. */
+export const LANGUAGE_SERVER_FORMATTER = 'lsp';
+export const NO_FORMATTER = 'none';
+
+/** Choix enregistrés ; un JSON illisible ou mal formé ne donne aucun choix. */
+export function parseFormatters(raw: string): Record<string, string> {
+  try {
+    const value: unknown = JSON.parse(raw || '{}');
+    if (typeof value !== 'object' || value === null || Array.isArray(value)) return {};
+    return Object.fromEntries(Object.entries(value).filter(([, key]) => typeof key === 'string'));
+  } catch {
+    return {};
+  }
+}
+
 // Prévenir les composants qui lisent un réglage quand un autre le modifie.
 const CHANGE_EVENT = 'matrix-setting-change';
 

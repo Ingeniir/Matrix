@@ -111,7 +111,7 @@ pub(crate) fn project_root(key: &str, file: &Path) -> Result<PathBuf, String> {
 
 /// Cherche un programme dans le PATH comme le fait PowerShell, y compris les
 /// scripts `.cmd` installés par npm (que `Command::new` seul ne trouve pas).
-fn find_program(name: &str) -> Option<PathBuf> {
+pub(crate) fn find_program(name: &str) -> Option<PathBuf> {
     let paths = std::env::var_os("PATH")?;
     std::env::split_paths(&paths).find_map(|dir| {
         ["exe", "cmd", "bat"]

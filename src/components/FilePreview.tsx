@@ -7,7 +7,7 @@ import { catppuccinMocha } from '@catppuccin/codemirror';
 import { Vim, vim } from '@replit/codemirror-vim';
 import type { ExplorerEntry } from '../types/explorer';
 import { detectIndent, findLanguage } from '../utils/editorLanguages';
-import { formatWithLanguageServer, languageServerFor } from '../utils/languageServer';
+import { formatWithLanguageServer, languageIdOf, languageServerFor } from '../utils/languageServer';
 import {
   autoSaveDelay,
   EDITOR_AUTO_SAVE,
@@ -15,6 +15,10 @@ import {
   EDITOR_FONT_SIZE,
   EDITOR_FONT_SIZES,
   EDITOR_FORMAT_ON_SAVE,
+  EDITOR_FORMATTERS,
+  LANGUAGE_SERVER_FORMATTER,
+  NO_FORMATTER,
+  parseFormatters,
   EDITOR_VIM_MODE,
   EDITOR_WORD_WRAP,
   useBooleanSetting,
@@ -197,6 +201,28 @@ Vim.defineEx('quit', 'q', (cm, params) => actionsOf(cm)?.close(params.argString?
 Vim.defineEx('wq', 'wq', saveAndClose);
 Vim.defineEx('xit', 'x', saveAndClose);
 
+// Formateur externe (Prettier, rustfmt…) : seule la partie modifiée est remplacée,
+// le curseur reste en place. Rien n'est appliqué si le texte a changé entre-temps.
+async function formatWithCommand(view: EditorView, key: string, path: string) {
+  const doc = view.state.doc;
+  const before = doc.toString();
+  const after = await invoke<string>('format_with_formatter', { key, path, text: before });
+  if (after === before || view.state.doc !== doc) return;
+
+  let start = 0;
+  while (start < before.length && start < after.length && before[start] === after[start]) start++;
+  let end = 0;
+  while (
+    end < before.length - start && end < after.length - start
+    && before[before.length - 1 - end] === after[after.length - 1 - end]
+  ) end++;
+
+  view.dispatch({
+    changes: { from: start, to: before.length - end, insert: after.slice(start, after.length - end) },
+    userEvent: 'format',
+  });
+}
+
 type FilePreviewProps = {
   path: string;
   /** Onglet affiché : c'est là qu'on vérifie le disque. */
@@ -266,6 +292,10 @@ export default function FilePreview({ path, active, revision, onDirtyChange, onC
   const [wordWrap] = useBooleanSetting(EDITOR_WORD_WRAP, false);
   const [autoSave] = useBooleanSetting(EDITOR_AUTO_SAVE, true);
   const [formatOnSave] = useBooleanSetting(EDITOR_FORMAT_ON_SAVE, false);
+  const [formattersSetting] = useTextSetting(EDITOR_FORMATTERS);
+  const formatter = parseFormatters(formattersSetting)[languageIdOf(path) ?? ''] ?? LANGUAGE_SERVER_FORMATTER;
+  // Échec du formateur : l'enregistrement se fait quand même, l'erreur reste affichée en bas.
+  const [formatError, setFormatError] = useState<string | null>(null);
   const view = useRef<EditorView | null>(null);
   const [delaySetting] = useTextSetting(EDITOR_AUTO_SAVE_DELAY);
   const delay = autoSaveDelay(delaySetting);
@@ -344,8 +374,14 @@ export default function FilePreview({ path, active, revision, onDirtyChange, onC
 
     try {
       // Le formatage passe par l'éditeur (onChange) : le texte à écrire est relu dans la vue.
-      if (formatOnSave && view.current) {
-        await formatWithLanguageServer(view.current);
+      if (formatOnSave && view.current && formatter !== NO_FORMATTER) {
+        try {
+          if (formatter === LANGUAGE_SERVER_FORMATTER) await formatWithLanguageServer(view.current);
+          else await formatWithCommand(view.current, formatter, path);
+          if (mounted.current) setFormatError(null);
+        } catch (err) {
+          if (mounted.current) setFormatError(String(err));
+        }
         submitted = view.current.state.doc.toString();
       }
 
@@ -367,7 +403,7 @@ export default function FilePreview({ path, active, revision, onDirtyChange, onC
       savingRef.current = false;
       if (mounted.current) setSaving(false);
     }
-  }, [preview, dirty, draft, path, onDirtyChange, formatOnSave])
+  }, [preview, dirty, draft, path, onDirtyChange, formatOnSave, formatter])
 
   useEffect(() => {
     vimRef.current = { save, close: onClose };
@@ -511,6 +547,11 @@ export default function FilePreview({ path, active, revision, onDirtyChange, onC
           {lsp.error && (
             <span className="text-amber-300" title={lsp.error} aria-label={`Serveur de langage indisponible : ${lsp.error}`}>
               LSP indisponible
+            </span>
+          )}
+          {formatError && (
+            <span className="text-amber-300" title={formatError} aria-label={`Formatage impossible : ${formatError}`}>
+              Formatage échoué
             </span>
           )}
         </footer>

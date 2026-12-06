@@ -16,13 +16,17 @@ import {
   EDITOR_FONT_SIZE,
   EDITOR_FONT_SIZES,
   EDITOR_FORMAT_ON_SAVE,
+  EDITOR_FORMATTERS,
   EDITOR_VIM_MODE,
   EDITOR_WORD_WRAP,
   FONT_SIZES,
   FONT_WEIGHTS,
   GIT_DECORATIONS,
   HIDE_HIDDEN_FILES,
+  LANGUAGE_SERVER_FORMATTER,
   LETTER_SPACINGS,
+  NO_FORMATTER,
+  parseFormatters,
   SCREEN_READER_MODE,
   SCROLLBACKS,
   TERMINAL_FONT_FAMILY,
@@ -631,6 +635,7 @@ function EditorSavingSetting() {
           checked={formatOnSave}
           onChange={setFormatOnSave}
         />
+        <LanguageOverrides />
       </div>
     </section>
   );
@@ -674,6 +679,119 @@ function AutoSaveDelayRow({ disabled }: { disabled: boolean }) {
         <span aria-hidden="true" className="text-slate-400">ms</span>
       </span>
     </label>
+  );
+}
+
+// Langages dont un formateur externe existe (identifiants LSP, comme `languageIdOf`).
+const FORMATTABLE_LANGUAGES = [
+  ['typescript', 'TypeScript'],
+  ['typescriptreact', 'TypeScript React'],
+  ['javascript', 'JavaScript'],
+  ['javascriptreact', 'JavaScript React'],
+  ['json', 'JSON'],
+  ['jsonc', 'JSON avec commentaires'],
+  ['css', 'CSS'],
+  ['scss', 'SCSS'],
+  ['less', 'Less'],
+  ['html', 'HTML'],
+  ['vue', 'Vue'],
+  ['python', 'Python'],
+  ['rust', 'Rust'],
+  ['go', 'Go'],
+  ['c', 'C'],
+  ['cpp', 'C++'],
+] as const;
+
+type FormatterInfo = { key: string; label: string };
+
+const SELECT_CLASS = 'min-w-0 flex-1 cursor-pointer rounded-md border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-slate-100 [color-scheme:dark] focus:border-sky-500 focus:outline-none';
+
+function LanguageOverrides() {
+  const [open, setOpen] = useState(false);
+  const [language, setLanguage] = useState<string>(FORMATTABLE_LANGUAGES[0][0]);
+  const [stored, setStored] = useTextSetting(EDITOR_FORMATTERS);
+  const choices = parseFormatters(stored);
+  const choice = choices[language] ?? LANGUAGE_SERVER_FORMATTER;
+  // Formateurs installés pour le langage affiché ; null pendant la recherche.
+  const [found, setFound] = useState<FormatterInfo[] | null>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    let active = true;
+    setFound(null);
+    invoke<FormatterInfo[]>('list_formatters', { language })
+      .then(list => { if (active) setFound(list); })
+      .catch(() => { if (active) setFound([]); });
+    return () => { active = false; };
+  }, [open, language]);
+
+  function choose(key: string) {
+    const next = { ...choices };
+    if (key === LANGUAGE_SERVER_FORMATTER) delete next[language];
+    else next[language] = key;
+    setStored(JSON.stringify(next));
+  }
+
+  // Choix enregistré mais plus installé : le garder visible.
+  const missing = found !== null && choice !== LANGUAGE_SERVER_FORMATTER && choice !== NO_FORMATTER
+    && !found.some(item => item.key === choice);
+
+  return (
+    <div>
+      <button
+        type="button"
+        aria-expanded={open}
+        aria-controls="language-overrides"
+        onClick={() => setOpen(value => !value)}
+        className="flex items-center gap-1.5 rounded-md px-2 py-1 -ml-2 text-sky-300 hover:bg-slate-700 hover:text-sky-200"
+      >
+        <Icon
+          icon="hugeicons:chevron-right"
+          aria-hidden="true"
+          className={`size-4 transition-transform motion-reduce:transition-none ${open ? 'rotate-90' : ''}`}
+        />
+        Formateur par langage
+      </button>
+
+      {open && (
+        <div id="language-overrides" className="mt-2 rounded-md border border-slate-700 bg-slate-900/50 p-3">
+          <p id="language-overrides-hint" className="text-slate-400">
+            Remplace le serveur de langage pour formater à l'enregistrement. Seuls les formateurs installés (dans le PATH) sont proposés.
+          </p>
+          <div className="mt-3 flex items-center gap-3">
+            <select
+              value={language}
+              onChange={event => setLanguage(event.target.value)}
+              aria-label="Langage"
+              aria-describedby="language-overrides-hint"
+              className={SELECT_CLASS}
+            >
+              {FORMATTABLE_LANGUAGES.map(([id, label]) => (
+                <option key={id} value={id}>
+                  {label}{choices[id] ? ' •' : ''}
+                </option>
+              ))}
+            </select>
+            <span aria-hidden="true" className="shrink-0 text-slate-500">→</span>
+            <select
+              value={choice}
+              onChange={event => choose(event.target.value)}
+              disabled={found === null}
+              aria-label="Formateur"
+              aria-describedby="language-overrides-hint"
+              className={`${SELECT_CLASS} disabled:cursor-wait disabled:opacity-60`}
+            >
+              <option value={LANGUAGE_SERVER_FORMATTER}>Serveur de langage</option>
+              {found?.map(item => (
+                <option key={item.key} value={item.key}>{item.label}</option>
+              ))}
+              {missing && <option value={choice}>{choice} (introuvable)</option>}
+              <option value={NO_FORMATTER}>Aucun</option>
+            </select>
+          </div>
+        </div>
+      )}
+    </div>
   );
 }
 
