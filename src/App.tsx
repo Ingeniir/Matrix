@@ -149,6 +149,31 @@ export default function App() {
     if (activeKey !== null) closeTab(activeKey);
   });
 
+  // Onglets fermés, le plus récent en dernier, avec leur position.
+  // ponytail: pile sans limite ni persistance ; borner si une session ferme des milliers d'onglets.
+  const closedTabs = useRef<{ tab: WorkspaceTab; index: number }[]>([]);
+
+  // Un fichier se rouvre (sélectionné s'il est déjà ouvert) ; un terminal repart en
+  // nouvelle session PowerShell, l'ancienne étant arrêtée à la fermeture.
+  useShortcutAction('reopenClosedTab', () => {
+    const closed = closedTabs.current.pop();
+    if (!closed) return;
+    const { tab, index } = closed;
+    if (tab.kind === 'editor') {
+      const open = tabs.find(other => other.kind === 'editor' && other.path === tab.path);
+      if (open) {
+        selectTab(open.key);
+        return;
+      }
+    }
+    const reopened: WorkspaceTab = tab.kind === 'editor'
+      ? { ...tab, key: nextKey.current++, dirty: false, preview: false }
+      : { kind: 'terminal', key: nextKey.current++, cwd: null, exited: false };
+    const next = [...tabs.slice(0, index), reopened, ...tabs.slice(index)];
+    setTabs(next);
+    selectTab(reopened.key, next);
+  });
+
   function closeTab(key: number, force = false) {
     const closing = tabs.find(tab => tab.key === key);
     if (
@@ -168,6 +193,7 @@ export default function App() {
     const index = tabs.findIndex(tab => tab.key === key);
     const rest = tabs.filter(tab => tab.key !== key);
 
+    if (closing) closedTabs.current.push({ tab: closing, index });
     setTabs(rest);
     if (key === activeKey) {
       // Comme VS Code : l'onglet voisin prend le relais.
