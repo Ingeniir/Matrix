@@ -2,6 +2,9 @@ import { createContext, type DragEvent } from "react";
 
 export const OpenFileContext = createContext<((path: string) => void) | null>(null);
 
+/** Ferme sans confirmation les onglets du fichier `path` ou des fichiers qu'il contient. */
+export const CloseFilesContext = createContext<((path: string) => void) | null>(null);
+
 // Type MIME privé : la barre d'onglets n'accepte que les fichiers glissés depuis l'explorateur.
 export const FILE_DRAG_TYPE = 'application/x-matrix-path';
 

@@ -8,7 +8,7 @@ import ExplorerTabs from './components/ExplorerTabs';
 import FilePreview from './components/FilePreview';
 import TerminalView from './components/TerminalView';
 import WorkspaceTabs, { type WorkspaceTab } from './components/WorkspaceTabs';
-import { OpenFileContext } from './context/openFileContext';
+import { CloseFilesContext, OpenFileContext } from './context/openFileContext';
 
 import './App.css';
 
@@ -148,6 +148,25 @@ export default function App() {
     }
   }
 
+  // Avant une suppression : ferme sans confirmation les onglets du fichier, ou
+  // de tout fichier du dossier supprimé (comparaison insensible à la casse, Windows).
+  function closeFilesUnder(path: string) {
+    const target = path.toLowerCase();
+    const removed = (tab: WorkspaceTab) => {
+      if (tab.kind !== 'editor') return false;
+      const tabPath = tab.path.toLowerCase();
+      return tabPath === target || tabPath.startsWith(`${target}\\`);
+    };
+    if (!tabs.some(removed)) return;
+
+    const index = tabs.findIndex(tab => tab.key === activeKey);
+    const rest = tabs.filter(tab => !removed(tab));
+    setTabs(rest);
+    if (!rest.some(tab => tab.key === activeKey)) {
+      selectTab(rest[Math.min(index, rest.length - 1)]?.key ?? null, rest);
+    }
+  }
+
   // Raccourcis d'onglets, en capture pour passer avant xterm et CodeMirror.
   // Ctrl+W seulement sur un fichier : dans PowerShell il efface le mot précédent.
   useEffect(() => {
@@ -191,11 +210,13 @@ export default function App() {
 
       <div className="grid min-h-0 flex-1 grid-cols-[minmax(9rem,22%)_minmax(0,1fr)]">
         <OpenFileContext.Provider value={openFile}>
-          <ExplorerTabs
-            cwd={cwd}
-            revision={revision}
-            onRefresh={() => setRevision(value => value + 1)}
-          />
+          <CloseFilesContext.Provider value={closeFilesUnder}>
+            <ExplorerTabs
+              cwd={cwd}
+              revision={revision}
+              onRefresh={() => setRevision(value => value + 1)}
+            />
+          </CloseFilesContext.Provider>
         </OpenFileContext.Provider>
 
         <div className="flex min-h-0 min-w-0 flex-col p-2">
