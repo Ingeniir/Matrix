@@ -31,6 +31,12 @@ html[data-background-image] {
   background-size: cover;
 }
 
+/* xterm.css peint la zone de défilement en noir ; le terminal est transparent et sa
+   couleur vient du conteneur (--matrix-terminal-panel, TerminalView.tsx). */
+.xterm .xterm-viewport {
+  background-color: transparent !important;
+}
+
 html[data-mica] .mica-clear,
 html[data-background-image] .mica-clear {
   background-color: transparent;
