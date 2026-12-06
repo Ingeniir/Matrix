@@ -3,6 +3,7 @@ import { useTextSetting } from './settings';
 /** Raccourcis de l'application, par catégorie des paramètres. */
 export const SHORTCUTS = [
   { id: 'commandPalette', category: 'general', label: 'Ouvrir la palette de commandes', fallback: 'Ctrl+P' },
+  { id: 'findInFiles', category: 'general', label: 'Rechercher dans les fichiers', fallback: 'Ctrl+Shift+P' },
 ] as const;
 
 export type ShortcutId = (typeof SHORTCUTS)[number]['id'];
