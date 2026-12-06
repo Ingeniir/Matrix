@@ -295,7 +295,7 @@ pub(crate) fn commit(path: &Path, message: &str) -> Result<(), String> {
 #[derive(Serialize, Debug)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct LastCommit {
-    /// Identifiant court (7 caractères).
+    /// Identifiant complet (40 caractères hexadécimaux).
     pub id: String,
     /// Première ligne du message.
     pub summary: String,
@@ -315,22 +315,104 @@ pub(crate) fn last_commit(path: &Path) -> Result<Option<LastCommit>, String> {
         Err(e) => return Err(error(e)),
     };
     let commit = head.peel_to_commit().map_err(error)?;
-    let id = commit.id().to_string();
-    Ok(Some(LastCommit {
-        id: id[..7.min(id.len())].to_string(),
+    let pushed = is_pushed(&repo, &head, commit.id());
+    Ok(Some(commit_info(&commit, pushed)))
+}
+
+fn commit_info(commit: &Commit, pushed: bool) -> LastCommit {
+    LastCommit {
+        id: commit.id().to_string(),
         summary: commit.summary().ok().flatten().unwrap_or("").to_string(),
         time: commit.time().seconds(),
-        pushed: is_pushed(&repo, &head, commit.id()),
-    }))
+        pushed,
+    }
+}
+
+/// Commit de la branche amont de HEAD, None sans amont.
+fn upstream_id(repo: &Repository, head: &git2::Reference) -> Option<git2::Oid> {
+    let name = repo.branch_upstream_name(head.name().ok()?).ok()?;
+    repo.refname_to_id(name.as_str().ok()?).ok()
 }
 
 /// Vrai si `id` est atteignable depuis la branche amont de HEAD.
 fn is_pushed(repo: &Repository, head: &git2::Reference, id: git2::Oid) -> bool {
-    let upstream = || {
-        let name = repo.branch_upstream_name(head.name().ok()?).ok()?;
-        repo.refname_to_id(name.as_str().ok()?).ok()
+    upstream_id(repo, head)
+        .is_some_and(|up| up == id || repo.graph_descendant_of(up, id).unwrap_or(false))
+}
+
+/// Au plus ce nombre de commits listés : une branche jamais publiée peut en avoir des milliers.
+const MAX_UNPUSHED: usize = 200;
+
+/// Commits de HEAD absents de l'amont (sans amont : d'aucune branche distante),
+/// du plus récent au plus ancien.
+pub(crate) fn unpushed_commits(path: &Path) -> Result<Vec<LastCommit>, String> {
+    let repo = open_repository(path)?;
+    let error = |e: git2::Error| format!("Impossible de lister les commits non poussés : {e}");
+    let head = match repo.head() {
+        Ok(head) => head,
+        Err(e) if e.code() == ErrorCode::UnbornBranch => return Ok(Vec::new()),
+        Err(e) => return Err(error(e)),
     };
-    upstream().is_some_and(|up| up == id || repo.graph_descendant_of(up, id).unwrap_or(false))
+    let mut walk = repo.revwalk().map_err(error)?;
+    walk.set_sorting(git2::Sort::TOPOLOGICAL).map_err(error)?;
+    walk.push_head().map_err(error)?;
+    match upstream_id(&repo, &head) {
+        Some(up) => walk.hide(up).map_err(error)?,
+        None => walk.hide_glob("refs/remotes/*").map_err(error)?,
+    }
+    walk.take(MAX_UNPUSHED)
+        .map(|oid| {
+            let commit = repo.find_commit(oid.map_err(error)?).map_err(error)?;
+            Ok(commit_info(&commit, false))
+        })
+        .collect()
+}
+
+/// Pousse la branche courante jusqu'à `id` inclus (`git push <distant> <id>:<branche>`) :
+/// les commits plus anciens partent avec lui, les plus récents restent locaux.
+/// Sans amont, la branche est publiée sur `origin` et la suit ensuite.
+pub(crate) fn push_commit(path: &Path, id: &str) -> Result<(), String> {
+    // Identifiant complet uniquement : jamais d'option ni de nom de référence passé à git.exe.
+    let oid = Some(id)
+        .filter(|id| id.len() == 40 && id.bytes().all(|b| b.is_ascii_hexdigit()))
+        .and_then(|id| git2::Oid::from_str(id).ok())
+        .ok_or("Identifiant de commit invalide.")?;
+    let repo = open_repository(path)?;
+    let error = |e: git2::Error| format!("Impossible de pousser : {e}");
+    let head = repo.head().map_err(error)?;
+    if !head.is_branch() {
+        return Err("HEAD détaché : pousse depuis le terminal.".into());
+    }
+    let head_id = head.target().ok_or("HEAD ne pointe sur aucun commit.")?;
+    if head_id != oid && !repo.graph_descendant_of(head_id, oid).map_err(error)? {
+        return Err("Ce commit n'est pas sur la branche courante.".into());
+    }
+    let refname = head.name().map_err(error)?.to_string();
+    let branch = head.shorthand().map_err(error)?.to_string();
+    let upstream = repo
+        .branch_upstream_remote(&refname)
+        .ok()
+        .and_then(|remote| remote.as_str().ok().map(str::to_string))
+        .zip(
+            repo.branch_upstream_merge(&refname)
+                .ok()
+                .and_then(|merge| merge.as_str().ok().map(str::to_string)),
+        );
+    let (remote, dest) = upstream
+        .clone()
+        .unwrap_or_else(|| ("origin".into(), format!("refs/heads/{branch}")));
+    run_git(path, &["push", &remote, &format!("{oid}:{dest}")])?;
+    if upstream.is_none() {
+        // Comme `push --set-upstream` (inutilisable avec un identifiant pour source).
+        let mut config = repo.config().map_err(error)?;
+        config
+            .set_str(&format!("branch.{branch}.remote"), &remote)
+            .map_err(error)?;
+        config
+            .set_str(&format!("branch.{branch}.merge"), &dest)
+            .map_err(error)?;
+    }
+    Ok(())
 }
 
 /// Annule le dernier commit, comme `git reset --soft HEAD~1` : ses fichiers repassent
@@ -686,6 +768,42 @@ mod tests {
     }
 
     #[test]
+    fn pushes_up_to_a_commit_and_keeps_newer_ones_local() {
+        let remote = tempfile::tempdir().unwrap();
+        Repository::init_bare(remote.path()).unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        init_repository(dir.path()).unwrap();
+        let repo = Repository::open(dir.path()).unwrap();
+        let mut config = repo.config().unwrap();
+        config.set_str("user.name", "test").unwrap();
+        config.set_str("user.email", "test@example.com").unwrap();
+        repo.remote("origin", remote.path().to_str().unwrap())
+            .unwrap();
+        for name in ["a", "b", "c"] {
+            std::fs::write(dir.path().join(name), name).unwrap();
+            stage(dir.path(), &[name.into()]).unwrap();
+            commit(dir.path(), name).unwrap();
+        }
+        let all = unpushed_commits(dir.path()).unwrap();
+        let summaries: Vec<_> = all.iter().map(|c| c.summary.as_str()).collect();
+        assert_eq!(summaries, ["c", "b", "a"]);
+
+        assert!(push_commit(dir.path(), "--force").is_err());
+        assert!(push_commit(dir.path(), &"0".repeat(40)).is_err());
+
+        // « b » part avec « a » ; « c » reste à pousser, la branche suit désormais origin/main.
+        push_commit(dir.path(), &all[1].id).unwrap();
+        let left = unpushed_commits(dir.path()).unwrap();
+        assert_eq!(left.len(), 1);
+        assert_eq!(left[0].summary, "c");
+        assert!(!last_commit(dir.path()).unwrap().unwrap().pushed);
+        assert!(uncommit(dir.path()).is_ok());
+        let pushed = last_commit(dir.path()).unwrap().unwrap();
+        assert!(pushed.pushed);
+        assert!(uncommit(dir.path()).is_err());
+    }
+
+    #[test]
     fn pull_without_remote_reports_git_error() {
         let dir = tempfile::tempdir().unwrap();
         Repository::init(dir.path()).unwrap();
@@ -816,7 +934,7 @@ mod tests {
         let last = last_commit(dir.path()).unwrap().unwrap();
         assert_eq!(
             (last.summary.as_str(), last.id.len(), last.pushed),
-            ("second", 7, false)
+            ("second", 40, false)
         );
 
         uncommit(dir.path()).unwrap();

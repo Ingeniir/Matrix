@@ -2,7 +2,8 @@ import { useContext, useEffect, useState, type DragEvent } from "react";
 import { Icon } from "@iconify/react";
 
 import ExplorerIcon from "../ExplorerIcon";
-import { commitGit, getCurrentGitBranch, getGitChanges, getLastGitCommit, pullGit, pushGit, stageGitPaths, uncommitGit, unstageGitPaths } from "../api/git";
+import { commitGit, getCurrentGitBranch, getGitChanges, getLastGitCommit, getUnpushedGitCommits, pullGit, pushGit, pushGitCommit, stageGitPaths, uncommitGit, unstageGitPaths } from "../api/git";
+import { Modal } from "../ui/Modal";
 import { GitBranch, GitChangedFile, GitChanges, LastCommit } from "../types/git";
 import { KIND_BADGE } from "../utils/gitDecorations";
 import { OpenDiffContext } from "../context/openFileContext";
@@ -86,10 +87,12 @@ export default function ExplorerGit({ path, revision, onRefresh, className = "" 
   // Pull ou push en cours : un seul échange réseau à la fois.
   const [syncing, setSyncing] = useState<"pull" | "push" | null>(null);
 
-  function sync(kind: "pull" | "push") {
+  // `commitId` : pousse jusqu'à ce commit seulement, les plus récents restent locaux.
+  function sync(kind: "pull" | "push", commitId?: string) {
     if (!path || syncing) return;
     setSyncing(kind);
-    (kind === "pull" ? pullGit : pushGit)(path)
+    const run = kind === "pull" ? pullGit(path) : commitId ? pushGitCommit(path, commitId) : pushGit(path);
+    run
       .then(
         () => {
           setStageError(null);
@@ -115,6 +118,17 @@ export default function ExplorerGit({ path, revision, onRefresh, className = "" 
         err => setStageError(String(err)),
       )
       .finally(() => setUncommitting(false));
+  }
+
+  // Plusieurs commits à pousser : le modal laisse choisir jusqu'où.
+  const [unpushed, setUnpushed] = useState<LastCommit[] | null>(null);
+
+  function pushLast() {
+    if (!path || syncing) return;
+    getUnpushedGitCommits(path).then(
+      list => (list.length > 1 ? setUnpushed(list) : sync("push")),
+      err => setStageError(String(err)),
+    );
   }
 
   // Le formulaire de commit n'apparaît que s'il y a quelque chose à committer.
@@ -224,7 +238,23 @@ export default function ExplorerGit({ path, revision, onRefresh, className = "" 
         />
         {/* Le formulaire de commit prend la place du dernier commit. */}
         {!hasStaged && last && (
-          <LastCommitBar commit={last} busy={uncommitting} onUncommit={uncommit} />
+          <LastCommitBar
+            commit={last}
+            busy={uncommitting}
+            pushing={syncing === "push"}
+            onUncommit={uncommit}
+            onPush={pushLast}
+          />
+        )}
+        {unpushed && (
+          <UnpushedDialog
+            commits={unpushed}
+            onClose={() => setUnpushed(null)}
+            onPush={id => {
+              setUnpushed(null);
+              sync("push", id);
+            }}
+          />
         )}
         {hasStaged && (
           <CommitForm
@@ -259,31 +289,119 @@ function relativeTime(seconds: number): string {
   return "à l'instant";
 }
 
-// Dernier commit sous les modifications, avec son annulation (fichiers remis dans l'index).
-function LastCommitBar({ commit, busy, onUncommit }: { commit: LastCommit; busy: boolean; onUncommit: () => void }) {
+// Résumé, date relative et identifiant court d'un commit.
+function CommitSummary({ commit }: { commit: LastCommit }) {
   const date = new Date(commit.time * 1000);
+  const short = commit.id.slice(0, 7);
   return (
-    <div className="flex shrink-0 items-center gap-2 border-t border-slate-700 px-3 py-2">
+    <div className="min-w-0 flex-1" title={`${short} — ${commit.summary}`}>
+      <p className="truncate text-slate-200">{commit.summary || short}</p>
+      <p className="truncate text-xs text-slate-500">
+        <time dateTime={date.toISOString()} title={date.toLocaleString("fr")}>{relativeTime(commit.time)}</time>
+        {" · "}
+        {short}
+      </p>
+    </div>
+  );
+}
+
+const ICON_BUTTON =
+  "shrink-0 cursor-pointer rounded p-1 text-base text-slate-300 hover:bg-slate-800 disabled:cursor-default disabled:opacity-40 disabled:hover:bg-transparent";
+
+// Dernier commit sous les modifications : annulation (au survol) et push.
+function LastCommitBar({
+  commit,
+  busy,
+  pushing,
+  onUncommit,
+  onPush,
+}: {
+  commit: LastCommit;
+  busy: boolean;
+  pushing: boolean;
+  onUncommit: () => void;
+  onPush: () => void;
+}) {
+  return (
+    <div className="group flex shrink-0 items-center gap-2 border-t border-slate-700 px-3 py-2">
       <Icon icon="hugeicons:git-commit" className="size-4 shrink-0 text-sky-400" />
-      <div className="min-w-0 flex-1" title={`${commit.id} — ${commit.summary}`}>
-        <p className="truncate text-slate-200">{commit.summary || commit.id}</p>
-        <p className="truncate text-xs text-slate-500">
-          <time dateTime={date.toISOString()} title={date.toLocaleString("fr")}>{relativeTime(commit.time)}</time>
-          {" · "}
-          {commit.id}
-        </p>
-      </div>
+      <CommitSummary commit={commit} />
+      {!commit.pushed && (
+        <button
+          type="button"
+          disabled={busy}
+          onClick={onUncommit}
+          aria-busy={busy}
+          aria-label="Annuler le commit"
+          title="Annuler le commit (les fichiers repassent dans l'index)"
+          className={`${ICON_BUTTON} opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100`}
+        >
+          <Icon icon={busy ? "hugeicons:loading-03" : "hugeicons:arrow-turn-backward"} className={busy ? "animate-spin" : undefined} />
+        </button>
+      )}
       <button
         type="button"
-        disabled={busy || commit.pushed}
-        onClick={onUncommit}
-        aria-busy={busy}
-        title={commit.pushed ? "Déjà poussé : annulation impossible" : "Annuler le commit (les fichiers repassent dans l'index)"}
-        className="shrink-0 cursor-pointer rounded border border-slate-700 px-2 py-0.5 text-slate-300 hover:bg-slate-800 disabled:cursor-default disabled:opacity-40 disabled:hover:bg-transparent"
+        disabled={pushing || commit.pushed}
+        onClick={onPush}
+        aria-busy={pushing}
+        aria-label="Push"
+        title={commit.pushed ? "Déjà poussé" : "Push"}
+        className={ICON_BUTTON}
       >
-        {busy ? "Annulation…" : "Uncommit"}
+        <Icon icon={pushing ? "hugeicons:loading-03" : "hugeicons:upload-01"} className={pushing ? "animate-spin" : undefined} />
       </button>
     </div>
+  );
+}
+
+// Commits non poussés, du plus récent au plus ancien : pousser l'un emporte ceux du dessous.
+function UnpushedDialog({
+  commits,
+  onClose,
+  onPush,
+}: {
+  commits: LastCommit[];
+  onClose: () => void;
+  onPush: (id: string) => void;
+}) {
+  // Ligne survolée : elle et celles du dessous partiront ensemble.
+  const [hovered, setHovered] = useState<number | null>(null);
+  return (
+    <Modal labelledBy="unpushed-title" describedBy="unpushed-hint" onClose={onClose} className="flex max-h-[70vh] w-[min(32rem,90vw)] flex-col p-4">
+      <h2 id="unpushed-title" className="font-semibold text-slate-100">
+        Commits non poussés ({commits.length})
+      </h2>
+      <p id="unpushed-hint" className="mb-3 text-xs text-slate-400">
+        Pousser un commit envoie aussi tous ceux du dessous.
+      </p>
+      <ul className="min-h-0 overflow-auto" onMouseLeave={() => setHovered(null)}>
+        {commits.map((commit, index) => (
+          <li
+            key={commit.id}
+            onMouseEnter={() => setHovered(index)}
+            className={`flex items-center gap-2 rounded px-2 py-1.5 ${hovered !== null && index >= hovered ? "bg-sky-950/50" : ""}`}
+          >
+            <Icon icon="hugeicons:git-commit" className="size-4 shrink-0 text-sky-400" />
+            <CommitSummary commit={commit} />
+            <button
+              type="button"
+              onClick={() => onPush(commit.id)}
+              onFocus={() => setHovered(index)}
+              aria-label={`Pousser jusqu'à ${commit.summary || commit.id.slice(0, 7)}`}
+              title={index === commits.length - 1 ? "Pousser ce commit" : `Pousser ce commit et les ${commits.length - 1 - index} du dessous`}
+              className={ICON_BUTTON}
+            >
+              <Icon icon="hugeicons:upload-01" />
+            </button>
+          </li>
+        ))}
+      </ul>
+      <div className="mt-3 flex justify-end">
+        <button type="button" onClick={onClose} className="cursor-pointer rounded px-3 py-1 text-slate-300 hover:bg-slate-700">
+          Annuler
+        </button>
+      </div>
+    </Modal>
   );
 }
 

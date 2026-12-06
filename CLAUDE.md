@@ -112,6 +112,8 @@ src/
 | `init_git_repository` | `path` | `()` (dépôt Git sur `main` dans le dossier, ou celui du fichier ; refus si déjà dans un dépôt) |
 | `get_last_git_commit` | `path` | `{ id, summary, time, pushed } \| null` (commit pointé par HEAD) |
 | `uncommit_git` | `path` | `()` (comme `git reset --soft HEAD~1` ; refus si déjà poussé) |
+| `get_unpushed_git_commits` | `path` | `{ id, summary, time, pushed }[]` (commits absents de l'amont, récents d'abord, 200 max) |
+| `push_git_commit` | `path, id` | `()` (`git push <distant> <id>:<branche>` : jusqu'à ce commit inclus ; sans amont, publie sur `origin`) |
 | `list_project_files` | `path` | `{ root, files, truncated }` (racine du dépôt Git sinon `path`, chemins relatifs, 20 000 max ; async) |
 | `search_project_entries` | `root, query` | `{ hits: { name, path, isDir }[], truncated }` (async, thread dédié) |
 

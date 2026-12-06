@@ -54,6 +54,8 @@ pub fn run() {
             commit_git,
             get_last_git_commit,
             uncommit_git,
+            get_unpushed_git_commits,
+            push_git_commit,
             get_git_file_diff,
             watch_directory,
             pull_git,
@@ -280,6 +282,21 @@ fn get_last_git_commit(path: String) -> Result<Option<git::LastCommit>, String> 
 fn uncommit_git(path: String) -> Result<(), String> {
     resolve_local_path(path.clone())?;
     git::uncommit(std::path::Path::new(&path))
+}
+
+#[tauri::command]
+fn get_unpushed_git_commits(path: String) -> Result<Vec<git::LastCommit>, String> {
+    resolve_local_path(path.clone())?;
+    git::unpushed_commits(std::path::Path::new(&path))
+}
+
+/// `id` : identifiant complet, revalidé par `git::push_commit`.
+#[tauri::command]
+async fn push_git_commit(path: String, id: String) -> Result<(), String> {
+    resolve_local_path(path.clone())?;
+    tauri::async_runtime::spawn_blocking(move || git::push_commit(std::path::Path::new(&path), &id))
+        .await
+        .map_err(|e| format!("Push interrompu : {e}"))?
 }
 
 /// Surveillance du dossier suivi ; une seule à la fois, la suivante remplace la précédente.

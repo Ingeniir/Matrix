@@ -43,6 +43,16 @@ export async function uncommitGit(path: string): Promise<void> {
   return invoke<void>("uncommit_git", { path });
 }
 
+/** Commits non poussés de la branche courante, du plus récent au plus ancien. */
+export async function getUnpushedGitCommits(path: string): Promise<LastCommit[]> {
+  return invoke<LastCommit[]>("get_unpushed_git_commits", { path });
+}
+
+/** Pousse la branche jusqu'au commit `id` inclus ; les plus récents restent locaux. */
+export async function pushGitCommit(path: string, id: string): Promise<void> {
+  return invoke<void>("push_git_commit", { path, id });
+}
+
 /** Différences de `file` (relatif à la racine) : HEAD → index si `staged`, sinon index → disque. */
 export async function getGitFileDiff(path: string, file: string, staged: boolean): Promise<FileDiff> {
   return invoke<FileDiff>("get_git_file_diff", { path, file, staged });

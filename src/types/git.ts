@@ -49,7 +49,7 @@ export interface GitChanges {
 
 /** Commit pointé par HEAD (miroir de `git::LastCommit`). */
 export interface LastCommit {
-  /** Identifiant court (7 caractères). */
+  /** Identifiant complet (40 caractères). */
   id: string;
   summary: string;
   /** Secondes depuis l'époque Unix. */
