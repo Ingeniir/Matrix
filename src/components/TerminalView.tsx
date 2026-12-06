@@ -5,7 +5,7 @@ import { FitAddon } from '@xterm/addon-fit';
 
 import '@xterm/xterm/css/xterm.css';
 
-import { CURSOR_BLINK, SCREEN_READER_MODE, useBooleanSetting } from '../utils/settings';
+import { CURSOR_BLINK, CURSOR_STYLE, CURSOR_STYLES, SCREEN_READER_MODE, useBooleanSetting, useChoiceSetting } from '../utils/settings';
 
 // Schéma « One Half Dark (modded) » du profil PowerShell de Windows Terminal.
 const TERMINAL_THEME = {
@@ -49,6 +49,7 @@ export default function TerminalView({ active, onCwd, onExit, registerInput }: T
   const [ready, setReady] = useState(false);
   const [screenReader] = useBooleanSetting(SCREEN_READER_MODE, false);
   const [cursorBlink] = useBooleanSetting(CURSOR_BLINK, true);
+  const [cursorStyle] = useChoiceSetting(CURSOR_STYLE, CURSOR_STYLES, 'bar');
 
   useEffect(() => {
     const element = host.current;
@@ -56,7 +57,7 @@ export default function TerminalView({ active, onCwd, onExit, registerInput }: T
 
     const term = new Terminal({
       cursorBlink,
-      cursorStyle: 'bar',
+      cursorStyle,
       // Version Nerd Font : garde les icônes d'oh-my-posh/starship et Terminal-Icons.
       fontFamily: '"JetBrainsMono Nerd Font Mono", "JetBrainsMono Nerd Font", "CaskaydiaMono Nerd Font Mono", Consolas, monospace',
       fontSize: 14,
@@ -189,7 +190,8 @@ export default function TerminalView({ active, onCwd, onExit, registerInput }: T
     if (!term) return;
     term.options.screenReaderMode = screenReader;
     term.options.cursorBlink = cursorBlink;
-  }, [screenReader, cursorBlink]);
+    term.options.cursorStyle = cursorStyle;
+  }, [screenReader, cursorBlink, cursorStyle]);
 
   return (
     <div

@@ -2,7 +2,17 @@ import { Icon } from '@iconify/react';
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 
 import { Modal } from '../ui/Modal';
-import { CURSOR_BLINK, GIT_DECORATIONS, HIDE_HIDDEN_FILES, SCREEN_READER_MODE, useBooleanSetting } from '../utils/settings';
+import {
+  CURSOR_BLINK,
+  CURSOR_STYLE,
+  CURSOR_STYLES,
+  GIT_DECORATIONS,
+  HIDE_HIDDEN_FILES,
+  SCREEN_READER_MODE,
+  useBooleanSetting,
+  useChoiceSetting,
+  type CursorStyle,
+} from '../utils/settings';
 import { ZOOM_MAX, ZOOM_MIN, ZOOM_STEP, applyZoom, readZoom } from '../utils/zoom';
 
 const SECTIONS = [
@@ -221,8 +231,58 @@ function TerminalSetting() {
           checked={cursorBlink}
           onChange={setCursorBlink}
         />
+        <CursorStyleRow />
       </div>
     </section>
+  );
+}
+
+const CURSOR_LABELS: Record<CursorStyle, string> = { bar: 'Barre', block: 'Bloc', underline: 'Souligné' };
+
+// Aperçu de chaque forme, posé au bas d'une cellule de caractère.
+const CURSOR_PREVIEWS: Record<CursorStyle, string> = {
+  bar: 'h-3.5 w-0.5',
+  block: 'h-3.5 w-2',
+  underline: 'h-0.5 w-2',
+};
+
+function CursorStyleRow() {
+  const [cursorStyle, setCursorStyle] = useChoiceSetting(CURSOR_STYLE, CURSOR_STYLES, 'bar');
+
+  return (
+    <div className="flex items-center justify-between gap-4">
+      <span>
+        <span id="cursor-style-label" className="text-slate-200">Style du curseur</span>
+        <span id="cursor-style-hint" className="mt-1 block text-slate-400">Forme du curseur dans le terminal.</span>
+      </span>
+      {/* Boutons radio natifs (flèches au clavier, lecteurs d'écran) dessinés en contrôle segmenté. */}
+      <div
+        role="radiogroup"
+        aria-labelledby="cursor-style-label"
+        aria-describedby="cursor-style-hint"
+        className="flex shrink-0 gap-0.5 rounded-md border border-slate-700 bg-slate-900 p-0.5"
+      >
+        {CURSOR_STYLES.map(value => (
+          <label
+            key={value}
+            className="flex cursor-pointer items-center gap-2 rounded px-3 py-1 text-slate-400 transition-colors hover:text-slate-200 has-checked:bg-slate-700 has-checked:text-slate-100 has-focus-visible:outline-2 has-focus-visible:outline-sky-400 motion-reduce:transition-none"
+          >
+            <input
+              type="radio"
+              name="cursor-style"
+              value={value}
+              checked={cursorStyle === value}
+              onChange={() => setCursorStyle(value)}
+              className="sr-only"
+            />
+            <span aria-hidden="true" className="flex h-3.5 w-2 items-end">
+              <span className={`${CURSOR_PREVIEWS[value]} bg-sky-400`} />
+            </span>
+            {CURSOR_LABELS[value]}
+          </label>
+        ))}
+      </div>
+    </div>
   );
 }
 

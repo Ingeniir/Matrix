@@ -12,6 +12,11 @@ export const SCREEN_READER_MODE = 'matrix.terminal.screenReaderMode';
 /** Faire clignoter le curseur du terminal. */
 export const CURSOR_BLINK = 'matrix.terminal.cursorBlink';
 
+/** Forme du curseur du terminal. */
+export const CURSOR_STYLE = 'matrix.terminal.cursorStyle';
+export const CURSOR_STYLES = ['bar', 'block', 'underline'] as const;
+export type CursorStyle = (typeof CURSOR_STYLES)[number];
+
 // Prévenir les composants qui lisent un réglage quand un autre le modifie.
 const CHANGE_EVENT = 'matrix-setting-change';
 
@@ -27,10 +32,24 @@ export function useBooleanSetting(key: string, fallback: boolean) {
     return stored === null ? fallback : stored === 'true';
   });
 
-  const set = useCallback((next: boolean) => {
-    localStorage.setItem(key, String(next));
-    window.dispatchEvent(new Event(CHANGE_EVENT));
-  }, [key]);
+  const set = useCallback((next: boolean) => store(key, String(next)), [key]);
 
   return [value, set] as const;
+}
+
+/** Réglage à choix fermé ; une valeur stockée inconnue retombe sur `fallback`. */
+export function useChoiceSetting<T extends string>(key: string, choices: readonly T[], fallback: T) {
+  const value = useSyncExternalStore(subscribe, () => {
+    const stored = localStorage.getItem(key);
+    return choices.find(choice => choice === stored) ?? fallback;
+  });
+
+  const set = useCallback((next: T) => store(key, next), [key]);
+
+  return [value, set] as const;
+}
+
+function store(key: string, value: string) {
+  localStorage.setItem(key, value);
+  window.dispatchEvent(new Event(CHANGE_EVENT));
 }
