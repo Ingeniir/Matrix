@@ -962,7 +962,7 @@ function LanguageServersSetting() {
       {servers === null && !error && <p className="mt-3 text-slate-400" role="status">Recherche des serveurs installés…</p>}
       {error && <p role="alert" className="mt-3 break-words text-xs text-red-300">{error}</p>}
       {servers && (
-        <ul className="mt-3 flex flex-col gap-3">
+        <ul className="mt-3 flex flex-col gap-2">
           {servers.map(server => (
             <LanguageServerRow
               key={server.key}
@@ -1133,34 +1133,34 @@ function LanguageServerRow({ settingKey, name, program, path, missing, children 
   const status = !path ? 'introuvable' : enabled ? 'détecté et actif' : 'désactivé';
 
   return (
-    <li className="flex items-start gap-3">
-      <input
-        type="checkbox"
-        role="switch"
-        checked={enabled}
-        onChange={event => setEnabled(event.target.checked)}
-        aria-labelledby={`${id}-name`}
-        aria-describedby={`${id}-details`}
-        className={`${SWITCH_CLASS} mt-0.5`}
-      />
-      <div className="min-w-0 flex-1">
-        <div className="flex items-center gap-2">
-          <span id={`${id}-name`} className="text-slate-200">{name}</span>
-          <span
-            role="img"
-            aria-label={status}
-            title={status}
-            className={`size-2 shrink-0 rounded-full ${!path ? 'bg-amber-400' : enabled ? 'bg-emerald-400' : 'bg-slate-500'}`}
-          />
-        </div>
-        <div id={`${id}-details`} className="mt-0.5 text-xs">
-          <span className="block text-slate-300">{program}</span>
-          <span className="block break-all font-['JetBrainsMono_Nerd_Font_Mono','CaskaydiaMono_Nerd_Font_Mono',Consolas,monospace] text-slate-500">
-            {path ?? missing}
-          </span>
-        </div>
+    // Un encadré par serveur : nom et voyant à gauche, interrupteur tout à droite, détails dessous.
+    <li className="rounded-md border border-slate-700 bg-slate-900/40 px-3 py-2.5">
+      <div className="flex items-center gap-2">
+        <span id={`${id}-name`} className="min-w-0 truncate text-slate-200">{name}</span>
+        <span
+          role="img"
+          aria-label={status}
+          title={status}
+          className={`size-2 shrink-0 rounded-full ${!path ? 'bg-amber-400' : enabled ? 'bg-emerald-400' : 'bg-slate-500'}`}
+        />
+        <span className="flex-1" />
+        {children}
+        <input
+          type="checkbox"
+          role="switch"
+          checked={enabled}
+          onChange={event => setEnabled(event.target.checked)}
+          aria-labelledby={`${id}-name`}
+          aria-describedby={`${id}-details`}
+          className={SWITCH_CLASS}
+        />
       </div>
-      {children}
+      <div id={`${id}-details`} className="mt-1 text-xs">
+        <span className="block text-slate-300">{program}</span>
+        <span className="block break-all font-['JetBrainsMono_Nerd_Font_Mono','CaskaydiaMono_Nerd_Font_Mono',Consolas,monospace] text-slate-500">
+          {path ?? missing}
+        </span>
+      </div>
     </li>
   );
 }
