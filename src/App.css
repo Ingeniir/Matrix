@@ -67,3 +67,11 @@ html[data-background-image] .mica-clear {
 ::-webkit-scrollbar-button {
   display: none;
 }
+
+/* Apparition du terminal express (ScopedCommandModal). */
+@keyframes scoped-pop {
+  from {
+    opacity: 0;
+    transform: translateY(-6px) scale(0.99);
+  }
+}

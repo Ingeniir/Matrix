@@ -26,6 +26,7 @@ portable-pty = "0.9"
 tempfile = "3.27.0"
 git2 = "0.21"
 trash = "5.4.0"
+base64 = "0.23"
 tauri-plugin-autostart = "2"
 windows-registry = "0.6"
 notify = { version = "8", default-features = false }

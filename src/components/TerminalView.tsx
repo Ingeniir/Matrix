@@ -35,7 +35,7 @@ import { DEFAULT_THEME_ID, useActiveTheme, type MatrixTheme } from '../utils/the
 const DEFAULT_FONT_FAMILY = '"JetBrainsMono Nerd Font Mono", "JetBrainsMono Nerd Font", "CaskaydiaMono Nerd Font Mono", Consolas, monospace';
 
 // Police de l'utilisateur d'abord ; celle par défaut prend le relais si elle n'est pas installée.
-function fontStack(custom: string) {
+export function fontStack(custom: string) {
   const name = custom.trim();
   return name ? `${name}, ${DEFAULT_FONT_FAMILY}` : DEFAULT_FONT_FAMILY;
 }
