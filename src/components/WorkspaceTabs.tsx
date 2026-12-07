@@ -49,8 +49,8 @@ type WorkspaceTabsProps = {
   onDropFile: (path: string, index: number) => void;
   /** Dossier courant, où « Éditeur » crée le fichier. */
   cwd: string | null;
-  /** Crée le fichier `name` dans le dossier courant ; rejette avec un message à afficher. */
-  onNewFile: (name: string) => Promise<void>;
+  /** Crée le fichier `name` dans `parent` puis l'ouvre ; rejette avec un message à afficher. */
+  onNewFile: (parent: string, name: string) => Promise<void>;
   /** Ouvre un fichier choisi dans la palette. */
   onOpenFile: (path: string) => void;
   /** Cherche dans l'onglet affiché ; false si rien ne correspond. */
@@ -186,7 +186,8 @@ export default function WorkspaceTabs({ tabs, activeKey, onSelect, onClose, onAd
     const name = nameRef.current?.value.trim() ?? '';
     if (!name) return;
     try {
-      await onNewFile(name);
+      if (!cwd) throw new Error('Aucun dossier courant : attends que le terminal soit prêt.');
+      await onNewFile(cwd, name);
       closeNewFileDialog();
     } catch (err) {
       setNewFileError(err instanceof Error ? err.message : String(err));
