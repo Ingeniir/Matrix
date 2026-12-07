@@ -5,6 +5,7 @@ import ExplorerIcon from "../ExplorerIcon";
 import WindowControls from "./WindowControls";
 import SettingsDialog from "./SettingsDialog";
 import CommandPalette from "./CommandPalette";
+import NewPathFileModal from "./NewPathFileModal";
 import { Modal } from "../ui/Modal";
 import { FILE_DRAG_TYPE } from "../context/openFileContext";
 import { runCommand, useShortcutAction, type ShortcutId } from "../utils/shortcuts";
@@ -162,6 +163,9 @@ export default function WorkspaceTabs({ tabs, activeKey, onSelect, onClose, onAd
   useShortcutAction('openSettings', () => setSettingsOpen(true));
   // Comme « + » › Éditeur : demande le nom du fichier à créer.
   useShortcutAction('newEditorTab', () => setNewFileOpen(true));
+  // Ctrl+N : créer un fichier n'importe où, à partir de son chemin.
+  const [pathFileOpen, setPathFileOpen] = useState(false);
+  useShortcutAction('newFileAtPath', () => setPathFileOpen(true));
 
   // Sélecteur d'onglets (façon Ctrl+Tab) : index surligné, null = fermé.
   const [switcher, setSwitcher] = useState<number | null>(null);
@@ -460,6 +464,10 @@ export default function WorkspaceTabs({ tabs, activeKey, onSelect, onClose, onAd
           </div>
         </form>
       </Modal>
+    )}
+
+    {pathFileOpen && (
+      <NewPathFileModal cwd={cwd} onCreate={onNewFile} onClose={() => setPathFileOpen(false)} />
     )}
     </>
   );
