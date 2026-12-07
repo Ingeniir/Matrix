@@ -70,7 +70,6 @@ export default function NewPathFileModal({ cwd, onCreate, onClose }: NewPathFile
   async function submit() {
     if (!dir) return setError('Indique un chemin absolu, par exemple C:\\projet\\fichier.txt.');
     if (!fragment) return setError('Indique un nom après le dossier.');
-    if (entries === null) return setError(`Le dossier ${dir} n'existe pas.`);
     try {
       await onCreate(dir, fragment, isDir);
       onClose();
@@ -117,6 +116,7 @@ export default function NewPathFileModal({ cwd, onCreate, onClose }: NewPathFile
 
         <p aria-live="polite" className="mt-1 text-xs text-slate-400">
           {isDir ? 'Sans extension : un dossier sera créé.' : fragment && 'Un fichier sera créé.'}
+          {dir && entries === null && ' Les dossiers manquants seront créés.'}
         </p>
         {error && <p role="alert" className="mt-2 break-words text-xs text-red-300">{error}</p>}
 

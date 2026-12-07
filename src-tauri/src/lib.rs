@@ -71,6 +71,7 @@ pub fn run() {
             save_project_file,
             create_project_file,
             create_project_directory,
+            create_project_path,
             rename_project_entry,
             delete_project_entry,
             search_project_entries,
@@ -87,11 +88,15 @@ pub fn run() {
 /// puis résolu (liens compris). Tout le disque local est accessible, comme
 /// depuis le PowerShell de l'utilisateur ; les chemins réseau restent refusés.
 pub(crate) fn resolve_local_path(path: String) -> Result<std::path::PathBuf, String> {
-    use std::path::{Component, Path, Prefix};
+    let requested = std::path::Path::new(&path);
+    check_local_path(requested)?;
+    requested.canonicalize().map_err(|err| err.to_string())
+}
 
-    let requested = Path::new(&path);
+/// Refuse les chemins relatifs, réseau ou spéciaux, et les `..`, avant tout accès disque.
+fn check_local_path(requested: &std::path::Path) -> Result<(), String> {
+    use std::path::{Component, Prefix};
 
-    // Refuser les chemins relatifs, réseau ou spéciaux avant tout accès disque.
     let local_drive = matches!(
         requested.components().next(),
         Some(Component::Prefix(prefix)) if matches!(prefix.kind(), Prefix::Disk(_))
@@ -105,8 +110,7 @@ pub(crate) fn resolve_local_path(path: String) -> Result<std::path::PathBuf, Str
     {
         return Err("Un chemin ne peut pas contenir « .. ».".into());
     }
-
-    requested.canonicalize().map_err(|err| err.to_string())
+    Ok(())
 }
 
 #[tauri::command]
@@ -137,6 +141,32 @@ fn create_project_file(parent: String, name: String) -> Result<(), String> {
 fn create_project_directory(parent: String, name: String) -> Result<(), String> {
     let directory = resolve_local_path(parent)?;
     explorer::create_directory(&directory, &name)
+}
+
+/// Crée le fichier (ou le dossier) `path` et ses dossiers parents manquants.
+#[tauri::command]
+fn create_project_path(path: String, is_dir: bool) -> Result<(), String> {
+    use std::path::{Component, Path};
+
+    let requested = Path::new(&path);
+    check_local_path(requested)?;
+    // Dossier existant le plus proche : validé comme tout chemin ; le reste est à créer.
+    let existing = requested
+        .ancestors()
+        .skip(1)
+        .find(|ancestor| ancestor.is_dir())
+        .ok_or("Matrix attend un chemin local Windows absolu.")?;
+    let base = resolve_local_path(existing.to_string_lossy().into_owned())?;
+    let names = requested
+        .strip_prefix(existing)
+        .map_err(|err| err.to_string())?
+        .components()
+        .map(|part| match part {
+            Component::Normal(name) => name.to_str().ok_or("Nom de fichier illisible."),
+            _ => Err("Chemin invalide."),
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    explorer::create_nested(&base, &names, is_dir)
 }
 
 #[tauri::command]

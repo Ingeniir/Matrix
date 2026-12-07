@@ -451,10 +451,12 @@ export default function App() {
         onFind={(query, backwards, incremental) => finderOfActiveTab()?.find(query, backwards, incremental) ?? false}
         onFindDone={() => finderOfActiveTab()?.focus()}
         onOpenFile={openFile}
-        onNewFile={async (parent, name, isDir) => {
-          await invoke(isDir ? 'create_project_directory' : 'create_project_file', { parent, name });
+        onNewFile={async (parent, name, isDir = false) => {
+          // Dossiers parents manquants créés au passage.
+          const path = joinPath(parent, name);
+          await invoke('create_project_path', { path, isDir });
           setRevision(value => value + 1);
-          if (!isDir) openFile(joinPath(parent, name));
+          if (!isDir) openFile(path);
         }}
       />
 
