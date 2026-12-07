@@ -3,6 +3,7 @@ mod explorer;
 mod formatter;
 mod git;
 mod lsp;
+mod scoped;
 mod terminal;
 mod watcher;
 use tauri::Manager;
@@ -19,10 +20,12 @@ pub fn run() {
         .manage(terminal::TerminalState::default())
         .manage(lsp::LanguageServerState::default())
         .manage(DirectoryWatch::default())
+        .manage(scoped::ScopedState::default())
         .on_window_event(|window, event| {
             if window.label() == "main" && matches!(event, tauri::WindowEvent::Destroyed) {
                 window.state::<terminal::TerminalState>().close();
                 window.state::<lsp::LanguageServerState>().close();
+                window.state::<scoped::ScopedState>().close();
             }
         })
         .invoke_handler(tauri::generate_handler![
@@ -72,6 +75,9 @@ pub fn run() {
             delete_project_entry,
             search_project_entries,
             list_project_files,
+            scoped::scoped_context,
+            scoped::scoped_run,
+            scoped::scoped_cancel,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
@@ -80,7 +86,7 @@ pub fn run() {
 /// Valide un chemin venu du webview : chemin Windows local absolu, sans `..`,
 /// puis résolu (liens compris). Tout le disque local est accessible, comme
 /// depuis le PowerShell de l'utilisateur ; les chemins réseau restent refusés.
-fn resolve_local_path(path: String) -> Result<std::path::PathBuf, String> {
+pub(crate) fn resolve_local_path(path: String) -> Result<std::path::PathBuf, String> {
     use std::path::{Component, Path, Prefix};
 
     let requested = Path::new(&path);
