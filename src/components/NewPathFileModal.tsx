@@ -67,11 +67,12 @@ export default function NewPathFileModal({ cwd, onCreate, onClose }: NewPathFile
     change(dir + entry.name + (entry.isDir ? '\\' : ''));
   }
 
-  async function submit() {
+  // forceFile (Maj+Entrée) : fichier même sans extension (Makefile, LICENSE…).
+  async function submit(forceFile = false) {
     if (!dir) return setError('Indique un chemin absolu, par exemple C:\\projet\\fichier.txt.');
     if (!fragment) return setError('Indique un nom après le dossier.');
     try {
-      await onCreate(dir, fragment, isDir);
+      await onCreate(dir, fragment, isDir && !forceFile);
       onClose();
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
@@ -100,6 +101,11 @@ export default function NewPathFileModal({ cwd, onCreate, onClose }: NewPathFile
             autoComplete="off"
             onChange={event => change(event.currentTarget.value)}
             onKeyDown={event => {
+              if (event.key === 'Enter' && event.shiftKey) {
+                event.preventDefault();
+                void submit(true);
+                return;
+              }
               if (suggestions.length === 0) return;
               if (event.key === 'Tab' && !event.shiftKey) {
                 event.preventDefault();
@@ -115,7 +121,7 @@ export default function NewPathFileModal({ cwd, onCreate, onClose }: NewPathFile
         </label>
 
         <p aria-live="polite" className="mt-1 text-xs text-slate-400">
-          {isDir ? 'Sans extension : un dossier sera créé.' : fragment && 'Un fichier sera créé.'}
+          {isDir ? 'Sans extension : un dossier sera créé (Maj+Entrée pour un fichier).' : fragment && 'Un fichier sera créé.'}
           {dir && entries === null && ' Les dossiers manquants seront créés.'}
         </p>
         {error && <p role="alert" className="mt-2 break-words text-xs text-red-300">{error}</p>}
