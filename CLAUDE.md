@@ -75,7 +75,7 @@ src/
   components/TerminalView.tsx     Un xterm + une session PowerShell par volet d'onglet (thème, copier/coller, signal CWD)
   components/ExplorerSidebar.tsx  Arborescence repliable, rechargée à chaque révision
   components/ScopedCommandModal.tsx  Terminal express : invite, historique, sortie ligne à ligne (événements scoped://output et scoped://exit)
-  components/NewPathFileModal.tsx    Création par chemin (Ctrl+N) : champ ouvert sur le cwd, suggestions du dossier tapé (list_project_entries), Tab complète ; nom sans point = dossier
+  components/NewPathFileModal.tsx    Création par chemin (Ctrl+N) : champ ouvert sur le cwd, suggestions du dossier tapé (list_project_entries), Tab complète ; nom sans point = dossier (Maj+Entrée : fichier), dossiers parents manquants créés (create_project_path)
   components/FilePreview.tsx      Éditeur CodeMirror, sauvegarde auto (1 s) + Ctrl+S
   context/openFileContext.ts      Contexte pour demander l'ouverture d'un fichier
   utils/languageServer.ts         Fichier → serveur de langage (un par langage et projet), transport Channel, URI façon VS Code
@@ -104,6 +104,7 @@ src/
 | `save_project_file` | `path, expected, replacement` | `()` |
 | `create_project_file` | `parent, name` | `()` (refus si le nom existe) |
 | `create_project_directory` | `parent, name` | `()` (refus si le nom existe) |
+| `create_project_path` | `path, isDir` | `()` (crée aussi les dossiers parents manquants ; refus si la cible existe) |
 | `language_server_root` | `language, path, markers?` | `String` (dossier du projet du fichier ; `markers` = ceux d'un serveur ajouté) |
 | `start_language_server` | `language, root, output: Channel<String>` | `u32` (id ; message `""` = serveur arrêté) |
 | `write_language_server` | `id, message` | `()` |
