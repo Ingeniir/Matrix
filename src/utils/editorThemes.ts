@@ -1,15 +1,24 @@
 import { catppuccinFrappe, catppuccinLatte, catppuccinMacchiato, catppuccinMocha } from '@catppuccin/codemirror';
 import * as themes from '@uiw/codemirror-themes-all';
-import type { Extension } from '@uiw/react-codemirror';
+import { EditorView, Prec, type Extension } from '@uiw/react-codemirror';
 
 /** Thème par défaut : Catppuccin Mocha sur le fond de l'application. */
 export const DEFAULT_EDITOR_THEME = 'catppuccin-mocha';
 
+// Catppuccin peint la ligne active d'un fond opaque : la sélection, dessinée sous les lignes,
+// y disparaît (et reste à peine visible ailleurs). Ligne active translucide, sélection plus nette.
+const catppuccinSelection = Prec.highest(EditorView.theme({
+  '.cm-activeLine': { backgroundColor: '#6699ff0b' },
+  '&.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground, .cm-selectionBackground, .cm-content ::selection': {
+    backgroundColor: '#6699ff4d',
+  },
+}));
+
 /** Thèmes de coloration de l'éditeur : clé enregistrée, libellé, extension CodeMirror. */
 export const EDITOR_THEMES: { key: string; label: string; dark: boolean; extension: Extension }[] = [
-  { key: DEFAULT_EDITOR_THEME, label: 'Catppuccin Mocha (fond de Matrix)', dark: true, extension: catppuccinMocha },
-  { key: 'catppuccin-macchiato', label: 'Catppuccin Macchiato', dark: true, extension: catppuccinMacchiato },
-  { key: 'catppuccin-frappe', label: 'Catppuccin Frappé', dark: true, extension: catppuccinFrappe },
+  { key: DEFAULT_EDITOR_THEME, label: 'Catppuccin Mocha (fond de Matrix)', dark: true, extension: [catppuccinMocha, catppuccinSelection] },
+  { key: 'catppuccin-macchiato', label: 'Catppuccin Macchiato', dark: true, extension: [catppuccinMacchiato, catppuccinSelection] },
+  { key: 'catppuccin-frappe', label: 'Catppuccin Frappé', dark: true, extension: [catppuccinFrappe, catppuccinSelection] },
   { key: 'abcdef', label: 'Abcdef', dark: true, extension: themes.abcdef },
   { key: 'abyss', label: 'Abyss', dark: true, extension: themes.abyss },
   { key: 'androidstudio', label: 'Android Studio', dark: true, extension: themes.androidstudio },
@@ -40,7 +49,7 @@ export const EDITOR_THEMES: { key: string; label: string; dark: boolean; extensi
   { key: 'vscode-dark', label: 'VS Code Dark', dark: true, extension: themes.vscodeDark },
   { key: 'white-dark', label: 'White Dark', dark: true, extension: themes.whiteDark },
   { key: 'xcode-dark', label: 'Xcode Dark', dark: true, extension: themes.xcodeDark },
-  { key: 'catppuccin-latte', label: 'Catppuccin Latte', dark: false, extension: catppuccinLatte },
+  { key: 'catppuccin-latte', label: 'Catppuccin Latte', dark: false, extension: [catppuccinLatte, catppuccinSelection] },
   { key: 'basic-light', label: 'Basic Light', dark: false, extension: themes.basicLight },
   { key: 'bbedit', label: 'BBEdit', dark: false, extension: themes.bbedit },
   { key: 'console-light', label: 'Console Light', dark: false, extension: themes.consoleLight },
