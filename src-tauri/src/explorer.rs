@@ -79,6 +79,37 @@ pub(crate) fn create_directory(parent: &Path, name: &str) -> Result<(), String> 
     fs::create_dir(parent.join(name)).map_err(creation_error)
 }
 
+/// Crée `parent\names[0]\…\names[n]` : dossiers intermédiaires manquants, puis le fichier
+/// (ou le dossier si `is_dir`) final, qui ne doit pas exister. Tous les noms sont validés
+/// avant la moindre écriture.
+pub(crate) fn create_nested(parent: &Path, names: &[&str], is_dir: bool) -> Result<(), String> {
+    let Some((last, folders)) = names.split_last() else {
+        return Err("Indique un nom.".into());
+    };
+    for name in names {
+        validate_name(name)?;
+    }
+
+    let mut directory = parent.to_path_buf();
+    for folder in folders {
+        directory.push(folder);
+        match fs::create_dir(&directory) {
+            Ok(()) => {}
+            Err(err) if err.kind() == io::ErrorKind::AlreadyExists && directory.is_dir() => {}
+            Err(err) if err.kind() == io::ErrorKind::AlreadyExists => {
+                return Err(format!("« {folder} » existe déjà et n'est pas un dossier."));
+            }
+            Err(err) => return Err(format!("Création impossible : {err}")),
+        }
+    }
+
+    if is_dir {
+        create_directory(&directory, last)
+    } else {
+        create_file(&directory, last)
+    }
+}
+
 /// Renomme `from` en `to` dans `parent`, sans jamais écraser une entrée existante.
 pub(crate) fn rename_entry(parent: &Path, from: &str, to: &str) -> Result<(), String> {
     validate_name(from)?;
@@ -240,6 +271,37 @@ pub(crate) fn list_files(root: &Path) -> FileList {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn creates_missing_folders_then_the_file() {
+        let dir = tempfile::tempdir().unwrap();
+        fs::create_dir(dir.path().join("src")).unwrap();
+
+        create_nested(dir.path(), &["src", "nouveau", "profond", "a.ts"], false).unwrap();
+        assert!(dir.path().join(r"src\nouveau\profond\a.ts").is_file());
+
+        create_nested(dir.path(), &["src", "nouveau", "Makefile"], false).unwrap();
+        assert!(dir.path().join(r"src\nouveau\Makefile").is_file());
+
+        create_nested(dir.path(), &["src", "autre", "utils"], true).unwrap();
+        assert!(dir.path().join(r"src\autre\utils").is_dir());
+    }
+
+    #[test]
+    fn nested_creation_refuses_existing_targets_and_bad_names() {
+        let dir = tempfile::tempdir().unwrap();
+        fs::write(dir.path().join("fichier"), "").unwrap();
+
+        // La cible existe déjà : jamais écrasée.
+        assert!(create_nested(dir.path(), &["fichier"], false).is_err());
+        // Un fichier à la place d'un dossier intermédiaire.
+        assert!(create_nested(dir.path(), &["fichier", "a.ts"], false).is_err());
+        // Un nom invalide n'importe où : rien n'est créé.
+        assert!(create_nested(dir.path(), &["neuf", "a?.ts"], false).is_err());
+        assert!(!dir.path().join("neuf").exists());
+        assert!(create_nested(dir.path(), &["neuf", "..", "a.ts"], false).is_err());
+        assert!(!dir.path().join("neuf").exists());
+    }
 
     #[test]
     fn lists_files_relative_to_the_root_without_skipped_folders() {
