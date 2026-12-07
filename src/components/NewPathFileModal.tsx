@@ -11,8 +11,8 @@ const MAX_SUGGESTIONS = 10;
 type NewPathFileModalProps = {
   /** Dossier de départ : le champ s'ouvre sur ce chemin. */
   cwd: string | null;
-  /** Crée le fichier `name` dans `parent` ; rejette avec un message à afficher. */
-  onCreate: (parent: string, name: string) => Promise<void>;
+  /** Crée le fichier (ou le dossier) `name` dans `parent` ; rejette avec un message à afficher. */
+  onCreate: (parent: string, name: string, isDir: boolean) => Promise<void>;
   onClose: () => void;
 };
 
@@ -54,6 +54,8 @@ export default function NewPathFileModal({ cwd, onCreate, onClose }: NewPathFile
   const entries = listing.dir === dir ? listing.entries : [];
   const suggestions = entries ? suggestionsFor(entries, fragment) : [];
   const current = Math.min(selected, suggestions.length - 1);
+  // Nom sans extension (aucun point) : un dossier, pas un fichier.
+  const isDir = fragment !== '' && !fragment.includes('.');
 
   function change(next: string) {
     setValue(next);
@@ -67,10 +69,10 @@ export default function NewPathFileModal({ cwd, onCreate, onClose }: NewPathFile
 
   async function submit() {
     if (!dir) return setError('Indique un chemin absolu, par exemple C:\\projet\\fichier.txt.');
-    if (!fragment) return setError('Indique le nom du fichier après le dossier.');
+    if (!fragment) return setError('Indique un nom après le dossier.');
     if (entries === null) return setError(`Le dossier ${dir} n'existe pas.`);
     try {
-      await onCreate(dir, fragment);
+      await onCreate(dir, fragment, isDir);
       onClose();
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
@@ -82,7 +84,9 @@ export default function NewPathFileModal({ cwd, onCreate, onClose }: NewPathFile
       <form onSubmit={event => { event.preventDefault(); void submit(); }}>
         <h2 id="new-path-file-title" className="sr-only">Créer un fichier</h2>
         <label className="flex items-center gap-2 rounded border border-slate-600 bg-slate-900 px-2 focus-within:border-sky-500">
-          <Icon icon="hugeicons:file-add" aria-hidden="true" className="size-4 shrink-0 text-sky-400" />
+          {isDir
+            ? <Icon icon="hugeicons:folder-add" aria-hidden="true" className="size-4 shrink-0 text-sky-400" />
+            : <Icon icon="hugeicons:file-add" aria-hidden="true" className="size-4 shrink-0 text-sky-400" />}
           <input
             autoFocus
             value={value}
@@ -111,6 +115,9 @@ export default function NewPathFileModal({ cwd, onCreate, onClose }: NewPathFile
           />
         </label>
 
+        <p aria-live="polite" className="mt-1 text-xs text-slate-400">
+          {isDir ? 'Sans extension : un dossier sera créé.' : fragment && 'Un fichier sera créé.'}
+        </p>
         {error && <p role="alert" className="mt-2 break-words text-xs text-red-300">{error}</p>}
 
         {suggestions.length > 0 && (
