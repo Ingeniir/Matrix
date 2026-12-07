@@ -143,6 +143,14 @@ export default function WorkspaceTabs({ tabs, activeKey, onSelect, onClose, onAd
   // Recherche dans l'onglet affiché : Ctrl+F place le clavier dans le champ.
   const findInput = useRef<HTMLInputElement>(null);
   const [notFound, setNotFound] = useState(false);
+  const [hasQuery, setHasQuery] = useState(false);
+  function clearFind() {
+    if (!findInput.current) return;
+    findInput.current.value = '';
+    setHasQuery(false);
+    find(false, true);
+    findInput.current.focus();
+  }
   useShortcutAction('find', () => {
     findInput.current?.focus();
     findInput.current?.select();
@@ -299,7 +307,10 @@ export default function WorkspaceTabs({ tabs, activeKey, onSelect, onClose, onAd
           placeholder="Rechercher"
           spellCheck={false}
           autoComplete="off"
-          onChange={() => find(false, true)}
+          onChange={event => {
+            setHasQuery(event.currentTarget.value !== '');
+            find(false, true);
+          }}
           onKeyDown={event => {
             if (event.key === 'Enter') {
               event.preventDefault();
@@ -309,8 +320,19 @@ export default function WorkspaceTabs({ tabs, activeKey, onSelect, onClose, onAd
               onFindDone();
             }
           }}
-          className="w-full bg-transparent py-1 pr-2 pl-7 text-xs text-slate-100 placeholder:text-slate-500 focus:outline-none [&::-webkit-search-cancel-button]:hidden"
+          className="w-full bg-transparent py-1 pr-6 pl-7 text-xs text-slate-100 placeholder:text-slate-500 focus:outline-none [&::-webkit-search-cancel-button]:hidden"
         />
+        {hasQuery && (
+          <button
+            type="button"
+            aria-label="Effacer la recherche"
+            title="Effacer la recherche"
+            onClick={clearFind}
+            className="absolute right-1 grid size-5 place-items-center rounded text-slate-400 hover:bg-slate-700 hover:text-slate-100"
+          >
+            <Icon icon="hugeicons:cancel-01" aria-hidden="true" className="size-3.5" />
+          </button>
+        )}
       </label>
       <button
         type="button"
