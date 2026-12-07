@@ -75,6 +75,7 @@ src/
   components/TerminalView.tsx     Un xterm + une session PowerShell par volet d'onglet (thème, copier/coller, signal CWD)
   components/ExplorerSidebar.tsx  Arborescence repliable, rechargée à chaque révision
   components/ScopedCommandModal.tsx  Terminal express : invite, historique, sortie ligne à ligne (événements scoped://output et scoped://exit)
+  components/NewPathFileModal.tsx    Création par chemin (Ctrl+N) : champ ouvert sur le cwd, suggestions du dossier tapé (list_project_entries), Tab complète ; nom sans point = dossier
   components/FilePreview.tsx      Éditeur CodeMirror, sauvegarde auto (1 s) + Ctrl+S
   context/openFileContext.ts      Contexte pour demander l'ouverture d'un fichier
   utils/languageServer.ts         Fichier → serveur de langage (un par langage et projet), transport Channel, URI façon VS Code

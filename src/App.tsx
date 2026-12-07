@@ -451,11 +451,10 @@ export default function App() {
         onFind={(query, backwards, incremental) => finderOfActiveTab()?.find(query, backwards, incremental) ?? false}
         onFindDone={() => finderOfActiveTab()?.focus()}
         onOpenFile={openFile}
-        onNewFile={async name => {
-          if (!cwd) throw new Error('Aucun dossier courant : attends que le terminal soit prêt.');
-          await invoke('create_project_file', { parent: cwd, name });
+        onNewFile={async (parent, name, isDir) => {
+          await invoke(isDir ? 'create_project_directory' : 'create_project_file', { parent, name });
           setRevision(value => value + 1);
-          openFile(joinPath(cwd, name));
+          if (!isDir) openFile(joinPath(parent, name));
         }}
       />
 

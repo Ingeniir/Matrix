@@ -5,6 +5,7 @@ import ExplorerIcon from "../ExplorerIcon";
 import WindowControls from "./WindowControls";
 import SettingsDialog from "./SettingsDialog";
 import CommandPalette from "./CommandPalette";
+import NewPathFileModal from "./NewPathFileModal";
 import { Modal } from "../ui/Modal";
 import { FILE_DRAG_TYPE } from "../context/openFileContext";
 import { runCommand, useShortcutAction, type ShortcutId } from "../utils/shortcuts";
@@ -49,8 +50,8 @@ type WorkspaceTabsProps = {
   onDropFile: (path: string, index: number) => void;
   /** Dossier courant, où « Éditeur » crée le fichier. */
   cwd: string | null;
-  /** Crée le fichier `name` dans le dossier courant ; rejette avec un message à afficher. */
-  onNewFile: (name: string) => Promise<void>;
+  /** Crée le fichier `name` dans `parent` puis l'ouvre (ou le dossier si `isDir`) ; rejette avec un message à afficher. */
+  onNewFile: (parent: string, name: string, isDir?: boolean) => Promise<void>;
   /** Ouvre un fichier choisi dans la palette. */
   onOpenFile: (path: string) => void;
   /** Cherche dans l'onglet affiché ; false si rien ne correspond. */
@@ -162,6 +163,9 @@ export default function WorkspaceTabs({ tabs, activeKey, onSelect, onClose, onAd
   useShortcutAction('openSettings', () => setSettingsOpen(true));
   // Comme « + » › Éditeur : demande le nom du fichier à créer.
   useShortcutAction('newEditorTab', () => setNewFileOpen(true));
+  // Ctrl+N : créer un fichier n'importe où, à partir de son chemin.
+  const [pathFileOpen, setPathFileOpen] = useState(false);
+  useShortcutAction('newFileAtPath', () => setPathFileOpen(true));
 
   // Sélecteur d'onglets (façon Ctrl+Tab) : index surligné, null = fermé.
   const [switcher, setSwitcher] = useState<number | null>(null);
@@ -186,7 +190,8 @@ export default function WorkspaceTabs({ tabs, activeKey, onSelect, onClose, onAd
     const name = nameRef.current?.value.trim() ?? '';
     if (!name) return;
     try {
-      await onNewFile(name);
+      if (!cwd) throw new Error('Aucun dossier courant : attends que le terminal soit prêt.');
+      await onNewFile(cwd, name);
       closeNewFileDialog();
     } catch (err) {
       setNewFileError(err instanceof Error ? err.message : String(err));
@@ -459,6 +464,10 @@ export default function WorkspaceTabs({ tabs, activeKey, onSelect, onClose, onAd
           </div>
         </form>
       </Modal>
+    )}
+
+    {pathFileOpen && (
+      <NewPathFileModal cwd={cwd} onCreate={onNewFile} onClose={() => setPathFileOpen(false)} />
     )}
     </>
   );

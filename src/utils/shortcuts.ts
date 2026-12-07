@@ -20,6 +20,7 @@ export const SHORTCUTS = [
   { id: 'toggleSourcePanel', category: 'general', label: 'Afficher / masquer le panneau Git', fallback: 'Ctrl+G' },
   { id: 'newTab', category: 'tabs', label: 'Nouvel onglet de terminal', fallback: 'Ctrl+T' },
   { id: 'newEditorTab', category: 'tabs', label: "Nouvel onglet d'éditeur", fallback: 'Ctrl+E' },
+  { id: 'newFileAtPath', category: 'tabs', label: 'Créer un fichier à partir de son chemin', fallback: 'Ctrl+N' },
   { id: 'closeTab', category: 'tabs', label: "Fermer l'onglet ou le volet", fallback: 'Ctrl+W' },
   { id: 'reopenClosedTab', category: 'tabs', label: "Rouvrir l'onglet fermé", fallback: 'Ctrl+Shift+T' },
   { id: 'nextTab', category: 'tabs', label: 'Onglet suivant', fallback: 'Ctrl+Shift+K' },
