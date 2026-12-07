@@ -43,6 +43,7 @@ export const SHORTCUTS = [
   { id: 'saveFile', category: 'editor', label: 'Enregistrer le fichier', fallback: 'Ctrl+S' },
   { id: 'find', category: 'editor', label: 'Rechercher (éditeur et terminal)', fallback: 'Ctrl+F' },
   { id: 'triggerCompletion', category: 'editor', label: 'Proposer la complétion', fallback: 'Ctrl+Space' },
+  { id: 'scopedCommand', category: 'editor', label: 'Ouvrir le terminal express (projet du fichier)', fallback: 'Ctrl+M' },
   { id: 'toggleExplorerFocus', category: 'view', label: "Aller à l'explorateur / revenir", fallback: 'Ctrl+Shift+E' },
 ] as const;
 
@@ -114,10 +115,6 @@ export function useShortcut(id: ShortcutId) {
 /** Attribut posé sur le champ qui enregistre un raccourci : ses frappes ne déclenchent rien. */
 export const RECORDING_ATTRIBUTE = 'data-recording-shortcut';
 
-/**
- * Lance `action` quand le raccourci est tapé, où que soit le focus. Écoute en capture sur
- * la fenêtre : passe avant xterm et CodeMirror, qui ne reçoivent pas la frappe.
- */
 const COMMAND_EVENT = 'matrix-command';
 
 /** Lance une commande comme son raccourci (palette de commandes), même si le raccourci est supprimé. */
@@ -125,11 +122,18 @@ export function runCommand(id: ShortcutId) {
   window.dispatchEvent(new CustomEvent<ShortcutId>(COMMAND_EVENT, { detail: id }));
 }
 
-export function useShortcutAction(id: ShortcutId, action: () => void) {
+/**
+ * Lance `action` quand le raccourci est tapé, où que soit le focus. Écoute en capture sur
+ * la fenêtre : passe avant xterm et CodeMirror, qui ne reçoivent pas la frappe.
+ * `when` (facultatif) : si faux, la frappe est laissée au reste de l'app.
+ */
+export function useShortcutAction(id: ShortcutId, action: () => void, when?: () => boolean) {
   const [shortcut] = useShortcut(id);
   const latest = useRef(action);
+  const latestWhen = useRef(when);
   useEffect(() => {
     latest.current = action;
+    latestWhen.current = when;
   });
 
   useEffect(() => {
@@ -137,6 +141,7 @@ export function useShortcutAction(id: ShortcutId, action: () => void) {
     function onKeyDown(event: KeyboardEvent) {
       if (event.target instanceof Element && event.target.closest(`[${RECORDING_ATTRIBUTE}]`)) return;
       if (shortcutFromEvent(event) !== shortcut) return;
+      if (latestWhen.current && !latestWhen.current()) return;
       event.preventDefault();
       event.stopPropagation();
       latest.current();

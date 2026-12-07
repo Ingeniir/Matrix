@@ -6,6 +6,7 @@ import BottomBar from './components/BottomBar';
 import { joinPath } from './components/ExplorerSidebar';
 import ExplorerTabs from './components/ExplorerTabs';
 import FilePreview from './components/FilePreview';
+import ScopedCommandModal from './components/ScopedCommandModal';
 import TerminalView from './components/TerminalView';
 import WorkspaceTabs, { paneOf, panesOf, type TerminalPane, type WorkspaceTab } from './components/WorkspaceTabs';
 import { CloseFilesContext, OpenDiffContext, OpenFileContext } from './context/openFileContext';
@@ -118,6 +119,20 @@ export default function App() {
   const followedPane = followed && paneOf(followed);
   const cwd = followedPane?.cwd ?? null;
   const activeTab = tabs.find(tab => tab.key === activeKey);
+  const activeFilePath = activeTab?.kind === 'editor' ? activeTab.path : null;
+
+  // Terminal express (Ctrl+M) : commande ponctuelle dans le projet du fichier actif.
+  const [scopedOpen, setScopedOpen] = useState(false);
+  const [scopedFile, setScopedFile] = useState<string | null>(null);
+  useShortcutAction(
+    'scopedCommand',
+    () => {
+      if (!activeFilePath) return;
+      setScopedFile(activeFilePath);
+      setScopedOpen(true);
+    },
+    () => activeFilePath !== null && !!document.activeElement?.closest('[data-editor-pane]'),
+  );
 
   // Changements faits hors de Matrix (autre éditeur, autre terminal, commit…) :
   // le dépôt (ou le dossier) est surveillé, explorateur et panneau Git se relisent.
@@ -509,7 +524,7 @@ export default function App() {
                 <DiffView root={tab.root} file={tab.file} staged={tab.staged} commit={tab.commit} revision={revision} />
               </div>
             ) : (
-              <div key={tab.key} className={tab.key === activeKey ? 'grid min-h-0 min-w-0' : 'hidden'}>
+              <div key={tab.key} data-editor-pane className={tab.key === activeKey ? 'grid min-h-0 min-w-0' : 'hidden'}>
                 <FilePreview path={tab.path} active={tab.key === activeKey} revision={revision} onDirtyChange={markDirty} onClose={force => closeTab(tab.key, force)}
                   registerFinder={finder => {
                     if (finder) finders.current.set(tab.key, finder);
@@ -529,6 +544,8 @@ export default function App() {
       </div>
 
       <BottomBar path={activeTab?.kind === 'editor' ? activeTab.path : followedPane?.exited ? null : cwd} revision={revision} onNavigate={navigateTo} context={activeTab?.kind === 'editor' ? 'editor' : activeTab ? 'terminal' : null} />
+
+      <ScopedCommandModal open={scopedOpen} filePath={scopedFile} onClose={() => setScopedOpen(false)} />
     </main>
   );
 }
