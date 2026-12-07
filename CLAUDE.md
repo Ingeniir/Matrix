@@ -54,6 +54,7 @@ src-tauri/src/
   lsp.rs        Serveurs de langage de l'utilisateur (liste fermée, cherchés dans le PATH), racine du projet, cadrage Content-Length
   explorer.rs   list_directory : dossiers d'abord, puis tri par nom
   watcher.rs    Surveille le dépôt du cwd (ou le cwd seul hors dépôt), ignore les fichiers ignorés par Git et .git hors index/HEAD/refs, un signal par rafale → `revision` + 1
+  scoped.rs     Terminal express (Ctrl+M) : commande PowerShell ponctuelle (-NoProfile) lancée dans le projet du fichier, `cd` bornés au dépôt
   editor.rs     read_text_file / save_text_file (limite 2 Mio, UTF-8, sans octet nul, écriture atomique)
 src-tauri/tests/powershell_pty.rs   test d'intégration PTY (Windows)
 
@@ -73,6 +74,7 @@ src/
   components/WindowControls.tsx   Réduire / agrandir / fermer (fenêtre sans cadre natif, barre d'onglets = barre de titre)
   components/TerminalView.tsx     Un xterm + une session PowerShell par volet d'onglet (thème, copier/coller, signal CWD)
   components/ExplorerSidebar.tsx  Arborescence repliable, rechargée à chaque révision
+  components/ScopedCommandModal.tsx  Terminal express : invite, historique, sortie ligne à ligne (événements scoped://output et scoped://exit)
   components/FilePreview.tsx      Éditeur CodeMirror, sauvegarde auto (1 s) + Ctrl+S
   context/openFileContext.ts      Contexte pour demander l'ouverture d'un fichier
   utils/languageServer.ts         Fichier → serveur de langage (un par langage et projet), transport Channel, URI façon VS Code
@@ -118,6 +120,9 @@ src/
 | `get_git_commit_files` | `path, id` | `{ path, kind }[]` (fichiers du commit, comparé à son premier parent) |
 | `get_git_commit_diff` | `path, id, file` | `FileDiff` (différences de `file` dans ce commit) |
 | `list_project_files` | `path` | `{ root, files, truncated }` (racine du dépôt Git sinon `path`, chemins relatifs, 20 000 max ; async) |
+| `scoped_context` | `filePath` | `{ root, startDir }` (limite du projet : dépôt Git, sinon dossier à marqueur ; départ : projet le plus proche) |
+| `scoped_run` | `runId, filePath, cwd, command` | `()` (sortie par événements `scoped://output` `{ runId, stream, line }` puis `scoped://exit` `{ runId, code, cwd, cancelled }`) |
+| `scoped_cancel` | `runId` | `()` (tue l'arbre de processus) |
 | `search_project_entries` | `root, query` | `{ hits: { name, path, isDir }[], truncated }` (async, thread dédié) |
 
 Toute nouvelle commande : déclarée dans `generate_handler!` de `lib.rs`, arguments en camelCase côté TS,
@@ -151,7 +156,8 @@ erreurs `Result<T, String>` avec un **message en français lisible par l'utilisa
   D'où la CSP et l'interdiction de charger du contenu distant ou d'injecter du HTML non fiable.
 - Serveurs de langage : le webview n'envoie qu'une **clé** de `SERVERS` (`lsp.rs`), jamais un programme ni des arguments.
   Exceptions assumées : `format_with_command` et `start_custom_language_server` exécutent une commande
-  saisie dans les paramètres (sans shell) ; `write_terminal` donne déjà ce pouvoir au webview.
+  saisie dans les paramètres (sans shell) ; `scoped_run` (terminal express) passe la commande à PowerShell, le
+  confinement des `cd` n'est qu'un confort, pas une frontière ; `write_terminal` donne déjà ce pouvoir au webview.
   Le Markdown des survols passe par `sanitizeHTML` (`languageServer.ts`) avant d'être affiché.
 - Capabilities (`src-tauri/capabilities/default.json`) au strict minimum ; justifier toute permission ajoutée.
   `core:webview:allow-set-webview-zoom` : zoom natif des paramètres (le CSS `zoom` fausse les mesures de xterm et CodeMirror).
