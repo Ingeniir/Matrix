@@ -3,6 +3,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { useEffect, useRef, useState, type SubmitEvent, type KeyboardEvent, type ReactNode } from 'react';
 
 import { Modal } from '../ui/Modal';
+import { notify } from '../ui/Toaster';
 import {
   AUTO_SAVE_DELAY_MAX,
   AUTO_SAVE_DELAY_MIN,
@@ -1180,8 +1181,14 @@ function LanguageServerRow({ settingKey, name, program, path, missing, install, 
     setInstalling(true);
     setInstallError(null);
     onInstall()
-      .then(() => setInstalled(true))
-      .catch(err => setInstallError(String(err)))
+      .then(() => {
+        setInstalled(true);
+        notify.success(`${name} installé`);
+      })
+      .catch(err => {
+        setInstallError(String(err));
+        notify.error(`Installation de ${name} impossible : ${err}`);
+      })
       .finally(() => setInstalling(false));
   }
 
@@ -1292,7 +1299,10 @@ function ThemeSetting() {
     }
     if (typeof theme === 'string') setError(`Import impossible : ${theme}`);
     else if (BUILTIN_THEMES.some(builtin => builtin.id === theme.id)) setError(`Import impossible : l'id « ${theme.id} » est celui d'un thème intégré.`);
-    else addTheme(theme);
+    else {
+      addTheme(theme);
+      notify.success(`Thème « ${theme.name} » importé`);
+    }
   }
 
   return (
@@ -1724,7 +1734,10 @@ function StartupSetting() {
   function change(enabled: boolean) {
     setError(null);
     invoke<void>('set_launch_at_login', { enabled })
-      .then(() => setLaunchAtLogin(enabled))
+      .then(() => {
+        setLaunchAtLogin(enabled);
+        notify.success(enabled ? "Matrix se lancera à l'ouverture de session" : "Lancement à l'ouverture de session désactivé");
+      })
       .catch(err => setError(String(err)));
   }
 

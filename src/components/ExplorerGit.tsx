@@ -4,6 +4,7 @@ import { Icon } from "@iconify/react";
 import ExplorerIcon from "../ExplorerIcon";
 import { commitGit, getCurrentGitBranch, getGitChanges, getLastGitCommit, getUnpushedGitCommits, pullGit, pushGit, pushGitCommit, stageGitPaths, uncommitGit, unstageGitPaths } from "../api/git";
 import { Modal } from "../ui/Modal";
+import { notify } from "../ui/Toaster";
 import GitHistory, { CommitSummary } from "./GitHistory";
 import { GitBranch, GitChangedFile, GitChanges, LastCommit } from "../types/git";
 import { KIND_BADGE } from "../utils/gitDecorations";
@@ -99,9 +100,13 @@ export default function ExplorerGit({ path, revision, onRefresh, className = "" 
       .then(
         () => {
           setStageError(null);
+          notify.success(kind === "pull" ? "Modifications récupérées (pull)" : "Commits poussés (push)");
           onRefresh();
         },
-        err => setStageError(String(err)),
+        err => {
+          setStageError(String(err));
+          notify.error(`${kind === "pull" ? "Pull" : "Push"} impossible : ${err}`);
+        },
       )
       .finally(() => setSyncing(null));
   }
@@ -116,6 +121,7 @@ export default function ExplorerGit({ path, revision, onRefresh, className = "" 
       .then(
         () => {
           setStageError(null);
+          notify.info("Dernier commit annulé, modifications conservées");
           onRefresh();
         },
         err => setStageError(String(err)),
@@ -432,6 +438,7 @@ function CommitForm({
     commitGit(path, body ? `${message.trim()}\n\n${body}` : message.trim())
       .then(
         () => {
+          notify.success(`Commit créé : ${message.trim()}`);
           reset();
           onCommitted();
         },

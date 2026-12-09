@@ -7,6 +7,7 @@ import { Icon } from "@iconify/react";
 import { CloseFilesContext, OpenFileContext, fileDragProps } from '../context/openFileContext';
 import type { ExplorerEntry, SearchOutcome } from '../types/explorer';
 import { ButtonContextMenu, type MenuAction } from '../ui/ButtonContextMenu';
+import { notify } from '../ui/Toaster';
 import { GIT_DECORATIONS, HIDE_HIDDEN_FILES, useBooleanSetting } from '../utils/settings';
 import { KIND_BADGE, buildDecorations, pathKey, type GitDecorations } from '../utils/gitDecorations';
 import { getGitChanges } from '../api/git';
@@ -195,6 +196,7 @@ function NewEntryRow({
           parent,
           name,
         });
+        notify.success(`${kind === 'file' ? 'Fichier' : 'Dossier'} « ${name} » créé`);
         onCreated();
         if (kind === 'file') openFile?.(joinPath(parent, name));
       }}
@@ -363,6 +365,7 @@ function EntryRow({
           onDone={() => setRenaming(false)}
           onSubmit={async name => {
             await invoke<void>('rename_project_entry', { parent, from: entry.name, to: name });
+            notify.success(`« ${entry.name} » renommé en « ${name} »`);
             refresh();
           }}
         />
@@ -400,6 +403,7 @@ function EntryRow({
         setActionError(null);
         navigator.clipboard
           .writeText(childPath)
+          .then(() => notify.info('Chemin copié dans le presse-papiers'))
           .catch(err => setActionError(`Copie impossible : ${err}`));
       },
     },
@@ -422,7 +426,10 @@ function EntryRow({
         setActionError(null);
         closeFiles?.(childPath);
         invoke<void>('delete_project_entry', { path: childPath })
-          .then(refresh)
+          .then(() => {
+            notify.success(`« ${entry.name} » supprimé`);
+            refresh();
+          })
           .catch(err => setActionError(String(err)));
       },
     },

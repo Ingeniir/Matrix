@@ -13,6 +13,7 @@ import type { Finder } from '../types/find';
 import { detectIndent, findLanguage } from '../utils/editorLanguages';
 import { formatWithLanguageServer, languageIdOf, languageServerFor } from '../utils/languageServer';
 import { shortcutFromEvent, useShortcut } from '../utils/shortcuts';
+import { notify } from '../ui/Toaster';
 import {
   autoSaveDelay,
   CUSTOM_FORMATTER,
@@ -206,6 +207,10 @@ function textForDisk(draft: string, previous: string): string {
 
 function parentOf(path: string) {
   return path.slice(0, Math.max(path.lastIndexOf('\\'), path.lastIndexOf('/')));
+}
+
+function fileName(path: string) {
+  return path.slice(parentOf(path).length + 1);
 }
 
 // Commandes « : » de Vim, reliées à l'onglet dont l'éditeur les reçoit.
@@ -429,7 +434,8 @@ export default function FilePreview({ path, active, revision, onDirtyChange, onC
     // Relancé seulement par ces signaux ; l'état courant est lu dans `known`.
   }, [active, revision, path]);
 
-  const save = useCallback(async () => {
+  // `manual` : Ctrl+S, bouton ou :w ; la sauvegarde automatique reste silencieuse si elle réussit.
+  const save = useCallback(async (manual = false) => {
     if (preview.status !== 'ready') return false;
     if (!dirty || draft === null) return true;
     if (savingRef.current) return false;
@@ -449,6 +455,7 @@ export default function FilePreview({ path, active, revision, onDirtyChange, onC
           if (mounted.current) setFormatError(null);
         } catch (err) {
           if (mounted.current) setFormatError(String(err));
+          if (manual) notify.error(`Formatage impossible : ${err}`);
         }
         submitted = view.current.state.doc.toString();
       }
@@ -457,6 +464,7 @@ export default function FilePreview({ path, active, revision, onDirtyChange, onC
       const replacement = textForDisk(submitted, expected);
 
       await invoke<void>('save_project_file', { path, expected, replacement });
+      if (manual) notify.success(`« ${fileName(path)} » enregistré`);
 
       if (!mounted.current) return true;
 
@@ -466,6 +474,8 @@ export default function FilePreview({ path, active, revision, onDirtyChange, onC
       return true;
     } catch (err) {
       if (mounted.current) setSaveError(String(err));
+      // Sauvegarde automatique suspendue après une erreur : la signaler même hors de l'onglet.
+      notify.error(`Enregistrement de « ${fileName(path)} » impossible : ${err}`);
       return false;
     } finally {
       savingRef.current = false;
@@ -474,7 +484,7 @@ export default function FilePreview({ path, active, revision, onDirtyChange, onC
   }, [preview, dirty, draft, path, onDirtyChange, formatOnSave, formatter])
 
   useEffect(() => {
-    vimRef.current = { save, close: onClose };
+    vimRef.current = { save: () => save(true), close: onClose };
   });
 
   useEffect(() => {
@@ -524,7 +534,7 @@ export default function FilePreview({ path, active, revision, onDirtyChange, onC
       if (saveKey && shortcutFromEvent(event) === saveKey) {
         event.preventDefault();
         event.stopPropagation();
-        if (!event.repeat) void save();
+        if (!event.repeat) void save(true);
       }
     }}>
       {missing && (
@@ -573,7 +583,7 @@ export default function FilePreview({ path, active, revision, onDirtyChange, onC
           </p>
           <button
             type="button"
-            onClick={() => void save()}
+            onClick={() => void save(true)}
             className="shrink-0 rounded border border-amber-400/60 px-2 py-0.5 hover:bg-amber-900"
           >
             Réessayer
