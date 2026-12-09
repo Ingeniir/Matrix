@@ -19,7 +19,8 @@ Tauri 2 (Rust) et React.
 - Arborescence du **dossier courant du terminal**, rechargée à chaque prompt.
 - Création de fichiers et de dossiers, recherche par nom, fichiers cachés affichables.
 - Badges Git (ajouté, modifié, supprimé…) sur les fichiers et les dossiers.
-- Panneau Git : indexer, désindexer et committer sans quitter l'application.
+- Panneau Git : indexer, désindexer et committer sans quitter l'application ; changer de branche
+  ou en créer une depuis le nom de la branche.
 
 ### Éditeur
 - CodeMirror avec ~140 langages chargés à la demande et de nombreux thèmes.
@@ -40,6 +41,7 @@ Tauri 2 (Rust) et React.
 - Fond Mica (Windows 11), image de fond, opacité des panneaux, zoom.
 - Tous les raccourcis sont modifiables ou supprimables dans les paramètres.
 - Lancement à l'ouverture de session.
+- Notifications discrètes (toasts) aux couleurs du thème pour les actions importantes.
 
 ## Prérequis
 
