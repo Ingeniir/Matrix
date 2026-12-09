@@ -58,13 +58,16 @@ const MODIFIERS = new Set(['Control', 'Shift', 'Alt', 'Meta', 'AltGraph']);
  * - chiffres (rangée du haut, pavé numérique) : touche physique, `Ctrl+0` marche en AZERTY
  *   où la touche du 0 donne « à » sans Shift ;
  * - lettres : lettre de la disposition (W reste W en AZERTY), sinon celle de la touche
- *   quand Ctrl+Alt produit autre chose (« € ») ;
- * - le reste (ponctuation, flèches, F1…) : le caractère ou le nom de la touche.
+ *   quand Ctrl+Alt (AltGr) produit autre chose (« € ») ;
+ * - le reste (ponctuation, flèches, F1…) : le caractère ou le nom de la touche. Sans Alt,
+ *   la ponctuation garde son caractère : en AZERTY, « , » est sur la touche KeyM et
+ *   Ctrl+, ne doit pas devenir Ctrl+M.
  */
-function keyOf({ key, code }: Pick<KeyboardEvent, 'key' | 'code'>): string {
+function keyOf({ key, code, altKey }: Pick<KeyboardEvent, 'key' | 'code' | 'altKey'>): string {
   const digit = /^(?:Digit|Numpad)([0-9])$/.exec(code);
   if (digit) return digit[1];
-  if (/^Key[A-Z]$/.test(code)) return /^[a-z]$/i.test(key) ? key.toUpperCase() : code.slice(3);
+  if (/^[a-z]$/i.test(key)) return key.toUpperCase();
+  if (altKey && /^Key[A-Z]$/.test(code)) return code.slice(3);
   if (key === ' ') return 'Space';
   return key.length === 1 ? key.toUpperCase() : key;
 }
