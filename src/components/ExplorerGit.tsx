@@ -5,6 +5,7 @@ import ExplorerIcon from "../ExplorerIcon";
 import { commitGit, getCurrentGitBranch, getGitChanges, getLastGitCommit, getUnpushedGitCommits, pullGit, pushGit, pushGitCommit, stageGitPaths, uncommitGit, unstageGitPaths } from "../api/git";
 import { Modal } from "../ui/Modal";
 import { notify } from "../ui/Toaster";
+import GitBranchMenu from "./GitBranchMenu";
 import GitHistory, { CommitSummary } from "./GitHistory";
 import { GitBranch, GitChangedFile, GitChanges, LastCommit } from "../types/git";
 import { KIND_BADGE } from "../utils/gitDecorations";
@@ -155,16 +156,7 @@ export default function ExplorerGit({ path, revision, onRefresh, className = "" 
       ) : (
       <>
       <header className="flex shrink-0 items-center gap-2 border-b border-slate-700 px-3 py-2">
-        <Icon
-          icon={git?.isDetached ? "hugeicons:git-commit" : "hugeicons:git-branch"}
-          className="size-4 shrink-0 text-sky-400"
-        />
-        <h2
-          className="truncate font-semibold text-sky-300"
-          title={git?.isDetached ? `HEAD détaché sur ${git.branch}` : git?.isUnborn ? "Aucun commit" : undefined}
-        >
-          {git?.branch ?? "…"}
-        </h2>
+        <GitBranchMenu path={path} git={git} onChanged={onRefresh} />
         {git?.isUnborn && <span className="shrink-0 text-xs text-slate-500">aucun commit</span>}
         <button
           type="button"
