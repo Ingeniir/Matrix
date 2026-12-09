@@ -12,7 +12,7 @@ import WorkspaceTabs, { paneOf, panesOf, type TerminalPane, type WorkspaceTab } 
 import { CloseFilesContext, OpenDiffContext, OpenFileContext } from './context/openFileContext';
 import DiffView from './components/DiffView';
 import type { Finder } from './types/find';
-import { AppToaster } from './ui/Toaster';
+import { AppToaster, notify } from './ui/Toaster';
 import { CONFIRM_KILL, HIDE_HIDDEN_FILES, PANEL_OPACITIES, PANEL_OPACITY, useBooleanSetting, useChoiceSetting } from './utils/settings';
 import { useShortcutAction } from './utils/shortcuts';
 import { useActiveTheme, useApplyTheme } from './utils/theme';
@@ -456,6 +456,7 @@ export default function App() {
           // Dossiers parents manquants créés au passage.
           const path = joinPath(parent, name);
           await invoke('create_project_path', { path, isDir });
+          notify.success(`${isDir ? 'Dossier' : 'Fichier'} « ${name} » créé`);
           setRevision(value => value + 1);
           if (!isDir) openFile(path);
         }}
