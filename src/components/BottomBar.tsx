@@ -4,6 +4,7 @@ import { Icon } from "@iconify/react";
 
 import { getCurrentGitBranch, initGitRepository } from "../api/git";
 import { GitBranch } from "../types/git";
+import { notify } from "../ui/Toaster";
 import { SHORTCUTS, useShortcutMap, type ShortcutId } from "../utils/shortcuts";
 
 type BottomBarProps = {
@@ -103,7 +104,10 @@ export default function BottomBar({ path, revision, onNavigate, context }: Botto
     const target = path;
     setInitError(null);
     initGitRepository(target)
-      .then(() => getCurrentGitBranch(target))
+      .then(() => {
+        notify.success("Dépôt Git initialisé");
+        return getCurrentGitBranch(target);
+      })
       .then(setGit, error => setInitError(String(error)));
   }
 
