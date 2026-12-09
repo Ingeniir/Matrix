@@ -82,3 +82,18 @@ export async function pullGit(path: string): Promise<void> {
 export async function pushGit(path: string): Promise<void> {
   return invoke<void>("push_git", { path });
 }
+
+/** Branches locales du dépôt, triées par nom. */
+export async function listGitBranches(path: string): Promise<string[]> {
+  return invoke<string[]>("list_git_branches", { path });
+}
+
+/** `git switch <nom>` vers une branche locale existante. */
+export async function switchGitBranch(path: string, name: string): Promise<void> {
+  return invoke<void>("switch_git_branch", { path, name });
+}
+
+/** `git switch -c <nom>` : crée la branche sur HEAD et s'y place. */
+export async function createGitBranch(path: string, name: string): Promise<void> {
+  return invoke<void>("create_git_branch", { path, name });
+}
