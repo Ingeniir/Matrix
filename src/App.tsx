@@ -12,6 +12,7 @@ import WorkspaceTabs, { paneOf, panesOf, type TerminalPane, type WorkspaceTab } 
 import { CloseFilesContext, OpenDiffContext, OpenFileContext } from './context/openFileContext';
 import DiffView from './components/DiffView';
 import type { Finder } from './types/find';
+import { AppToaster } from './ui/Toaster';
 import { CONFIRM_KILL, HIDE_HIDDEN_FILES, PANEL_OPACITIES, PANEL_OPACITY, useBooleanSetting, useChoiceSetting } from './utils/settings';
 import { useShortcutAction } from './utils/shortcuts';
 import { useActiveTheme, useApplyTheme } from './utils/theme';
@@ -547,6 +548,7 @@ export default function App() {
       <BottomBar path={activeTab?.kind === 'editor' ? activeTab.path : followedPane?.exited ? null : cwd} revision={revision} onNavigate={navigateTo} context={activeTab?.kind === 'editor' ? 'editor' : activeTab ? 'terminal' : null} />
 
       <ScopedCommandModal open={scopedOpen} filePath={scopedFile} onClose={() => setScopedOpen(false)} />
+      <AppToaster />
     </main>
   );
 }
