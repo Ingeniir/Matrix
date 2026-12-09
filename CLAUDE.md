@@ -75,6 +75,7 @@ src/
   ui/Modal.tsx                    Modal centré dont le voile passe sous la barre d'onglets : la fenêtre reste déplaçable
   components/WindowControls.tsx   Réduire / agrandir / fermer (fenêtre sans cadre natif, barre d'onglets = barre de titre)
   components/TerminalView.tsx     Un xterm + une session PowerShell par volet d'onglet (thème, copier/coller, signal CWD)
+  components/GitBranchMenu.tsx    Nom de la branche (en-tête du panneau Git) : popover des branches locales, changement et « Nouvelle branche »
   components/ExplorerSidebar.tsx  Arborescence repliable, rechargée à chaque révision
   components/ScopedCommandModal.tsx  Terminal express : invite, historique, sortie ligne à ligne (événements scoped://output et scoped://exit)
   components/NewPathFileModal.tsx    Création par chemin (Ctrl+N) : champ ouvert sur le cwd, suggestions du dossier tapé (list_project_entries), Tab complète ; nom sans point = dossier (Maj+Entrée : fichier), dossiers parents manquants créés (create_project_path)
@@ -120,6 +121,9 @@ src/
 | `uncommit_git` | `path` | `()` (comme `git reset --soft HEAD~1` ; refus si déjà poussé) |
 | `get_unpushed_git_commits` | `path` | `{ id, summary, author, time, pushed }[]` (commits absents de l'amont, récents d'abord, 200 max) |
 | `push_git_commit` | `path, id` | `()` (`git push <distant> <id>:<branche>` : jusqu'à ce commit inclus ; sans amont, publie sur `origin`) |
+| `list_git_branches` | `path` | `string[]` (branches locales, triées) |
+| `switch_git_branch` | `path, name` | `()` (`git switch <name>` ; refus si la branche n'existe pas ou si Git refuse : conflit avec les modifications) |
+| `create_git_branch` | `path, name` | `()` (`git switch -c <name>` ; refus si le nom est invalide, commence par `-` ou existe déjà) |
 | `get_git_history` | `path` | `{ id, summary, author, time, pushed }[]` (commits de HEAD, récents d'abord, 200 max) |
 | `get_git_commit_files` | `path, id` | `{ path, kind }[]` (fichiers du commit, comparé à son premier parent) |
 | `get_git_commit_diff` | `path, id, file` | `FileDiff` (différences de `file` dans ce commit) |
