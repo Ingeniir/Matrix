@@ -29,6 +29,7 @@ Cible actuelle : **Windows uniquement** (PowerShell, chemins `C:\…`).
 | Éditeur | `@uiw/react-codemirror` + `@codemirror/language-data` (~140 langages chargés à la demande), thèmes `@catppuccin/codemirror` (Mocha par défaut, fond de l'app conservé) et `@uiw/codemirror-themes-all` (choix dans les paramètres, `utils/editorThemes.ts`) |
 | LSP | `@codemirror/lsp-client` (complétion, survol, diagnostics, signature) ↔ serveurs installés par l'utilisateur |
 | Icônes | `@iconify/react`, `@iconify-json/*`, `find-file-icon` |
+| Notifications | `react-hot-toast` (`toast.custom` en classes Tailwind, icônes hugeicons) via `notify` de `ui/Toaster.tsx` |
 | Paquets | **pnpm** |
 
 ## Commandes
@@ -70,6 +71,7 @@ src/
   utils/shortcuts.ts              Raccourcis (défauts + modifications dans localStorage, '' = supprimé), format « Ctrl+Shift+P »
   utils/mica.ts                   Fond Mica (Windows 11) : effet natif + zones `mica-clear` transparentes (html[data-mica])
   utils/zoom.ts                   Zoom natif du webview (setZoom), mémorisé dans localStorage et réappliqué au démarrage (main.tsx)
+  ui/Toaster.tsx                  Toasts (`notify.success/error/info`) aux couleurs du thème ; `<AppToaster>` monté dans App
   ui/Modal.tsx                    Modal centré dont le voile passe sous la barre d'onglets : la fenêtre reste déplaçable
   components/WindowControls.tsx   Réduire / agrandir / fermer (fenêtre sans cadre natif, barre d'onglets = barre de titre)
   components/TerminalView.tsx     Un xterm + une session PowerShell par volet d'onglet (thème, copier/coller, signal CWD)
