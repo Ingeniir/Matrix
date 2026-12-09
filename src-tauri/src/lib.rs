@@ -66,6 +66,9 @@ pub fn run() {
             watch_directory,
             pull_git,
             push_git,
+            list_git_branches,
+            switch_git_branch,
+            create_git_branch,
             list_project_entries,
             read_project_file,
             save_project_file,
@@ -404,6 +407,33 @@ async fn push_git(path: String) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || git::push(std::path::Path::new(&path)))
         .await
         .map_err(|err| err.to_string())?
+}
+
+#[tauri::command]
+fn list_git_branches(path: String) -> Result<Vec<String>, String> {
+    resolve_local_path(path.clone())?;
+    git::local_branches(std::path::Path::new(&path))
+}
+
+/// Thread dédié : git.exe (hooks post-checkout compris) ne fige pas l'interface.
+#[tauri::command]
+async fn switch_git_branch(path: String, name: String) -> Result<(), String> {
+    resolve_local_path(path.clone())?;
+    tauri::async_runtime::spawn_blocking(move || {
+        git::switch_branch(std::path::Path::new(&path), &name)
+    })
+    .await
+    .map_err(|err| err.to_string())?
+}
+
+#[tauri::command]
+async fn create_git_branch(path: String, name: String) -> Result<(), String> {
+    resolve_local_path(path.clone())?;
+    tauri::async_runtime::spawn_blocking(move || {
+        git::create_branch(std::path::Path::new(&path), &name)
+    })
+    .await
+    .map_err(|err| err.to_string())?
 }
 
 #[tauri::command]

@@ -1,6 +1,6 @@
 use git2::{
-    Commit, DiffOptions, ErrorCode, IndexAddOption, ObjectType, Patch, Repository,
-    RepositoryInitOptions, RepositoryState, Status, StatusOptions,
+    Branch, BranchType, Commit, DiffOptions, ErrorCode, IndexAddOption, ObjectType, Patch,
+    Repository, RepositoryInitOptions, RepositoryState, Status, StatusOptions,
 };
 use serde::Serialize;
 use std::path::{Component, Path};
@@ -152,6 +152,39 @@ fn unstaged_kind(status: Status) -> Option<ChangeKind> {
 
 fn open_repository(path: &Path) -> Result<Repository, String> {
     Repository::discover(path).map_err(|e| format!("Impossible d'ouvrir le dépôt Git : {e}"))
+}
+
+/// Branches locales du dépôt qui contient `path`, triées par nom.
+pub(crate) fn local_branches(path: &Path) -> Result<Vec<String>, String> {
+    let repo = open_repository(path)?;
+    let branches = repo
+        .branches(Some(BranchType::Local))
+        .map_err(|e| format!("Impossible de lister les branches : {e}"))?;
+    let mut names: Vec<String> = branches
+        .filter_map(|branch| Some(branch.ok()?.0.name().ok()??.to_string()))
+        .collect();
+    names.sort();
+    Ok(names)
+}
+
+/// `git switch <nom>` : les modifications en cours suivent, sauf conflit (Git refuse alors).
+pub(crate) fn switch_branch(path: &Path, name: &str) -> Result<(), String> {
+    if !local_branches(path)?.iter().any(|branch| branch == name) {
+        return Err(format!("La branche « {name} » n'existe pas."));
+    }
+    run_git(path, &["switch", name])
+}
+
+/// `git switch -c <nom>` : crée la branche sur HEAD et s'y place.
+pub(crate) fn create_branch(path: &Path, name: &str) -> Result<(), String> {
+    // Un nom commençant par « - » serait lu comme une option de git.
+    if name.starts_with('-') || !Branch::name_is_valid(name).unwrap_or(false) {
+        return Err(format!("« {name} » n'est pas un nom de branche valide."));
+    }
+    if local_branches(path)?.iter().any(|branch| branch == name) {
+        return Err(format!("La branche « {name} » existe déjà."));
+    }
+    run_git(path, &["switch", "-c", name])
 }
 
 /// Fichiers indexés et non indexés du dépôt qui contient `path`,
@@ -707,12 +740,13 @@ fn run_git(path: &Path, args: &[&str]) -> Result<(), String> {
     if output.status.success() {
         return Ok(());
     }
-    // Dernière ligne utile de l'erreur, sans les conseils « hint: ».
+    // Dernière ligne utile de l'erreur, sans les conseils « hint: » ni le « Aborting » final
+    // de `git switch` (la raison est sur la ligne d'avant).
     let text = String::from_utf8_lossy(&output.stderr);
     let reason = text
         .lines()
         .map(str::trim)
-        .rfind(|line| !line.is_empty() && !line.starts_with("hint:"))
+        .rfind(|line| !line.is_empty() && !line.starts_with("hint:") && *line != "Aborting")
         .unwrap_or("erreur inconnue");
     Err(format!("git {} a échoué : {reason}", args[0]))
 }
@@ -806,6 +840,33 @@ mod tests {
         assert_eq!(published.refname_to_id("refs/heads/essai").unwrap(), oid);
         assert!(has_upstream(dir.path()));
         pull(dir.path()).unwrap();
+    }
+
+    #[test]
+    fn lists_creates_and_switches_branches() {
+        let dir = tempfile::tempdir().unwrap();
+        init_repository(dir.path()).unwrap();
+        let repo = Repository::open(dir.path()).unwrap();
+        let tree = repo
+            .find_tree(repo.index().unwrap().write_tree().unwrap())
+            .unwrap();
+        let sig = git2::Signature::now("test", "test@example.com").unwrap();
+        repo.commit(Some("HEAD"), &sig, &sig, "init", &tree, &[])
+            .unwrap();
+        let branch = || current_branch(dir.path()).unwrap().branch.unwrap();
+
+        create_branch(dir.path(), "feat/essai").unwrap();
+        assert_eq!(branch(), "feat/essai");
+        assert_eq!(local_branches(dir.path()).unwrap(), ["feat/essai", "main"]);
+
+        switch_branch(dir.path(), "main").unwrap();
+        assert_eq!(branch(), "main");
+
+        assert!(create_branch(dir.path(), "main").is_err());
+        assert!(create_branch(dir.path(), "-f").is_err());
+        assert!(create_branch(dir.path(), "a..b").is_err());
+        assert!(switch_branch(dir.path(), "absente").is_err());
+        assert_eq!(branch(), "main");
     }
 
     #[test]
