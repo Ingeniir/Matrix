@@ -41,6 +41,7 @@ Tauri 2 (Rust) et React.
 - Fond Mica (Windows 11), image de fond, opacité des panneaux, zoom.
 - Tous les raccourcis sont modifiables ou supprimables dans les paramètres.
 - Lancement à l'ouverture de session.
+- Mise à jour proposée au lancement quand une nouvelle version sort sur GitHub, installée en un clic.
 - Notifications discrètes (toasts) aux couleurs du thème pour les actions importantes.
 
 ## Prérequis
