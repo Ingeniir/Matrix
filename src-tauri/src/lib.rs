@@ -5,6 +5,7 @@ mod git;
 mod lsp;
 mod scoped;
 mod terminal;
+mod updater;
 mod watcher;
 use tauri::Manager;
 use tauri_plugin_autostart::ManagerExt;
@@ -17,6 +18,8 @@ pub fn run() {
         // Piloté par les deux commandes ci-dessous : aucune permission du plugin
         // n'est donnée au webview.
         .plugin(tauri_plugin_autostart::Builder::new().build())
+        // Mises à jour : pilotées par updater::check_update / install_update, sans permission webview.
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(terminal::TerminalState::default())
         .manage(lsp::LanguageServerState::default())
         .manage(DirectoryWatch::default())
@@ -40,6 +43,8 @@ pub fn run() {
             format_with_formatter,
             format_with_command,
             set_launch_at_login,
+            updater::check_update,
+            updater::install_update,
             lsp::language_server_root,
             lsp::start_language_server,
             lsp::write_language_server,

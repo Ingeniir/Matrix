@@ -21,7 +21,7 @@ Cible actuelle : **Windows uniquement** (PowerShell, chemins `C:\…`).
 
 | Couche | Outils |
 |---|---|
-| Shell desktop | Tauri 2, `tauri-plugin-opener`, `tauri-plugin-autostart` (piloté côté Rust, sans permission webview) |
+| Shell desktop | Tauri 2, `tauri-plugin-opener`, `tauri-plugin-autostart` et `tauri-plugin-updater` (pilotés côté Rust, sans permission webview) |
 | Backend | Rust édition 2024, `portable-pty`, `serde`, `tempfile`, `git2`, `notify` (surveillance du dépôt : rien au repos, contrairement à un sondage) |
 | Frontend | React 19, TypeScript 6, Vite 8 (port fixe 1420) |
 | Style | Tailwind CSS v4 via `@tailwindcss/vite` (pas de `tailwind.config`, juste `@import "tailwindcss"` dans `App.css`) |
@@ -45,6 +45,16 @@ cd src-tauri && cargo clippy   # lint Rust
 
 Avant de déclarer une tâche finie : `pnpm build` et `cargo test` passent.
 
+### Publier une version (mise à jour automatique)
+
+1. Monter la version dans `package.json`, `src-tauri/Cargo.toml` et `src-tauri/tauri.conf.json`.
+2. Construire signé (clé privée hors dépôt, `~/.tauri/matrix.key`, sans mot de passe) :
+   `$env:TAURI_SIGNING_PRIVATE_KEY = Get-Content -Raw ~/.tauri/matrix.key; $env:TAURI_SIGNING_PRIVATE_KEY_PASSWORD = ''; pnpm tauri build`
+3. `pnpm release:latest` → `src-tauri/target/release/bundle/nsis/latest.json`.
+4. Release GitHub `v<version>` avec `Matrix_<version>_x64-setup.exe` **et** `latest.json` : les versions installées la proposent au lancement.
+
+Perdre la clé privée = plus aucune mise à jour possible pour les versions installées (la clé publique est dans `tauri.conf.json`).
+
 ## Architecture
 
 ```
@@ -57,6 +67,7 @@ src-tauri/src/
   watcher.rs    Surveille le dépôt du cwd (ou le cwd seul hors dépôt), ignore les fichiers ignorés par Git et .git hors index/HEAD/refs, un signal par rafale → `revision` + 1
   scoped.rs     Terminal express (Ctrl+M) : commande PowerShell ponctuelle (-NoProfile) lancée dans le projet du fichier, `cd` bornés au dépôt
   editor.rs     read_text_file / save_text_file (limite 2 Mio, UTF-8, sans octet nul, écriture atomique)
+  updater.rs    Mise à jour depuis la dernière release GitHub (latest.json signé), proposée par un toast au lancement
 src-tauri/tests/powershell_pty.rs   test d'intégration PTY (Windows)
 
 src/
@@ -99,6 +110,8 @@ src/
 | `set_window_mica` | `enabled` | `()` (effet Mica sombre de la fenêtre transparente ; refus avant Windows 11) |
 | `get_launch_at_login` | — | `bool` (Matrix lancé à l'ouverture de session) |
 | `set_launch_at_login` | `enabled` | `()` (clé Run du registre via `tauri-plugin-autostart`) |
+| `check_update` | — | `string \| null` (version plus récente publiée sur GitHub) |
+| `install_update` | — | `()` (télécharge, vérifie la signature, lance l'installateur qui ferme l'app) |
 | `write_terminal` | `id, data: String` | `()` |
 | `resize_terminal` | `id, cols, rows` | `()` |
 | `close_terminal` | `id` | `()` |

@@ -89,6 +89,20 @@ export default function App() {
   useEffect(() => {
     tabsRef.current = tabs;
   });
+
+  // Mise à jour publiée sur GitHub : proposée au lancement. Un échec (hors ligne,
+  // pas encore de latest.json) reste silencieux, ce n'est pas une action de l'utilisateur.
+  useEffect(() => {
+    let active = true;
+    invoke<string | null>('check_update')
+      .then(version => {
+        if (active && version) notify.update(version, () => invoke('install_update'));
+      })
+      .catch(error => console.warn(error));
+    return () => {
+      active = false;
+    };
+  }, []);
   useEffect(() => {
     let unlisten: (() => void) | undefined;
     let cancelled = false;
