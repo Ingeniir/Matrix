@@ -30,6 +30,30 @@ export function quickAddTokens(line: string): QuickAddToken[] {
   });
 }
 
+/** Mot sous le curseur (de `start` à `end`) et ce qui peut le compléter. */
+export interface QuickAddCompletion {
+  start: number;
+  end: number;
+  options: string[];
+}
+
+/**
+ * Complétions du mot qui finit au curseur : « ! » → priorités, « # » → tags existants,
+ * « @ » → visibilités. Rien si le mot est déjà complet ou ne commence pas par un de ces signes.
+ */
+export function quickAddCompletion(line: string, caret: number, tags: string[]): QuickAddCompletion | null {
+  const start = line.slice(0, caret).search(/\S*$/);
+  const after = line.slice(caret).search(/\s|$/);
+  const end = caret + after;
+  const word = line.slice(start, caret).toLowerCase();
+  const pool = word.startsWith('!') ? ['!high', '!medium', '!low']
+    : word.startsWith('#') ? tags.map(tag => `#${tag}`)
+    : word.startsWith('@') ? ['@private', '@shared']
+    : [];
+  const options = pool.filter(option => option.toLowerCase().startsWith(word) && option.toLowerCase() !== word);
+  return options.length ? { start, end, options } : null;
+}
+
 /**
  * Saisie rapide : « Corriger le login !high #auth #bug @private » → titre, priorité, tags
  * et visibilité. Un mot-clé inconnu (« !urgent », « @bob ») reste dans le titre.

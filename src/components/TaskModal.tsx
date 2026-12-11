@@ -1,5 +1,5 @@
 import { Icon } from '@iconify/react';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
 
 import {
   addTaskInstructions, addWorkspace, createTask, deleteTask, getWorkspaces, listTasks, listWorkspaceProjects,
@@ -8,7 +8,7 @@ import {
 import type { Project, StatusView, Task, TaskPatch, TaskPriority, TaskVisibility, WorkspaceConfig } from '../types/tasks';
 import { Modal } from '../ui/Modal';
 import { notify } from '../ui/Toaster';
-import { parseQuickAdd, quickAddTokens, type QuickAddToken } from '../utils/quickAdd';
+import { parseQuickAdd, quickAddCompletion, quickAddTokens, type QuickAddToken } from '../utils/quickAdd';
 import { EXCLUSIVE_KEYBOARD_ATTRIBUTE, shortcutFromEvent, useShortcutMap, type ShortcutId } from '../utils/shortcuts';
 
 type Mode =
@@ -531,7 +531,11 @@ export default function TaskModal({ cwd, onClose, onSendToClaude }: TaskModalPro
           ) : (
             <>
               {mode.kind === 'create' && (
-                <QuickAddInput value={mode.text} onChange={text => setMode({ kind: 'create', text })} />
+                <QuickAddInput
+                  value={mode.text}
+                  tags={[...new Set(tasks.flatMap(task => task.tags))].sort()}
+                  onChange={text => setMode({ kind: 'create', text })}
+                />
               )}
               {(mode.kind === 'search' || query) && (
                 <input
@@ -671,9 +675,39 @@ function tokenColor(token: QuickAddToken) {
  * Saisie rapide colorée : le texte du champ est transparent (curseur et sélection restent
  * natifs), un miroir aux mêmes dimensions affiche dessous les mots-clés reconnus en couleur.
  */
-function QuickAddInput({ value, onChange }: { value: string; onChange: (text: string) => void }) {
+function QuickAddInput({ value, tags, onChange }: { value: string; tags: string[]; onChange: (text: string) => void }) {
   const mirror = useRef<HTMLDivElement>(null);
+  const input = useRef<HTMLInputElement>(null);
+  const [caret, setCaret] = useState(value.length);
+  const [selected, setSelected] = useState(0);
+  const completion = quickAddCompletion(value, caret, tags);
+  const choice = completion ? Math.min(selected, completion.options.length - 1) : 0;
   const box = 'w-full whitespace-pre rounded-md border px-3 py-2 font-[inherit]';
+
+  function follow(target: HTMLInputElement) {
+    if (mirror.current) mirror.current.scrollLeft = target.scrollLeft;
+    setCaret(target.selectionStart ?? target.value.length);
+  }
+
+  // Tab complète le mot sous le curseur ; ↑/↓ choisissent parmi les propositions.
+  function onKeyDown(event: ReactKeyboardEvent<HTMLInputElement>) {
+    if (!completion) return;
+    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      event.preventDefault();
+      const count = completion.options.length;
+      setSelected((choice + (event.key === 'ArrowDown' ? 1 : count - 1)) % count);
+    } else if (event.key === 'Tab' && !event.shiftKey) {
+      event.preventDefault();
+      const rest = value.slice(completion.end);
+      const inserted = completion.options[choice] + (rest.startsWith(' ') ? '' : ' ');
+      const next = completion.start + inserted.length;
+      onChange(value.slice(0, completion.start) + inserted + rest);
+      setCaret(next);
+      setSelected(0);
+      requestAnimationFrame(() => input.current?.setSelectionRange(next, next));
+    }
+  }
+
   return (
     <div className="relative mb-2">
       <div ref={mirror} aria-hidden="true" className={`${box} pointer-events-none absolute inset-0 overflow-hidden border-transparent`}>
@@ -685,13 +719,33 @@ function QuickAddInput({ value, onChange }: { value: string; onChange: (text: st
         autoFocus
         aria-label="Nouvelle tâche : titre, !high / !medium / !low, #tag, @private"
         placeholder="Titre !high #tag @private"
+        ref={input}
         value={value}
-        onChange={event => onChange(event.target.value)}
-        onScroll={event => { if (mirror.current) mirror.current.scrollLeft = event.currentTarget.scrollLeft; }}
-        onSelect={event => { if (mirror.current) mirror.current.scrollLeft = event.currentTarget.scrollLeft; }}
+        onChange={event => { onChange(event.target.value); setSelected(0); }}
+        onKeyDown={onKeyDown}
+        onScroll={event => follow(event.currentTarget)}
+        onSelect={event => follow(event.currentTarget)}
         spellCheck={false}
+        aria-autocomplete="list"
+        aria-controls="quick-add-completion"
+        aria-expanded={!!completion}
         className={`${box} relative border-sky-600 bg-transparent text-transparent caret-slate-100 selection:bg-sky-700/60 placeholder:text-slate-500 focus:outline-none`}
       />
+      {completion && (
+        <ul id="quick-add-completion" role="listbox" aria-label="Complétions (Tab)" className="absolute left-0 top-full z-10 mt-1 max-h-48 min-w-40 overflow-auto rounded-md border border-slate-700 bg-slate-900 py-1 shadow-lg">
+          {completion.options.map((option, position) => (
+            <li
+              key={option}
+              role="option"
+              aria-selected={position === choice}
+              className={`flex justify-between gap-4 px-3 py-0.5 ${position === choice ? 'bg-sky-900/60' : ''}`}
+            >
+              <span className={tokenColor(quickAddTokens(option)[0])}>{option}</span>
+              {position === choice && <span className="text-xs text-slate-500">Tab</span>}
+            </li>
+          ))}
+        </ul>
+      )}
     </div>
   );
 }
