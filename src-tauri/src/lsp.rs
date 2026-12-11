@@ -4,7 +4,7 @@ use std::io::{BufRead, BufReader, Write};
 use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, Command, Stdio};
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 use tauri::{State, ipc::Channel};
 
 /// Serveur de langage connu. Le webview ne choisit qu'une clé de cette liste :
@@ -339,7 +339,9 @@ pub(crate) fn frame(message: &str) -> Vec<u8> {
 
 struct Session {
     child: Child,
-    input: ChildStdin,
+    // Verrou propre à l'entrée : une écriture bloquée (serveur qui ne lit plus) ne
+    // retient pas le verrou global, et `stop_language_server` peut toujours tuer le serveur.
+    input: Arc<Mutex<ChildStdin>>,
 }
 
 impl Drop for Session {
@@ -459,7 +461,13 @@ fn spawn<S: AsRef<std::ffi::OsStr>>(
         let mut sessions = state.0.lock().map_err(|err| err.to_string())?;
         sessions.next_id += 1;
         let id = sessions.next_id;
-        sessions.open.insert(id, Session { child, input });
+        sessions.open.insert(
+            id,
+            Session {
+                child,
+                input: Arc::new(Mutex::new(input)),
+            },
+        );
         id
     };
 
@@ -476,40 +484,84 @@ fn spawn<S: AsRef<std::ffi::OsStr>>(
     Ok(id)
 }
 
+/// Hors du thread principal : un tube plein (serveur occupé ou figé) bloquerait la fenêtre.
 #[tauri::command]
-pub fn write_language_server(
+pub async fn write_language_server(
     state: State<'_, LanguageServerState>,
     id: u32,
     message: String,
 ) -> Result<(), String> {
-    let mut sessions = state.0.lock().map_err(|err| err.to_string())?;
-    let session = sessions
+    let input = state
+        .0
+        .lock()
+        .map_err(|err| err.to_string())?
         .open
-        .get_mut(&id)
-        .ok_or("Ce serveur de langage est arrêté.")?;
-    session
+        .get(&id)
+        .ok_or("Ce serveur de langage est arrêté.")?
         .input
-        .write_all(&frame(&message))
-        .and_then(|_| session.input.flush())
-        .map_err(|err| format!("Le serveur de langage ne répond plus : {err}"))
+        .clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let mut input = input
+            .lock()
+            .map_err(|_| "Ce serveur de langage est arrêté.".to_string())?;
+        input
+            .write_all(&frame(&message))
+            .and_then(|_| input.flush())
+            .map_err(|err| format!("Le serveur de langage ne répond plus : {err}"))
+    })
+    .await
+    .map_err(|err| format!("Le serveur de langage ne répond plus : {err}"))?
 }
 
+/// Arrêt (kill puis wait) hors du thread principal ; tuer le serveur débloque une écriture en cours.
 #[tauri::command]
-pub fn stop_language_server(state: State<'_, LanguageServerState>, id: u32) -> Result<(), String> {
+pub async fn stop_language_server(
+    state: State<'_, LanguageServerState>,
+    id: u32,
+) -> Result<(), String> {
     let session = state
         .0
         .lock()
         .map_err(|err| err.to_string())?
         .open
         .remove(&id);
-    // Arrêt du processus (Drop) hors du verrou.
-    drop(session);
-    Ok(())
+    tauri::async_runtime::spawn_blocking(move || drop(session))
+        .await
+        .map_err(|err| format!("Arrêt du serveur de langage interrompu : {err}"))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn stopping_a_server_unblocks_a_write_it_never_reads() {
+        // ping ne lit jamais son entrée : le tube se remplit et l'écriture bloque.
+        let mut child = Command::new("ping")
+            .args(["-n", "30", "127.0.0.1"])
+            .stdin(Stdio::piped())
+            .stdout(Stdio::null())
+            .creation_flags(0x0800_0000)
+            .spawn()
+            .unwrap();
+        let input = Arc::new(Mutex::new(child.stdin.take().unwrap()));
+        let session = Session { child, input };
+
+        let input = session.input.clone();
+        let (done, finished) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let big = "x".repeat(4 * 1024 * 1024);
+            let result = input.lock().unwrap().write_all(&frame(&big));
+            let _ = done.send(result.is_err());
+        });
+        std::thread::sleep(std::time::Duration::from_millis(300));
+        // Comme stop_language_server : le verrou de l'entrée est pris, l'arrêt passe quand même.
+        drop(session);
+        let failed = finished
+            .recv_timeout(std::time::Duration::from_secs(5))
+            .expect("l'écriture reste bloquée après l'arrêt du serveur");
+        assert!(failed);
+    }
 
     #[test]
     fn reads_framed_messages_in_order() {
