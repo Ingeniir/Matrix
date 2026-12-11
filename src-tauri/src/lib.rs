@@ -8,6 +8,7 @@ mod tasks;
 mod terminal;
 mod updater;
 mod watcher;
+mod workspace;
 use tauri::Manager;
 use tauri_plugin_autostart::ManagerExt;
 
@@ -96,6 +97,12 @@ pub fn run() {
             tasks::restore_task,
             tasks::watch_tasks,
             tasks::unwatch_tasks,
+            workspace::get_workspaces,
+            workspace::add_workspace,
+            workspace::remove_workspace,
+            workspace::set_active_workspace,
+            workspace::set_last_project,
+            workspace::list_workspace_projects,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
