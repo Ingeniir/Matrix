@@ -341,6 +341,16 @@ export default function WorkspaceTabs({ tabs, activeKey, onSelect, onClose, onAd
       </label>
       <button
         type="button"
+        aria-label="Gestionnaire de tâches"
+        title="Gestionnaire de tâches"
+        aria-haspopup="dialog"
+        onClick={() => runCommand('openTasks')}
+        className="ml-1 grid size-8 translate-y-1 place-items-center self-center rounded-full text-slate-300 hover:bg-slate-800"
+      >
+        <Icon icon="hugeicons:task-01" aria-hidden="true" className="size-5" />
+      </button>
+      <button
+        type="button"
         aria-label="Paramètres"
         title="Paramètres"
         aria-haspopup="dialog"
