@@ -8,13 +8,13 @@ import {
 import type { Project, StatusView, Task, TaskPatch, TaskPriority, TaskVisibility, WorkspaceConfig } from '../types/tasks';
 import { Modal } from '../ui/Modal';
 import { notify } from '../ui/Toaster';
-import { parseQuickAdd } from '../utils/quickAdd';
+import { parseQuickAdd, quickAddTokens, type QuickAddToken } from '../utils/quickAdd';
 import { EXCLUSIVE_KEYBOARD_ATTRIBUTE, shortcutFromEvent, useShortcutMap, type ShortcutId } from '../utils/shortcuts';
 
 type Mode =
   | { kind: 'navigation' }
   | { kind: 'create'; text: string }
-  | { kind: 'edit'; id: string; title: string; tags: string; body: string }
+  | { kind: 'edit'; id: string; title: string; tags: string; body: string; priority: TaskPriority; visibility: TaskVisibility }
   | { kind: 'search' }
   | { kind: 'projects'; selected: number }
   | { kind: 'workspaces'; selected: number }
@@ -259,7 +259,10 @@ export default function TaskModal({ cwd, onClose, onSendToClaude }: TaskModalPro
   function submitEdit(edit: Extract<Mode, { kind: 'edit' }>) {
     const task = tasks.find(other => other.id === edit.id);
     if (!task) return;
-    patch(task, { title: edit.title, tags: tagsFromText(edit.tags), body: edit.body }, `modification de ${task.id}`);
+    if (edit.visibility !== task.visibility) warnVisibility(edit.visibility);
+    patch(task, {
+      title: edit.title, tags: tagsFromText(edit.tags), body: edit.body, priority: edit.priority, visibility: edit.visibility,
+    }, `modification de ${task.id}`);
     setMode({ kind: 'navigation' });
   }
 
@@ -278,14 +281,19 @@ export default function TaskModal({ cwd, onClose, onSendToClaude }: TaskModalPro
     });
   }
 
-  function toggleVisibility(task: Task) {
-    const visibility: TaskVisibility = task.visibility === 'shared' ? 'private' : 'shared';
+  /** Prévient des limites du changement de visibilité (historique Git, projet sans Git). */
+  function warnVisibility(visibility: TaskVisibility) {
     if (visibility === 'private' && currentProject?.git) {
       notify.info('Si elle était déjà commitée, elle reste dans l’historique Git.');
     }
     if (visibility === 'shared' && currentProject && !currentProject.git) {
       notify.info('Projet sans Git : une tâche partagée ne l’est avec personne.');
     }
+  }
+
+  function toggleVisibility(task: Task) {
+    const visibility: TaskVisibility = task.visibility === 'shared' ? 'private' : 'shared';
+    warnVisibility(visibility);
     patch(task, { visibility }, `visibilité de ${task.id}`);
   }
 
@@ -327,7 +335,10 @@ export default function TaskModal({ cwd, onClose, onSendToClaude }: TaskModalPro
     else if (current.problem && isTaskAction(event)) {
       notify.error(`Tâche illisible, corrige son fichier (${current.file}) : ${current.problem}`);
     } else if (is('taskEdit') || is('taskEditAlt')) {
-      setMode({ kind: 'edit', id: current.id, title: current.title, tags: current.tags.join(', '), body: current.body });
+      setMode({
+        kind: 'edit', id: current.id, title: current.title, tags: current.tags.join(', '), body: current.body,
+        priority: current.priority, visibility: current.visibility,
+      });
     } else if (is('taskToggle')) {
       patch(current, { status: current.status === 'todo' ? 'done' : 'todo' }, `statut de ${current.id}`);
     } else if (is('taskHigh')) patch(current, { priority: 'high' }, `priorité de ${current.id}`);
@@ -356,7 +367,8 @@ export default function TaskModal({ cwd, onClose, onSendToClaude }: TaskModalPro
   }
 
   function onKey(event: KeyboardEvent) {
-    const field = event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement;
+    const field = event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement
+      || event.target instanceof HTMLSelectElement;
     if (event.key === 'Escape') {
       event.preventDefault();
       event.stopPropagation();
@@ -519,15 +531,7 @@ export default function TaskModal({ cwd, onClose, onSendToClaude }: TaskModalPro
           ) : (
             <>
               {mode.kind === 'create' && (
-                <input
-                  autoFocus
-                  aria-label="Nouvelle tâche : titre !high #tag @private"
-                  placeholder="Titre !high #tag @private"
-                  value={mode.text}
-                  onChange={event => setMode({ kind: 'create', text: event.target.value })}
-                  spellCheck={false}
-                  className="mb-2 w-full rounded-md border border-sky-600 bg-slate-900 px-3 py-2 text-slate-100 placeholder:text-slate-500 focus:outline-none"
-                />
+                <QuickAddInput value={mode.text} onChange={text => setMode({ kind: 'create', text })} />
               )}
               {(mode.kind === 'search' || query) && (
                 <input
@@ -654,6 +658,44 @@ function Picker({ label, items, selected, empty, onPick }: {
   );
 }
 
+const PRIORITY_COLORS: Record<TaskPriority, string> = { high: 'text-red-300', medium: 'text-amber-300', low: 'text-emerald-300' };
+
+function tokenColor(token: QuickAddToken) {
+  if (token.kind === 'priority') return `${PRIORITY_COLORS[token.priority]} font-semibold`;
+  if (token.kind === 'tag') return 'text-sky-300';
+  if (token.kind === 'visibility') return 'text-violet-300';
+  return 'text-slate-100';
+}
+
+/**
+ * Saisie rapide colorée : le texte du champ est transparent (curseur et sélection restent
+ * natifs), un miroir aux mêmes dimensions affiche dessous les mots-clés reconnus en couleur.
+ */
+function QuickAddInput({ value, onChange }: { value: string; onChange: (text: string) => void }) {
+  const mirror = useRef<HTMLDivElement>(null);
+  const box = 'w-full whitespace-pre rounded-md border px-3 py-2 font-[inherit]';
+  return (
+    <div className="relative mb-2">
+      <div ref={mirror} aria-hidden="true" className={`${box} pointer-events-none absolute inset-0 overflow-hidden border-transparent`}>
+        {quickAddTokens(value).map((token, position) => (
+          <span key={position} className={tokenColor(token)}>{token.text}</span>
+        ))}
+      </div>
+      <input
+        autoFocus
+        aria-label="Nouvelle tâche : titre, !high / !medium / !low, #tag, @private"
+        placeholder="Titre !high #tag @private"
+        value={value}
+        onChange={event => onChange(event.target.value)}
+        onScroll={event => { if (mirror.current) mirror.current.scrollLeft = event.currentTarget.scrollLeft; }}
+        onSelect={event => { if (mirror.current) mirror.current.scrollLeft = event.currentTarget.scrollLeft; }}
+        spellCheck={false}
+        className={`${box} relative border-sky-600 bg-transparent text-transparent caret-slate-100 selection:bg-sky-700/60 placeholder:text-slate-500 focus:outline-none`}
+      />
+    </div>
+  );
+}
+
 function EditForm({ edit, onChange }: {
   edit: Extract<Mode, { kind: 'edit' }>; onChange: (mode: Mode) => void;
 }) {
@@ -664,6 +706,31 @@ function EditForm({ edit, onChange }: {
         <span className="text-xs text-slate-400">Titre ({edit.id})</span>
         <input autoFocus value={edit.title} onChange={event => onChange({ ...edit, title: event.target.value })} className={field} />
       </label>
+      <div className="grid grid-cols-2 gap-2">
+        <label className="flex flex-col gap-1">
+          <span className="text-xs text-slate-400">Priorité</span>
+          <select
+            value={edit.priority}
+            onChange={event => onChange({ ...edit, priority: event.target.value as TaskPriority })}
+            className={`${field} ${PRIORITY_COLORS[edit.priority]}`}
+          >
+            {(Object.keys(PRIORITY_LABELS) as TaskPriority[]).map(priority => (
+              <option key={priority} value={priority} className="text-slate-100">{PRIORITY_LABELS[priority]}</option>
+            ))}
+          </select>
+        </label>
+        <label className="flex flex-col gap-1">
+          <span className="text-xs text-slate-400">Visibilité</span>
+          <select
+            value={edit.visibility}
+            onChange={event => onChange({ ...edit, visibility: event.target.value as TaskVisibility })}
+            className={field}
+          >
+            <option value="shared">Partagée (versionnée avec Git)</option>
+            <option value="private">Privée (ignorée par Git)</option>
+          </select>
+        </label>
+      </div>
       <label className="flex flex-col gap-1">
         <span className="text-xs text-slate-400">Tags (séparés par des virgules)</span>
         <input value={edit.tags} onChange={event => onChange({ ...edit, tags: event.target.value })} spellCheck={false} className={field} />
