@@ -453,7 +453,7 @@ export default function TaskModal({ cwd, onClose, onSendToClaude }: TaskModalPro
     : [['Entrée', 'valider'], ['Échap', 'annuler']];
 
   return (
-    <Modal labelledBy="tasks-title" onClose={onClose} className="mt-[8vh] flex max-h-[80vh] w-[min(52rem,92vw)] flex-col self-start">
+    <Modal labelledBy="tasks-title" onClose={onClose} className="mt-[8vh] flex h-[200vh] max-h-[80vh] w-[min(52rem,92vw)] flex-col self-start">
       <div ref={root} tabIndex={-1} {...{ [EXCLUSIVE_KEYBOARD_ATTRIBUTE]: '' }} className="flex min-h-0 flex-1 flex-col outline-none">
         <header className="flex flex-wrap items-center gap-2 border-b border-slate-700 px-4 py-3">
           <Icon icon="hugeicons:task-01" aria-hidden="true" className="size-5 text-sky-300" />
