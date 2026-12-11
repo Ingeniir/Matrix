@@ -369,7 +369,7 @@ export default function TaskModal({ cwd, onClose, onSendToClaude }: TaskModalPro
   function onKey(event: KeyboardEvent) {
     const field = event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement
       || event.target instanceof HTMLSelectElement;
-    if (event.key === 'Escape') {
+    if (event.key === 'Escape' || event.key === 'q') {
       event.preventDefault();
       event.stopPropagation();
       if (mode.kind === 'navigation') onClose();
@@ -445,12 +445,12 @@ export default function TaskModal({ cwd, onClose, onSendToClaude }: TaskModalPro
       [keys.taskNew, 'nouvelle'], [keys.taskEdit, 'modifier'], [keys.taskToggle, 'terminer'], ['1-3', 'priorité'],
       [keys.taskVisibility, 'privée'], [keys.taskArchive, 'archiver'], [keys.taskDelete, 'supprimer'], [keys.taskUndo, 'annuler'],
       [keys.taskClaude, 'Claude'], [keys.taskSearch, 'chercher'], [`${keys.taskVisibilityFilter} ${keys.taskStatusFilter}`, 'filtres'],
-      [keys.taskProject, 'projet'], ['Échap', 'fermer'],
+      [keys.taskProject, 'projet'], ['Échap q', 'fermer'],
     ]
     : mode.kind === 'projects' ? [['Entrée', 'ouvrir'], ['W', 'workspaces'], ['Échap', 'retour']]
     : mode.kind === 'workspaces' ? [['Entrée', 'activer'], ['O', 'ajouter un dossier'], ['N', 'créer'], ['X', 'retirer de la liste'], ['Échap', 'retour']]
-    : mode.kind === 'edit' ? [['Ctrl+Entrée', 'enregistrer'], ['Échap', 'annuler']]
-    : [['Entrée', 'valider'], ['Échap', 'annuler']];
+    : mode.kind === 'edit' ? [['Ctrl+Entrée', 'enregistrer'], ['Échap q', 'annuler']]
+    : [['Entrée', 'valider'], ['Échap q', 'annuler']];
 
   return (
     <Modal labelledBy="tasks-title" onClose={onClose} className="mt-[8vh] flex h-[200vh] max-h-[80vh] w-[min(52rem,92vw)] flex-col self-start">
