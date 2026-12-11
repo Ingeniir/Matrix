@@ -326,7 +326,60 @@ pub(crate) fn restore(project: &Path, file: &str, text: &str) -> Result<(), Stri
     write_atomic(&path, text, false)
 }
 
+const CLAUDE_FILE: &str = "CLAUDE.md";
+const CLAUDE_HEADING: &str = "## Tâches (Matrix)";
+const CLAUDE_INSTRUCTIONS: &str = r#"## Tâches (Matrix)
+
+- Tâches actives : `.matrix/tasks/` (partagées, versionnées) et `.matrix/private/` (privées, ignorées par Git).
+  Ignore les dossiers `archive/` sauf demande explicite.
+- Un fichier Markdown par tâche, nommé `{id}-{slug-du-titre}.md` : un en-tête YAML, puis la description.
+
+  ```markdown
+  ---
+  id: k3f9
+  title: "Corriger le login OAuth"
+  status: todo        # todo | done
+  priority: high      # high | medium | low
+  tags: [auth, bug]
+  created: 2026-12-10T14:32:00.000Z
+  updated: 2026-12-10T14:32:00.000Z
+  ---
+  Le token n'est pas rafraîchi après expiration.
+  ```
+
+- Nouvelle tâche : id de 4 caractères `[a-z0-9]` absent de tous ces dossiers, dates ISO 8601 en UTC,
+  tâche partagée sauf si l'on te demande une tâche privée.
+- À chaque modification, mets à jour `updated`. Tâche terminée : passe `status` à `done`.
+- Ne supprime jamais un fichier de tâche ; ne le déplace dans `archive/` que sur demande.
+"#;
+
+/// Ajoute au `CLAUDE.md` du projet (créé au besoin) la convention des tâches.
+/// `false` si elle y est déjà.
+pub(crate) fn add_claude_instructions(project: &Path) -> Result<bool, String> {
+    let file = project.join(CLAUDE_FILE);
+    let current = match fs::read_to_string(&file) {
+        Ok(text) => text,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::new(),
+        Err(e) => return Err(format!("Lecture de {CLAUDE_FILE} impossible : {e}")),
+    };
+    if current.contains(CLAUDE_HEADING) {
+        return Ok(false);
+    }
+    let separator = match current.trim_end() {
+        "" => "",
+        _ => "\n\n",
+    };
+    let text = format!("{}{separator}{CLAUDE_INSTRUCTIONS}", current.trim_end());
+    write_atomic(&file, &text, true)?;
+    Ok(true)
+}
+
 /* Commandes IPC (minces : validation du chemin, puis le module) */
+
+#[tauri::command]
+pub(crate) fn add_task_instructions(project: String) -> Result<bool, String> {
+    add_claude_instructions(&project_dir(project)?)
+}
 
 fn project_dir(project: String) -> Result<PathBuf, String> {
     let dir = crate::resolve_local_path(project)?;
@@ -1152,6 +1205,19 @@ mod tests {
             ..Task::default()
         };
         assert_eq!(file_name(&task), "k3f9-ecrire-l-aide-ca-marche.md");
+    }
+
+    #[test]
+    fn claude_instructions_are_appended_once() {
+        let dir = tempfile::tempdir().unwrap();
+        fs::write(dir.path().join(CLAUDE_FILE), "# Projet\n\nRègles.\n").unwrap();
+
+        assert!(add_claude_instructions(dir.path()).unwrap());
+        assert!(!add_claude_instructions(dir.path()).unwrap());
+
+        let text = fs::read_to_string(dir.path().join(CLAUDE_FILE)).unwrap();
+        assert!(text.starts_with("# Projet\n\nRègles.\n\n## Tâches (Matrix)"));
+        assert_eq!(text.matches(CLAUDE_HEADING).count(), 1);
     }
 
     #[test]

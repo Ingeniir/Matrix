@@ -97,6 +97,7 @@ pub fn run() {
             tasks::restore_task,
             tasks::watch_tasks,
             tasks::unwatch_tasks,
+            tasks::add_task_instructions,
             workspace::get_workspaces,
             workspace::add_workspace,
             workspace::remove_workspace,
