@@ -3,12 +3,14 @@ use serde::Serialize;
 use std::collections::HashMap;
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 use tauri::{State, ipc::Channel};
 
 struct Session {
     child: Box<dyn Child + Send + Sync>,
-    input: Box<dyn Write + Send>,
+    // Verrou propre à l'entrée : une écriture bloquée (PowerShell occupé) ne retient pas
+    // le verrou global, les autres onglets et la fermeture restent possibles.
+    input: Arc<Mutex<Box<dyn Write + Send>>>,
     master: Box<dyn MasterPty + Send>,
 }
 
@@ -218,7 +220,7 @@ pub fn start_terminal(
             id,
             Session {
                 child,
-                input,
+                input: Arc::new(Mutex::new(input)),
                 master: pair.master,
             },
         );
@@ -245,18 +247,33 @@ pub fn start_terminal(
     Ok(id)
 }
 
+/// Hors du thread principal : un tube plein (collage énorme, PowerShell occupé) bloquerait la fenêtre.
 #[tauri::command]
-pub fn write_terminal(
+pub async fn write_terminal(
     state: State<'_, TerminalState>,
     id: u32,
     data: String,
 ) -> Result<(), String> {
-    let mut sessions = state.0.lock().map_err(|e| e.to_string())?;
-    let s = sessions.open.get_mut(&id).ok_or("Ce terminal est fermé.")?;
-    s.input
-        .write_all(data.as_bytes())
-        .and_then(|_| s.input.flush())
-        .map_err(|e| e.to_string())
+    let input = state
+        .0
+        .lock()
+        .map_err(|e| e.to_string())?
+        .open
+        .get(&id)
+        .ok_or("Ce terminal est fermé.")?
+        .input
+        .clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let mut input = input
+            .lock()
+            .map_err(|_| "Ce terminal est fermé.".to_string())?;
+        input
+            .write_all(data.as_bytes())
+            .and_then(|_| input.flush())
+            .map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| format!("Écriture dans le terminal interrompue : {e}"))?
 }
 
 #[tauri::command]
@@ -276,11 +293,13 @@ pub fn resize_terminal(
 }
 
 #[tauri::command]
-pub fn close_terminal(state: State<'_, TerminalState>, id: u32) -> Result<(), String> {
+pub async fn close_terminal(state: State<'_, TerminalState>, id: u32) -> Result<(), String> {
     let session = state.0.lock().map_err(|e| e.to_string())?.open.remove(&id);
-    // Arrêt de PowerShell (Drop) hors du verrou : les autres onglets restent fluides.
-    drop(session);
-    Ok(())
+    // Arrêt de PowerShell (Drop : kill, wait, ClosePseudoConsole) hors du verrou et du
+    // thread principal : il peut attendre que la console se vide.
+    tauri::async_runtime::spawn_blocking(move || drop(session))
+        .await
+        .map_err(|e| format!("Fermeture du terminal interrompue : {e}"))
 }
 
 #[cfg(test)]
