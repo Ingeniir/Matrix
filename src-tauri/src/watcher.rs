@@ -17,13 +17,41 @@ pub(crate) fn watch(
     path: &Path,
     notify: impl Fn() -> bool + Send + 'static,
 ) -> Result<RecommendedWatcher, String> {
-    let error = |e: notify::Error| format!("Impossible de surveiller le dossier : {e}");
     let repo_root = crate::git::work_root(path).map(PathBuf::from);
     let (root, mode) = match &repo_root {
         Some(root) => (root.clone(), RecursiveMode::Recursive),
         None => (path.to_path_buf(), RecursiveMode::NonRecursive),
     };
+    let repo = repo_root.and_then(|root| Repository::open(root).ok());
+    start(
+        &root,
+        mode,
+        move |event| matters(repo.as_ref(), event),
+        notify,
+    )
+}
 
+/// Surveille `dir` et ses sous-dossiers, sans filtre Git : le dossier `.matrix` des tâches,
+/// dont les tâches privées sont justement ignorées par Git.
+pub(crate) fn watch_tree(
+    dir: &Path,
+    notify: impl Fn() -> bool + Send + 'static,
+) -> Result<RecommendedWatcher, String> {
+    start(
+        dir,
+        RecursiveMode::Recursive,
+        |event| !matches!(event.kind, EventKind::Access(_)),
+        notify,
+    )
+}
+
+fn start(
+    root: &Path,
+    mode: RecursiveMode,
+    matters: impl Fn(&Event) -> bool + Send + 'static,
+    notify: impl Fn() -> bool + Send + 'static,
+) -> Result<RecommendedWatcher, String> {
+    let error = |e: notify::Error| format!("Impossible de surveiller le dossier : {e}");
     let (tx, rx) = mpsc::channel::<Event>();
     let mut watcher = notify::recommended_watcher(move |result: notify::Result<Event>| {
         if let Ok(event) = result {
@@ -31,13 +59,12 @@ pub(crate) fn watch(
         }
     })
     .map_err(error)?;
-    watcher.watch(&root, mode).map_err(error)?;
+    watcher.watch(root, mode).map_err(error)?;
 
     // Le fil s'arrête quand le watcher est lâché (son émetteur `tx` disparaît).
     std::thread::spawn(move || {
-        let repo = repo_root.and_then(|root| Repository::open(root).ok());
         while let Ok(event) = rx.recv() {
-            if !matters(repo.as_ref(), &event) {
+            if !matters(&event) {
                 continue;
             }
             let start = Instant::now();
