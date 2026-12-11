@@ -10,6 +10,7 @@ export const SHORTCUT_CATEGORIES = [
   { id: 'terminal', label: 'Terminal' },
   { id: 'view', label: 'Affichage' },
   { id: 'editor', label: 'Éditeur' },
+  { id: 'tasks', label: 'Gestionnaire de tâches (dans le modal)' },
 ] as const;
 
 /** Raccourcis de l'application, par section. */
@@ -46,6 +47,29 @@ export const SHORTCUTS = [
   { id: 'triggerCompletion', category: 'editor', label: 'Proposer la complétion', fallback: 'Ctrl+Space' },
   { id: 'scopedCommand', category: 'editor', label: 'Ouvrir le terminal express (projet du fichier)', fallback: 'Ctrl+M' },
   { id: 'toggleExplorerFocus', category: 'view', label: "Aller à l'explorateur / revenir", fallback: 'Ctrl+Shift+E' },
+  // Pas Ctrl+Shift+T (rouvrir un onglet), et jamais converti en Cmd+Shift+Q (ferme la session macOS).
+  { id: 'openTasks', category: 'general', label: 'Ouvrir le gestionnaire de tâches', fallback: 'Ctrl+Shift+Q' },
+  // Portée du modal des tâches : actives seulement quand il est ouvert, sans effet ailleurs.
+  { id: 'taskDown', category: 'tasks', label: 'Tâche suivante', fallback: 'ArrowDown' },
+  { id: 'taskDownAlt', category: 'tasks', label: 'Tâche suivante (bis)', fallback: 'J' },
+  { id: 'taskUp', category: 'tasks', label: 'Tâche précédente', fallback: 'ArrowUp' },
+  { id: 'taskUpAlt', category: 'tasks', label: 'Tâche précédente (bis)', fallback: 'K' },
+  { id: 'taskNew', category: 'tasks', label: 'Nouvelle tâche (saisie rapide)', fallback: 'N' },
+  { id: 'taskEdit', category: 'tasks', label: 'Modifier la tâche', fallback: 'Enter' },
+  { id: 'taskEditAlt', category: 'tasks', label: 'Modifier la tâche (bis)', fallback: 'E' },
+  { id: 'taskToggle', category: 'tasks', label: 'Basculer à faire / terminée', fallback: 'Space' },
+  { id: 'taskHigh', category: 'tasks', label: 'Priorité haute', fallback: '1' },
+  { id: 'taskMedium', category: 'tasks', label: 'Priorité moyenne', fallback: '2' },
+  { id: 'taskLow', category: 'tasks', label: 'Priorité basse', fallback: '3' },
+  { id: 'taskVisibility', category: 'tasks', label: 'Basculer privée / partagée', fallback: 'P' },
+  { id: 'taskVisibilityFilter', category: 'tasks', label: 'Filtre de visibilité suivant', fallback: 'V' },
+  { id: 'taskStatusFilter', category: 'tasks', label: 'Filtre de statut suivant', fallback: 'S' },
+  { id: 'taskSearch', category: 'tasks', label: 'Rechercher', fallback: '/' },
+  { id: 'taskArchive', category: 'tasks', label: 'Archiver / désarchiver', fallback: 'A' },
+  { id: 'taskDelete', category: 'tasks', label: 'Supprimer', fallback: 'D' },
+  { id: 'taskUndo', category: 'tasks', label: 'Annuler la dernière action', fallback: 'U' },
+  { id: 'taskClaude', category: 'tasks', label: 'Envoyer la tâche à Claude', fallback: 'C' },
+  { id: 'taskProject', category: 'tasks', label: 'Changer de projet', fallback: 'Tab' },
 ] as const;
 
 export type ShortcutId = (typeof SHORTCUTS)[number]['id'];
@@ -116,8 +140,31 @@ export function useShortcut(id: ShortcutId) {
   return [value, set] as const;
 }
 
+/**
+ * Portée d'un raccourci : deux actions d'une même portée ne partagent pas une combinaison ;
+ * d'une portée à l'autre, si (N du modal des tâches n'empêche pas Ctrl+N ailleurs).
+ */
+export function scopeOf(id: ShortcutId): 'app' | 'tasks' {
+  return SHORTCUTS.find(shortcut => shortcut.id === id)?.category === 'tasks' ? 'tasks' : 'app';
+}
+
+/** Raccourci de la même portée qui utilise déjà `combo`, s'il y en a un. */
+export function conflictOf(map: Record<ShortcutId, string>, id: ShortcutId, combo: string) {
+  return SHORTCUTS.find(other => other.id !== id && scopeOf(other.id) === scopeOf(id) && map[other.id] === combo);
+}
+
 /** Attribut posé sur le champ qui enregistre un raccourci : ses frappes ne déclenchent rien. */
 export const RECORDING_ATTRIBUTE = 'data-recording-shortcut';
+
+/**
+ * Attribut d'un modal qui prend tout le clavier (gestionnaire de tâches) : tant qu'il est
+ * affiché, aucun raccourci de l'application ne part et le terminal ne reçoit rien.
+ */
+export const EXCLUSIVE_KEYBOARD_ATTRIBUTE = 'data-exclusive-keyboard';
+
+export function exclusiveKeyboard(): boolean {
+  return document.querySelector(`[${EXCLUSIVE_KEYBOARD_ATTRIBUTE}]`) !== null;
+}
 
 const COMMAND_EVENT = 'matrix-command';
 
@@ -144,6 +191,7 @@ export function useShortcutAction(id: ShortcutId, action: () => void, when?: () 
     if (!shortcut) return;
     function onKeyDown(event: KeyboardEvent) {
       if (event.target instanceof Element && event.target.closest(`[${RECORDING_ATTRIBUTE}]`)) return;
+      if (exclusiveKeyboard()) return;
       if (shortcutFromEvent(event) !== shortcut) return;
       if (latestWhen.current && !latestWhen.current()) return;
       event.preventDefault();

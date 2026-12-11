@@ -10,7 +10,8 @@ import { SHORTCUTS, SHORTCUT_CATEGORIES, useShortcutMap, type ShortcutId } from 
 // action pour l'instant, et la palette elle-même.
 const EXCLUDED = new Set<ShortcutId>(['commandPalette', 'findInFiles', 'undo', 'redo', 'saveFile', 'triggerCompletion']);
 
-const COMMANDS = SHORTCUTS.filter(command => !EXCLUDED.has(command.id)).map(command => ({
+// Les touches du modal des tâches n'ont de sens que dans le modal.
+const COMMANDS = SHORTCUTS.filter(command => !EXCLUDED.has(command.id) && command.category !== 'tasks').map(command => ({
   ...command,
   section: SHORTCUT_CATEGORIES.find(category => category.id === command.category)?.label ?? '',
 }));

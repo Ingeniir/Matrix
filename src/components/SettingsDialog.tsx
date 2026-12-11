@@ -54,7 +54,7 @@ import {
 import { readBackgroundImage, setBackgroundImage } from '../utils/backgroundImage';
 import { DEFAULT_EDITOR_THEME, EDITOR_THEMES, EDITOR_THEME_KEYS } from '../utils/editorThemes';
 import { applyMica, readMica } from '../utils/mica';
-import { RECORDING_ATTRIBUTE, SHORTCUTS, SHORTCUT_CATEGORIES, shortcutFromEvent, useShortcut, type ShortcutId } from '../utils/shortcuts';
+import { RECORDING_ATTRIBUTE, SHORTCUTS, SHORTCUT_CATEGORIES, conflictOf, shortcutFromEvent, useShortcut, useShortcutMap, type ShortcutId } from '../utils/shortcuts';
 import {
   BUILTIN_THEMES,
   CUSTOM_THEMES,
@@ -1627,7 +1627,9 @@ function ShortcutsSetting() {
 
 function ShortcutRow({ id, label }: { id: ShortcutId; label: string }) {
   const [shortcut, setShortcut] = useShortcut(id);
+  const shortcuts = useShortcutMap();
   const [recording, setRecording] = useState(false);
+  const [conflict, setConflict] = useState<string | null>(null);
 
   // Enregistrement : la prochaine combinaison complète remplace le raccourci, Échap annule.
   // stopPropagation : Échap ne ferme pas le modal, et rien d'autre ne reçoit la frappe.
@@ -1641,13 +1643,19 @@ function ShortcutRow({ id, label }: { id: ShortcutId; label: string }) {
     }
     const next = shortcutFromEvent(event);
     if (!next) return; // touche de modification seule : on attend la suite
-    setShortcut(next);
+    // Même portée (application, ou modal des tâches) : une combinaison, une seule action.
+    const taken = conflictOf(shortcuts, id, next);
+    setConflict(taken ? `${next} sert déjà à « ${taken.label} ».` : null);
+    if (!taken) setShortcut(next);
     setRecording(false);
   }
 
   return (
     <li className="group flex items-center justify-between gap-4 rounded-md px-2 py-1.5 hover:bg-slate-800/60">
-      <span id={`shortcut-${id}`} className="text-slate-200">{label}</span>
+      <span className="flex flex-col">
+        <span id={`shortcut-${id}`} className="text-slate-200">{label}</span>
+        {conflict && <span role="alert" className="text-xs text-red-300">{conflict}</span>}
+      </span>
       <span className="flex shrink-0 items-center gap-1">
         <button
           type="button"
