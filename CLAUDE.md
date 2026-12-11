@@ -68,6 +68,8 @@ src-tauri/src/
   scoped.rs     Terminal express (Ctrl+M) : commande PowerShell ponctuelle (-NoProfile) lancée dans le projet du fichier, `cd` bornés au dépôt
   editor.rs     read_text_file / save_text_file (limite 2 Mio, UTF-8, sans octet nul, écriture atomique)
   updater.rs    Mise à jour depuis la dernière release GitHub (latest.json signé), proposée par un toast au lancement
+  tasks.rs      Tâches du projet : un .md par tâche (en-tête YAML) dans .matrix/tasks (partagées) ou .matrix/private (.gitignore « * »), archive/ dans chacun ; visibilité = dossier ; id aléatoire base36 ; écriture atomique + contrôle de révision ; fichier invalide ou id en double = ⚠️
+  workspace.rs  Workspaces (app_config_dir/workspaces.json) : projets = sous-dossiers directs (cachés, node_modules, target, dist ignorés), marqueurs .git et .projet (nom, icône, ignore)
 src-tauri/tests/powershell_pty.rs   test d'intégration PTY (Windows)
 
 src/
@@ -88,6 +90,7 @@ src/
   components/TerminalView.tsx     Un xterm + une session PowerShell par volet d'onglet (thème, copier/coller, signal CWD)
   components/GitBranchMenu.tsx    Nom de la branche (en-tête du panneau Git) : popover des branches locales, changement et « Nouvelle branche »
   components/ExplorerSidebar.tsx  Arborescence repliable, rechargée à chaque révision
+  components/TaskModal.tsx        Gestionnaire de tâches (Ctrl+Shift+Q) : modes navigation / saisie / recherche / projets / workspaces, prend tout le clavier (EXCLUSIVE_KEYBOARD_ATTRIBUTE), annulation (u), saisie rapide (utils/quickAdd.ts : « titre !high #tag @private »), « Envoyer à Claude » (c)
   components/ScopedCommandModal.tsx  Terminal express : invite, historique, sortie ligne à ligne (événements scoped://output et scoped://exit)
   components/NewPathFileModal.tsx    Création par chemin (Ctrl+N) : champ ouvert sur le cwd, suggestions du dossier tapé (list_project_entries), Tab complète ; nom sans point = dossier (Maj+Entrée : fichier), dossiers parents manquants créés (create_project_path)
   components/FilePreview.tsx      Éditeur CodeMirror, sauvegarde auto (1 s) + Ctrl+S
@@ -145,6 +148,18 @@ src/
 | `scoped_run` | `runId, filePath, cwd, command` | `()` (sortie par événements `scoped://output` `{ runId, stream, line }` puis `scoped://exit` `{ runId, code, cwd, cancelled }`) |
 | `scoped_cancel` | `runId` | `()` (tue l'arbre de processus) |
 | `search_project_entries` | `root, query` | `{ hits: { name, path, isDir }[], truncated }` (async, thread dédié) |
+| `list_tasks` | `project, status: 'todo' \| 'all' \| 'archived', visibility: 'shared' \| 'private' \| null` | `Task[]` (triées : statut, priorité, plus ancienne d'abord ; async) |
+| `create_task` | `project, task: { title, priority, visibility, tags, body }` | `Task` |
+| `update_task` | `project, id, revision, patch` | `Task` (refus si le fichier a changé depuis `revision` ; visibilité/archivage déplacent le fichier) |
+| `delete_task` | `project, id` | `{ file, text \| null }` (de quoi annuler) |
+| `restore_task` | `project, file, text` | `()` (seulement dans un dossier de tâches, sans écraser) |
+| `watch_tasks` / `unwatch_tasks` | `project, onChange: Channel<()>` / — | `()` (rafale de changements dans `.matrix`) |
+| `add_task_instructions` | `project` | `bool` (ajoute la convention des tâches au CLAUDE.md du projet ; false si déjà là) |
+| `get_workspaces` | — | `{ workspaces: { name, path, lastProject }[], activeWorkspace, ignored }` |
+| `add_workspace` | `path, create` | config (crée le dossier si `create` ; devient actif) |
+| `remove_workspace` / `set_active_workspace` | `path` | config (retirer ne supprime pas le dossier) |
+| `set_last_project` | `project` | config (dernier projet du workspace actif) |
+| `list_workspace_projects` | `path` | `{ name, path, git, icon }[]` (async) |
 
 Toute nouvelle commande : déclarée dans `generate_handler!` de `lib.rs`, arguments en camelCase côté TS,
 erreurs `Result<T, String>` avec un **message en français lisible par l'utilisateur**.

@@ -7,6 +7,7 @@ import { joinPath } from './components/ExplorerSidebar';
 import ExplorerTabs from './components/ExplorerTabs';
 import FilePreview from './components/FilePreview';
 import ScopedCommandModal from './components/ScopedCommandModal';
+import TaskModal from './components/TaskModal';
 import TerminalView from './components/TerminalView';
 import WorkspaceTabs, { paneOf, panesOf, type TerminalPane, type WorkspaceTab } from './components/WorkspaceTabs';
 import { CloseFilesContext, OpenDiffContext, OpenFileContext } from './context/openFileContext';
@@ -14,7 +15,8 @@ import DiffView from './components/DiffView';
 import type { Finder } from './types/find';
 import { AppToaster, notify } from './ui/Toaster';
 import { CONFIRM_KILL, HIDE_HIDDEN_FILES, PANEL_OPACITIES, PANEL_OPACITY, useBooleanSetting, useChoiceSetting } from './utils/settings';
-import { useShortcutAction } from './utils/shortcuts';
+import { exclusiveKeyboard, useShortcutAction } from './utils/shortcuts';
+import type { Task } from './types/tasks';
 import { useActiveTheme, useApplyTheme } from './utils/theme';
 import { ZOOM_STEP, applyZoom, readZoom } from './utils/zoom';
 
@@ -165,6 +167,21 @@ export default function App() {
 
   // Écriture vers le PowerShell de chaque onglet terminal, enregistrée par TerminalView.
   const terminalInputs = useRef(new Map<number, (data: string) => void>());
+  // Commande à taper au premier prompt d'un nouveau volet (profil chargé), par clé de volet.
+  const pendingCommands = useRef(new Map<number, string>());
+
+  // Gestionnaire de tâches (Ctrl+Shift+Q ou bouton de la barre d'onglets).
+  const [tasksOpen, setTasksOpen] = useState(false);
+  useShortcutAction('openTasks', () => setTasksOpen(true));
+
+  // « Envoyer à Claude » : nouveau terminal dans le projet, qui lance claude sur la tâche.
+  // Guillemets doubles PowerShell : ` " et $ sont échappés par un accent grave.
+  function sendTaskToClaude(project: string, task: Task) {
+    const prompt = `Réalise la tâche ${task.id} (${task.file}). Passe-la en done quand c'est fini.`;
+    const tab = newTerminalTab(project);
+    pendingCommands.current.set(tab.key, `claude "${prompt.replace(/[`"$]/g, '`$&')}"\r`);
+    addTab(tab);
+  }
   // Recherche par volet de terminal (clé du volet) et par fichier (clé de l'onglet) ;
   // les clés viennent du même compteur, donc ne se chevauchent pas.
   const finders = useRef(new Map<number, Finder>());
@@ -196,9 +213,9 @@ export default function App() {
   // Nouveau terminal à droite des onglets, comme « + » › Terminal.
   const addTerminal = () => addTab(newTerminalTab());
 
-  function newTerminalTab(): WorkspaceTab {
+  function newTerminalTab(cwd: string | null = null): WorkspaceTab {
     const key = nextKey.current++;
-    return { kind: 'terminal', key, columns: [{ panes: [{ key, cwd: null, exited: false }] }], focus: key };
+    return { kind: 'terminal', key, columns: [{ panes: [{ key, cwd, exited: false }] }], focus: key };
   }
 
   // Nouveau volet à droite (nouvelle colonne) ou en bas (même colonne) du volet actif,
@@ -438,7 +455,7 @@ export default function App() {
   // Ctrl+Tab, en capture pour passer avant xterm et CodeMirror. Ctrl+W : raccourci `closeTab`.
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
-      if (!event.ctrlKey || event.altKey) return;
+      if (!event.ctrlKey || event.altKey || exclusiveKeyboard()) return;
       const index = tabs.findIndex(tab => tab.key === activeKey);
 
       if (event.key === 'Tab' && tabs.length > 0) {
@@ -514,6 +531,11 @@ export default function App() {
                       focused={pane.key === tab.focus}
                       startCwd={pane.cwd}
                       onCwd={path => {
+                        const command = pendingCommands.current.get(pane.key);
+                        if (command) {
+                          pendingCommands.current.delete(pane.key);
+                          terminalInputs.current.get(pane.key)?.(command);
+                        }
                         updatePane(tab.key, pane.key, { cwd: path, agent: undefined });
                         if (path) localStorage.setItem(LAST_CWD, path);
                         setRevision(value => value + 1);
@@ -563,6 +585,7 @@ export default function App() {
       <BottomBar path={activeTab?.kind === 'editor' ? activeTab.path : followedPane?.exited ? null : cwd} revision={revision} onNavigate={navigateTo} context={activeTab?.kind === 'editor' ? 'editor' : activeTab ? 'terminal' : null} />
 
       <ScopedCommandModal open={scopedOpen} filePath={scopedFile} onClose={() => setScopedOpen(false)} />
+      {tasksOpen && <TaskModal cwd={cwd} onClose={() => setTasksOpen(false)} onSendToClaude={sendTaskToClaude} />}
       <AppToaster />
     </main>
   );
