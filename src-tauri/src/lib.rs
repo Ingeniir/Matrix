@@ -4,6 +4,7 @@ mod formatter;
 mod git;
 mod lsp;
 mod scoped;
+mod tasks;
 mod terminal;
 mod updater;
 mod watcher;
@@ -24,6 +25,7 @@ pub fn run() {
         .manage(lsp::LanguageServerState::default())
         .manage(DirectoryWatch::default())
         .manage(scoped::ScopedState::default())
+        .manage(tasks::TaskWatch::default())
         .on_window_event(|window, event| {
             if window.label() == "main" && matches!(event, tauri::WindowEvent::Destroyed) {
                 window.state::<terminal::TerminalState>().close();
@@ -87,6 +89,13 @@ pub fn run() {
             scoped::scoped_context,
             scoped::scoped_run,
             scoped::scoped_cancel,
+            tasks::list_tasks,
+            tasks::create_task,
+            tasks::update_task,
+            tasks::delete_task,
+            tasks::restore_task,
+            tasks::watch_tasks,
+            tasks::unwatch_tasks,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
