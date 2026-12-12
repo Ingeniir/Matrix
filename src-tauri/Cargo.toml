@@ -1,6 +1,6 @@
 [package]
 name = "matrix"
-version = "1.3.0"
+version = "1.4.0"
 description = "Terminal, explorateur et éditeur de code pour développeurs"
 authors = ["Ingeniir"]
 edition = "2024"
