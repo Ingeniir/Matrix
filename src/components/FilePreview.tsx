@@ -34,6 +34,20 @@ import {
   useTextSetting,
 } from '../utils/settings';
 
+import MarkdownPreview from './MarkdownPreview';
+
+/** Modes d'affichage d'un fichier. Nouveau mode : l'ajouter ici et le rendre dans FilePreview. */
+type EditorMode = 'code' | 'preview';
+const MARKDOWN_MODES: readonly { id: EditorMode; label: string }[] = [
+  { id: 'code', label: 'Code' },
+  { id: 'preview', label: 'Visualiser' },
+];
+
+/** Modes proposés selon le langage (nom de @codemirror/language-data) ; un seul mode = pas de switch. */
+function editorModesFor(language: string | undefined): readonly { id: EditorMode; label: string }[] {
+  return language === 'Markdown' ? MARKDOWN_MODES : [];
+}
+
 // Police du terminal. Posée dans le thème CodeMirror (et non en CSS externe) avec une
 // hauteur de ligne entière : l'éditeur la mesure, numéros et lignes restent alignés.
 export const EDITOR_FONT = '"JetBrainsMono Nerd Font Mono", "JetBrainsMono Nerd Font", "CaskaydiaMono Nerd Font Mono", Consolas, monospace';
@@ -290,7 +304,20 @@ export default function FilePreview({ path, active, revision, onDirtyChange, onC
 
   const [cursor, setCursor] = useState({ line: 1, column: 1 });
   const description = useMemo(() => findLanguage(path), [path]);
+
   const [language, setLanguage] = useState<Extension | null>(null);
+
+  // Modes proposés pour ce fichier ; le raccourci nextEditorMode passe au suivant.
+  const modes = editorModesFor(description?.name);
+  const [mode, setMode] = useState<EditorMode>('code');
+  const showPreview = mode === 'preview';
+  // Changement au clavier : l'élément focalisé vient d'être masqué, on focalise le nouveau mode.
+  const focusAfterModeChange = useRef(false);
+  useEffect(() => {
+    if (!focusAfterModeChange.current) return;
+    focusAfterModeChange.current = false;
+    if (mode === 'code') view.current?.focus();
+  }, [mode]);
 
   useEffect(() => {
     let active = true;
@@ -368,6 +395,7 @@ export default function FilePreview({ path, active, revision, onDirtyChange, onC
   const [undoKey] = useShortcut('undo');
   const [redoKey] = useShortcut('redo');
   const [saveKey] = useShortcut('saveFile');
+  const [modeKey] = useShortcut('nextEditorMode');
   const [completionKey] = useShortcut('triggerCompletion');
   const shortcuts = useMemo(
     () => editorShortcuts([[undoKey, undo], [redoKey, redo], [completionKey, startCompletion]]),
@@ -535,6 +563,13 @@ export default function FilePreview({ path, active, revision, onDirtyChange, onC
         event.preventDefault();
         event.stopPropagation();
         if (!event.repeat) void save(true);
+      } else if (modeKey && modes.length > 1 && shortcutFromEvent(event) === modeKey) {
+        event.preventDefault();
+        event.stopPropagation();
+        if (event.repeat) return;
+        const next = modes[(modes.findIndex(m => m.id === mode) + 1) % modes.length];
+        focusAfterModeChange.current = true;
+        setMode(next.id);
       }
     }}>
       {missing && (
@@ -593,7 +628,25 @@ export default function FilePreview({ path, active, revision, onDirtyChange, onC
       {preview.status === 'loading' && <p className="p-3">Lecture…</p>}
       {preview.status === 'error' && <p role="alert" className="p-3">{preview.message}</p>}
       {preview.status === 'ready' && (
-        <div className="min-h-0 min-w-0 flex-1 overflow-hidden p-3">
+        <div className="relative min-h-0 min-w-0 flex-1 overflow-hidden p-3">
+          {modes.length > 1 && (
+            <div role="group" aria-label="Mode d'affichage" className="absolute top-4 right-5 z-10 flex overflow-hidden rounded border border-slate-700 bg-slate-900 text-xs">
+              {modes.map(({ id, label }) => (
+                <button
+                  key={id}
+                  type="button"
+                  aria-pressed={mode === id}
+                  title={modeKey ? `${label} (${modeKey})` : label}
+                  onClick={() => setMode(id)}
+                  className={mode === id ? 'bg-sky-700 px-2 py-0.5 text-white' : 'px-2 py-0.5 text-slate-300 hover:bg-slate-800'}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          )}
+          {showPreview && <MarkdownPreview text={draft ?? original} />}
+          {/* Masqué mais monté : historique d'annulation, curseur et vue (recherche, formatage) conservés. */}
           <CodeMirror
             value={draft ?? original}
             onChange={value => {
@@ -613,7 +666,7 @@ export default function FilePreview({ path, active, revision, onDirtyChange, onC
             height="100%"
             // Thème par défaut sur le fond de la sidebar (`!` : les styles CodeMirror, hors layer,
             // priment sur Tailwind) ; les autres gardent leur propre fond.
-            className={editorTheme.key === DEFAULT_EDITOR_THEME
+            className={showPreview ? 'hidden' : editorTheme.key === DEFAULT_EDITOR_THEME
               ? 'h-full [&_.cm-editor]:bg-(--matrix-panel)! [&_.cm-gutters]:bg-(--matrix-panel)! [&_.cm-activeLineGutter]:bg-[#6699ff0b]! [&_.cm-panels]:bg-(--matrix-panel)! [&_.cm-panels]:border-slate-700!'
               : 'h-full'}
           />

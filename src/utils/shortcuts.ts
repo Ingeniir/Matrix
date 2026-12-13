@@ -45,6 +45,8 @@ export const SHORTCUTS = [
   { id: 'saveFile', category: 'editor', label: 'Enregistrer le fichier', fallback: 'Ctrl+S' },
   { id: 'find', category: 'editor', label: 'Rechercher (éditeur et terminal)', fallback: 'Ctrl+F' },
   { id: 'triggerCompletion', category: 'editor', label: 'Proposer la complétion', fallback: 'Ctrl+Space' },
+  // Ctrl+Shift+P est pris par « Rechercher dans les fichiers ».
+  { id: 'nextEditorMode', category: 'editor', label: "Changer le mode de l'éditeur (Code / Visualiser…)", fallback: 'Ctrl+Shift+V' },
   { id: 'scopedCommand', category: 'editor', label: 'Ouvrir le terminal express (projet du fichier)', fallback: 'Ctrl+M' },
   { id: 'toggleExplorerFocus', category: 'view', label: "Aller à l'explorateur / revenir", fallback: 'Ctrl+Shift+E' },
   // Pas Ctrl+Shift+T (rouvrir un onglet), et jamais converti en Cmd+Shift+Q (ferme la session macOS).
