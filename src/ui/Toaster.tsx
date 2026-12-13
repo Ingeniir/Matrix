@@ -1,6 +1,12 @@
-import { Icon } from '@iconify/react';
-import { useState } from 'react';
+import { Icon as IconifyIcon } from '@iconify/react';
+import { memo, useState } from 'react';
 import toast, { Toaster } from 'react-hot-toast';
+
+// Iconify recrée le SVG (objet Trusted Types neuf) à chaque rendu, donc React réécrit son
+// innerHTML. Or react-hot-toast remesure le toast à chaque mutation de son contenu puis le
+// re-rend : boucle sans fin de reflows forcés, qui gèle l'app quand l'éditeur est monté.
+// Mémoïsée, l'icône n'est rendue qu'une fois et la boucle s'arrête.
+const Icon = memo(IconifyIcon);
 
 type Kind = 'success' | 'error' | 'info';
 
