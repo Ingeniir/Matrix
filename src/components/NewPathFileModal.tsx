@@ -1,4 +1,3 @@
-import { Icon } from '@iconify/react';
 import { invoke } from '@tauri-apps/api/core';
 import { useEffect, useState } from 'react';
 
@@ -84,7 +83,7 @@ export default function NewPathFileModal({ cwd, onCreate, onClose }: NewPathFile
       <form onSubmit={event => { event.preventDefault(); void submit(); }}>
         <h2 id="new-path-file-title" className="sr-only">Créer un fichier</h2>
         <label className="flex items-center gap-2 rounded border border-slate-600 bg-slate-900 px-2 focus-within:border-sky-500">
-          <ExplorerIcon name={value.split("\\").pop()} isDir={isDir} />
+          <ExplorerIcon name={value.split('\\').pop() ?? ''} isDir={isDir} />
           <input
             autoFocus
             value={value}
