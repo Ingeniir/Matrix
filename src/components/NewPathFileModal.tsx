@@ -84,9 +84,7 @@ export default function NewPathFileModal({ cwd, onCreate, onClose }: NewPathFile
       <form onSubmit={event => { event.preventDefault(); void submit(); }}>
         <h2 id="new-path-file-title" className="sr-only">Créer un fichier</h2>
         <label className="flex items-center gap-2 rounded border border-slate-600 bg-slate-900 px-2 focus-within:border-sky-500">
-          {isDir
-            ? <Icon icon="hugeicons:folder-add" aria-hidden="true" className="size-4 shrink-0 text-sky-400" />
-            : <Icon icon="hugeicons:file-add" aria-hidden="true" className="size-4 shrink-0 text-sky-400" />}
+          <ExplorerIcon name={value.split("\\").pop()} isDir={isDir} />
           <input
             autoFocus
             value={value}
