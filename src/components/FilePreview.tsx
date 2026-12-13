@@ -292,6 +292,10 @@ export default function FilePreview({ path, active, revision, onDirtyChange, onC
   const description = useMemo(() => findLanguage(path), [path]);
   const [language, setLanguage] = useState<Extension | null>(null);
 
+  const isMarkdown = description?.name === 'Markdown';
+  // Rendu Markdown pas encore branché : seul le choix est mémorisé.
+  const [markdownView, setMarkdownView] = useState<'code' | 'preview'>('code');
+
   useEffect(() => {
     let active = true;
     // Échec de chargement : on garde le texte brut, l'édition reste possible.
@@ -593,7 +597,22 @@ export default function FilePreview({ path, active, revision, onDirtyChange, onC
       {preview.status === 'loading' && <p className="p-3">Lecture…</p>}
       {preview.status === 'error' && <p role="alert" className="p-3">{preview.message}</p>}
       {preview.status === 'ready' && (
-        <div className="min-h-0 min-w-0 flex-1 overflow-hidden p-3">
+        <div className="relative min-h-0 min-w-0 flex-1 overflow-hidden p-3">
+          {isMarkdown && (
+            <div role="group" aria-label="Mode d'affichage" className="absolute top-4 right-5 z-10 flex overflow-hidden rounded border border-slate-700 bg-slate-900 text-xs">
+              {(['code', 'preview'] as const).map(mode => (
+                <button
+                  key={mode}
+                  type="button"
+                  aria-pressed={markdownView === mode}
+                  onClick={() => setMarkdownView(mode)}
+                  className={markdownView === mode ? 'bg-sky-700 px-2 py-0.5 text-white' : 'px-2 py-0.5 text-slate-300 hover:bg-slate-800'}
+                >
+                  {mode === 'code' ? 'Code' : 'Visualiser'}
+                </button>
+              ))}
+            </div>
+          )}
           <CodeMirror
             value={draft ?? original}
             onChange={value => {
