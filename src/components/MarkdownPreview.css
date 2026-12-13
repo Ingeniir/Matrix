@@ -1,0 +1,90 @@
+.markdown-preview {
+  max-width: 100%;
+  color: #cbd5e1;                    /* slate-300 */
+  font-size: 15px;
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+}
+.markdown-preview > :first-child { margin-top: 0; }
+
+.markdown-preview h1, .markdown-preview h2, .markdown-preview h3,
+.markdown-preview h4, .markdown-preview h5, .markdown-preview h6 {
+  color: #f1f5f9;                    /* slate-100 */
+  font-weight: 600;
+  line-height: 1.3;
+  margin: 1.6em auto 0.6em;
+  scroll-margin-top: 1rem;
+}
+.markdown-preview h1 { font-size: 1.9em; padding-bottom: 0.3em; border-bottom: 1px solid #334155; }
+.markdown-preview h2 { font-size: 1.45em; padding-bottom: 0.3em; border-bottom: 1px solid #1e293b; }
+.markdown-preview h3 { font-size: 1.2em; }
+.markdown-preview h4, .markdown-preview h5, .markdown-preview h6 { font-size: 1em; }
+.markdown-preview h6 { color: #94a3b8; }
+
+.markdown-preview p, .markdown-preview ul, .markdown-preview ol,
+.markdown-preview blockquote, .markdown-preview pre, .markdown-preview table,
+.markdown-preview details { margin-block: 1em; }
+
+.markdown-preview ul, .markdown-preview ol { padding-left: 1.6em; }
+.markdown-preview ul { list-style: disc; }
+.markdown-preview ol { list-style: decimal; }
+.markdown-preview li + li { margin-top: 0.25em; }
+.markdown-preview li > ul, .markdown-preview li > ol { margin: 0.25em 0 0; }
+/* Listes de tâches GFM */
+.markdown-preview li:has(> input[type="checkbox"]) { list-style: none; margin-left: -1.4em; }
+.markdown-preview input[type="checkbox"] { margin-right: 0.5em; accent-color: #38bdf8; vertical-align: -1px; }
+
+.markdown-preview a { color: #38bdf8; text-decoration: none; }  /* sky-400 */
+.markdown-preview a[href]:hover { text-decoration: underline; }
+.markdown-preview a[data-target] { cursor: help; border-bottom: 1px dotted #38bdf8; }
+
+.markdown-preview strong { color: #e2e8f0; font-weight: 600; }
+.markdown-preview mark { background: rgb(250 204 21 / 0.25); color: inherit; border-radius: 2px; }
+.markdown-preview hr { border: 0; border-top: 1px solid #334155; margin: 2em auto; }
+
+.markdown-preview blockquote {
+  padding: 0.2em 1em;
+  color: #94a3b8;
+  border-left: 3px solid #0369a1;    /* sky-700 */
+}
+
+.markdown-preview code, .markdown-preview kbd, .markdown-preview pre {
+  font-family: "JetBrainsMono Nerd Font Mono", "JetBrainsMono Nerd Font", "CaskaydiaMono Nerd Font Mono", Consolas, monospace;
+  font-size: 0.88em;
+}
+.markdown-preview :not(pre) > code {
+  background: #1b263b;
+  border-radius: 4px;
+  padding: 0.1em 0.4em;
+}
+.markdown-preview pre {
+  background: #1b263b;
+  border: 1px solid #1e293b;
+  border-radius: 6px;
+  padding: 0.9em 1em;
+  overflow-x: auto;
+  line-height: 1.5;
+}
+.markdown-preview kbd {
+  border: 1px solid #475569;
+  border-bottom-width: 2px;
+  border-radius: 4px;
+  padding: 0 0.35em;
+  background: #1e293b;
+}
+
+.markdown-preview table { border-collapse: collapse; display: block; overflow-x: auto; width: max-content; max-width: 100%; }
+.markdown-preview th, .markdown-preview td { border: 1px solid #334155; padding: 0.35em 0.8em; }
+.markdown-preview th { background: #1e293b; color: #f1f5f9; font-weight: 600; }
+.markdown-preview tr:nth-child(2n) td { background: rgb(30 41 59 / 0.35); }
+
+.markdown-preview summary { cursor: pointer; color: #e2e8f0; }
+
+.markdown-preview .md-image {
+  display: inline-block;
+  padding: 0.1em 0.5em;
+  border: 1px dashed #475569;
+  border-radius: 4px;
+  color: #94a3b8;
+  font-size: 0.9em;
+}

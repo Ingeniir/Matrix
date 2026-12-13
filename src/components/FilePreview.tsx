@@ -34,6 +34,8 @@ import {
   useTextSetting,
 } from '../utils/settings';
 
+import MarkdownPreview from './MarkdownPreview';
+
 // Police du terminal. Posée dans le thème CodeMirror (et non en CSS externe) avec une
 // hauteur de ligne entière : l'éditeur la mesure, numéros et lignes restent alignés.
 export const EDITOR_FONT = '"JetBrainsMono Nerd Font Mono", "JetBrainsMono Nerd Font", "CaskaydiaMono Nerd Font Mono", Consolas, monospace';
@@ -290,11 +292,12 @@ export default function FilePreview({ path, active, revision, onDirtyChange, onC
 
   const [cursor, setCursor] = useState({ line: 1, column: 1 });
   const description = useMemo(() => findLanguage(path), [path]);
+
   const [language, setLanguage] = useState<Extension | null>(null);
 
   const isMarkdown = description?.name === 'Markdown';
-  // Rendu Markdown pas encore branché : seul le choix est mémorisé.
   const [markdownView, setMarkdownView] = useState<'code' | 'preview'>('code');
+  const showPreview = isMarkdown && markdownView === 'preview';
 
   useEffect(() => {
     let active = true;
@@ -613,6 +616,8 @@ export default function FilePreview({ path, active, revision, onDirtyChange, onC
               ))}
             </div>
           )}
+          {showPreview && <MarkdownPreview text={draft ?? original} />}
+          {/* Masqué mais monté : historique d'annulation, curseur et vue (recherche, formatage) conservés. */}
           <CodeMirror
             value={draft ?? original}
             onChange={value => {
@@ -632,7 +637,7 @@ export default function FilePreview({ path, active, revision, onDirtyChange, onC
             height="100%"
             // Thème par défaut sur le fond de la sidebar (`!` : les styles CodeMirror, hors layer,
             // priment sur Tailwind) ; les autres gardent leur propre fond.
-            className={editorTheme.key === DEFAULT_EDITOR_THEME
+            className={showPreview ? 'hidden' : editorTheme.key === DEFAULT_EDITOR_THEME
               ? 'h-full [&_.cm-editor]:bg-(--matrix-panel)! [&_.cm-gutters]:bg-(--matrix-panel)! [&_.cm-activeLineGutter]:bg-[#6699ff0b]! [&_.cm-panels]:bg-(--matrix-panel)! [&_.cm-panels]:border-slate-700!'
               : 'h-full'}
           />

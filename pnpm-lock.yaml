@@ -71,6 +71,9 @@ importers:
       find-file-icon:
         specifier: ^1.1.0
         version: 1.1.0
+      marked:
+        specifier: 15.0.12
+        version: 15.0.12
       react:
         specifier: ^19.1.0
         version: 19.3.1
