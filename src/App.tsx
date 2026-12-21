@@ -346,6 +346,17 @@ export default function App() {
     const tab: WorkspaceTab = existing?.kind === 'editor'
       ? { ...existing, preview: false }
       : { kind: 'editor', key: nextKey.current++, path, dirty: false, preview: false };
+    placeTab(tab, index);
+  }
+
+  // Onglet glissé dans la barre : déplacé avant l'onglet n° `index`.
+  function moveTab(key: number, index: number) {
+    const tab = tabs.find(other => other.key === key);
+    if (tab) placeTab(tab, index);
+  }
+
+  /** Place `tab` (nouveau ou déjà ouvert) avant l'onglet n° `index` et l'affiche. */
+  function placeTab(tab: WorkspaceTab, index: number) {
     const others = (part: WorkspaceTab[]) => part.filter(other => other.key !== tab.key);
 
     setTabs([...others(tabs.slice(0, index)), tab, ...others(tabs.slice(index))]);
@@ -479,6 +490,7 @@ export default function App() {
         onClose={closeTab}
         onAddTerminal={addTerminal}
         onDropFile={dropFile}
+        onMoveTab={moveTab}
         cwd={cwd}
         onFind={(query, backwards, incremental) => finderOfActiveTab()?.find(query, backwards, incremental) ?? false}
         onFindDone={() => finderOfActiveTab()?.focus()}
