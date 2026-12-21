@@ -9,6 +9,7 @@ import NewPathFileModal from "./NewPathFileModal";
 import { Modal } from "../ui/Modal";
 import { FILE_DRAG_TYPE } from "../context/openFileContext";
 import { runCommand, useShortcutAction, type ShortcutId } from "../utils/shortcuts";
+import type { TabCommand } from "../utils/settings";
 
 export type TerminalAgent = 'claude' | 'codex';
 
@@ -48,6 +49,10 @@ type WorkspaceTabsProps = {
   onAddTerminal: () => void;
   /** Nouveau terminal qui lance la commande d'agent des paramètres. */
   onAddAgent: () => void;
+  /** Commandes enregistrées dans les paramètres (sous-menu « Commandes »). */
+  commands: TabCommand[];
+  /** Nouveau terminal qui lance `command`. */
+  onRunCommand: (command: string) => void;
   /** Fichier glissé depuis l'explorateur, à insérer avant l'onglet n° `index`. */
   onDropFile: (path: string, index: number) => void;
   /** Onglet glissé dans la barre, à déplacer avant l'onglet n° `index`. */
@@ -65,6 +70,7 @@ type WorkspaceTabsProps = {
 };
 
 const MENU_ID = 'new-tab-menu';
+const COMMANDS_MENU_ID = 'new-tab-commands-menu';
 /** Glisser-déposer d'un onglet dans la barre : porte sa clé. */
 const TAB_DRAG_TYPE = 'application/x-matrix-tab';
 
@@ -126,7 +132,7 @@ function TabIcon({ tab }: { tab: WorkspaceTab }) {
 
 // Barre d'onglets façon VS Code : terminaux et fichiers ouverts, une croix pour
 // fermer, et « + » qui ouvre un menu (popover natif, ancré au bouton).
-export default function WorkspaceTabs({ tabs, activeKey, onSelect, onClose, onAddTerminal, onAddAgent, onDropFile, onMoveTab, cwd, onNewFile, onOpenFile, onFind, onFindDone }: WorkspaceTabsProps) {
+export default function WorkspaceTabs({ tabs, activeKey, onSelect, onClose, onAddTerminal, onAddAgent, commands, onRunCommand, onDropFile, onMoveTab, cwd, onNewFile, onOpenFile, onFind, onFindDone }: WorkspaceTabsProps) {
   // Position d'insertion affichée pendant un glisser-déposer, null sinon.
   const [dropIndex, setDropIndex] = useState<number | null>(null);
   const [newFileOpen, setNewFileOpen] = useState(false);
@@ -419,6 +425,61 @@ export default function WorkspaceTabs({ tabs, activeKey, onSelect, onClose, onAd
           <Icon icon="hugeicons:robot-01" aria-hidden="true" className="size-4 shrink-0" />
           Agent
         </button>
+
+        {/* Sous-menu : popover imbriqué (son déclencheur est dans le menu, qui reste ouvert). */}
+        <button
+          type="button"
+          role="menuitem"
+          aria-haspopup="menu"
+          popoverTarget={COMMANDS_MENU_ID}
+          style={{ anchorName: '--new-tab-commands' }}
+          className={menuItem}
+        >
+          <Icon icon="hugeicons:command-line" aria-hidden="true" className="size-4 shrink-0" />
+          Commandes
+          <Icon icon="hugeicons:arrow-right-01" aria-hidden="true" className="ml-auto size-4 shrink-0" />
+        </button>
+
+        <div
+          id={COMMANDS_MENU_ID}
+          popover="auto"
+          role="menu"
+          aria-label="Commandes"
+          style={{
+            positionAnchor: '--new-tab-commands',
+            inset: 'auto',
+            top: 'anchor(top)',
+            left: 'anchor(right)',
+            margin: '0 0 0 6px',
+          }}
+          className="min-w-48 max-w-80 rounded border border-slate-700 bg-slate-800 p-1 text-sm text-slate-100 shadow-lg"
+        >
+          {commands.map(item => (
+            <button
+              key={item.id}
+              type="button"
+              role="menuitem"
+              // Fermer le menu parent ferme aussi le sous-menu.
+              popoverTarget={MENU_ID}
+              popoverTargetAction="hide"
+              onClick={() => onRunCommand(item.command)}
+              title={item.command}
+              className={menuItem}
+            >
+              <span className="truncate">{item.title}</span>
+            </button>
+          ))}
+          <button
+            type="button"
+            role="menuitem"
+            popoverTarget={MENU_ID}
+            popoverTargetAction="hide"
+            onClick={() => setSettingsOpen(true)}
+            className={`${menuItem} text-slate-400 ${commands.length > 0 ? 'mt-1 border-t border-slate-700' : ''}`}
+          >
+            {commands.length === 0 ? 'Aucune commande : en ajouter…' : 'Gérer les commandes…'}
+          </button>
+        </div>
 
         <button
           type="button"

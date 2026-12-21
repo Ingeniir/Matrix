@@ -46,6 +46,9 @@ import {
   TERMINAL_SHELL,
   AGENT_COMMAND,
   DEFAULT_AGENT_COMMAND,
+  TAB_COMMANDS,
+  parseTabCommands,
+  type TabCommand,
   useBooleanSetting,
   useChoiceSetting,
   useTextSetting,
@@ -154,6 +157,7 @@ export default function SettingsDialog({ onClose }: { onClose: () => void }) {
             <ZoomSetting />
             <ExplorerSetting />
             <TerminalSetting />
+            <TabCommandsSetting />
             <StartupSetting />
           </>
         ) : current === 'theme' ? (
@@ -431,6 +435,79 @@ function AgentCommandRow() {
         className="w-64 shrink-0 rounded-md border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-slate-100 placeholder:text-slate-500 focus:border-sky-500 focus:outline-none"
       />
     </label>
+  );
+}
+
+// Commandes proposées par « + » › Commandes, chacune dans un nouveau terminal du dossier courant.
+function TabCommandsSetting() {
+  const [stored, setStored] = useTextSetting(TAB_COMMANDS);
+  const commands = parseTabCommands(stored);
+  const [error, setError] = useState<string | null>(null);
+
+  function save(next: TabCommand[]) {
+    setStored(JSON.stringify(next));
+  }
+
+  function submit(event: SubmitEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const data = new FormData(form);
+    const title = String(data.get('title') ?? '').trim();
+    const command = String(data.get('command') ?? '').trim();
+    if (!title || !command) {
+      setError('Le titre et la commande sont obligatoires.');
+      return;
+    }
+    save([...commands, { id: crypto.randomUUID(), title, command }]);
+    setError(null);
+    form.reset();
+    form.querySelector<HTMLInputElement>('input[name="title"]')?.focus();
+  }
+
+  const field = 'min-w-0 rounded-md border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-slate-100 placeholder:text-slate-500 focus:border-sky-500 focus:outline-none';
+
+  return (
+    <section aria-labelledby="tab-commands-title">
+      <h3 id="tab-commands-title" className="font-medium text-slate-100">Commandes</h3>
+      <p className="mt-1 text-slate-400">
+        Proposées dans « + » › Commandes : chacune s'ouvre dans un nouveau terminal, dans le dossier courant.
+      </p>
+
+      {commands.length > 0 && (
+        <ul className="mt-3 flex flex-col gap-2">
+          {commands.map(item => (
+            <li key={item.id} className="flex items-center gap-3 rounded-md border border-slate-700 px-3 py-2">
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-slate-200">{item.title}</span>
+                <code className="block truncate text-xs text-slate-400">{item.command}</code>
+              </span>
+              <button
+                type="button"
+                aria-label={`Retirer la commande ${item.title}`}
+                title="Retirer"
+                onClick={() => save(commands.filter(other => other.id !== item.id))}
+                className="grid size-7 shrink-0 place-items-center rounded-full text-slate-400 hover:bg-slate-700 hover:text-slate-100"
+              >
+                <Icon icon="hugeicons:cancel-01" aria-hidden="true" className="size-4" />
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+
+      <form onSubmit={submit} noValidate className="mt-3 flex items-center gap-2">
+        <input name="title" type="text" placeholder="Titre (ex. Serveur de dev)" aria-label="Titre de la commande" spellCheck={false} autoComplete="off" className={`${field} w-48`} />
+        <input name="command" type="text" placeholder="Commande (ex. pnpm tauri dev)" aria-label="Commande à lancer" spellCheck={false} autoComplete="off" className={`${field} flex-1`} />
+        <button
+          type="submit"
+          className="flex shrink-0 items-center gap-1.5 rounded-md border border-slate-600 px-2.5 py-1.5 text-slate-200 hover:border-sky-500 hover:text-sky-200"
+        >
+          <Icon icon="hugeicons:add-01" aria-hidden="true" className="size-4" />
+          Ajouter
+        </button>
+      </form>
+      {error && <p role="alert" className="mt-2 text-xs text-red-300">{error}</p>}
+    </section>
   );
 }
 

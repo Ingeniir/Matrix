@@ -47,6 +47,24 @@ export const TERMINAL_SHELL = 'matrix.terminal.shell';
 export const AGENT_COMMAND = 'matrix.terminal.agentCommand';
 export const DEFAULT_AGENT_COMMAND = 'claude';
 
+/** Commande enregistrée : « + » › Commandes l'ouvre dans un nouveau terminal. */
+export type TabCommand = { id: string; title: string; command: string };
+
+export const TAB_COMMANDS = 'matrix.terminal.commands';
+
+/** Commandes enregistrées ; les entrées illisibles ou incomplètes sont ignorées. */
+export function parseTabCommands(raw: string): TabCommand[] {
+  try {
+    const value: unknown = JSON.parse(raw || '[]');
+    if (!Array.isArray(value)) return [];
+    return value.filter((item): item is TabCommand =>
+      typeof item === 'object' && item !== null
+      && ['id', 'title', 'command'].every(field => typeof item[field] === 'string'));
+  } catch {
+    return [];
+  }
+}
+
 /** Taille du texte de l'éditeur, en pixels entiers de 10 à 24. */
 export const EDITOR_FONT_SIZE = 'matrix.editor.fontSize';
 export const EDITOR_THEME = 'matrix.editor.theme';

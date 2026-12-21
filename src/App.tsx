@@ -1,6 +1,6 @@
 import { Channel, invoke } from '@tauri-apps/api/core';
 import { getCurrentWindow } from '@tauri-apps/api/window';
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
 import BottomBar from './components/BottomBar';
 import { joinPath } from './components/ExplorerSidebar';
@@ -14,7 +14,7 @@ import { CloseFilesContext, OpenDiffContext, OpenFileContext } from './context/o
 import DiffView from './components/DiffView';
 import type { Finder } from './types/find';
 import { AppToaster, notify } from './ui/Toaster';
-import { AGENT_COMMAND, CONFIRM_KILL, DEFAULT_AGENT_COMMAND, HIDE_HIDDEN_FILES, PANEL_OPACITIES, PANEL_OPACITY, useBooleanSetting, useChoiceSetting, useTextSetting } from './utils/settings';
+import { AGENT_COMMAND, CONFIRM_KILL, DEFAULT_AGENT_COMMAND, HIDE_HIDDEN_FILES, PANEL_OPACITIES, PANEL_OPACITY, TAB_COMMANDS, parseTabCommands, useBooleanSetting, useChoiceSetting, useTextSetting } from './utils/settings';
 import { exclusiveKeyboard, useShortcutAction } from './utils/shortcuts';
 import type { Task } from './types/tasks';
 import { useActiveTheme, useApplyTheme } from './utils/theme';
@@ -213,13 +213,16 @@ export default function App() {
   // Nouveau terminal à droite des onglets, comme « + » › Terminal.
   const addTerminal = () => addTab(newTerminalTab());
 
-  // « + » › Agent : terminal dans le dossier courant, qui lance la commande des paramètres.
-  const [agentCommand] = useTextSetting(AGENT_COMMAND);
-  function addAgent() {
+  // « + » › Agent ou Commandes : terminal dans le dossier courant, qui lance `command`.
+  function addCommandTerminal(command: string) {
     const tab = newTerminalTab(cwd);
-    pendingCommands.current.set(tab.key, `${agentCommand.trim() || DEFAULT_AGENT_COMMAND}\r`);
+    pendingCommands.current.set(tab.key, `${command}\r`);
     addTab(tab);
   }
+  const [agentCommand] = useTextSetting(AGENT_COMMAND);
+  const addAgent = () => addCommandTerminal(agentCommand.trim() || DEFAULT_AGENT_COMMAND);
+  const [tabCommandsSetting] = useTextSetting(TAB_COMMANDS);
+  const tabCommands = useMemo(() => parseTabCommands(tabCommandsSetting), [tabCommandsSetting]);
 
   function newTerminalTab(cwd: string | null = null): WorkspaceTab {
     const key = nextKey.current++;
@@ -510,6 +513,8 @@ export default function App() {
         onClose={closeTab}
         onAddTerminal={addTerminal}
         onAddAgent={addAgent}
+        commands={tabCommands}
+        onRunCommand={addCommandTerminal}
         onDropFile={dropFile}
         onMoveTab={moveTab}
         cwd={cwd}
