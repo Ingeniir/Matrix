@@ -26,6 +26,8 @@ export const SHORTCUTS = [
   { id: 'reopenClosedTab', category: 'tabs', label: "Rouvrir l'onglet fermé", fallback: 'Ctrl+Shift+T' },
   { id: 'nextTab', category: 'tabs', label: 'Onglet suivant', fallback: 'Ctrl+Shift+K' },
   { id: 'previousTab', category: 'tabs', label: 'Onglet précédent', fallback: 'Ctrl+Shift+J' },
+  { id: 'moveTabLeft', category: 'tabs', label: "Déplacer l'onglet à gauche", fallback: 'Ctrl+Shift+PageUp' },
+  { id: 'moveTabRight', category: 'tabs', label: "Déplacer l'onglet à droite", fallback: 'Ctrl+Shift+PageDown' },
   { id: 'splitPaneRight', category: 'panes', label: 'Diviser le terminal à droite', fallback: 'Alt+Shift+D' },
   { id: 'splitPaneDown', category: 'panes', label: 'Diviser le terminal en bas', fallback: 'Ctrl+Shift+D' },
   { id: 'focusPaneLeft', category: 'panes', label: 'Volet de gauche', fallback: 'Alt+ArrowLeft' },
