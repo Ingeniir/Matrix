@@ -22,6 +22,8 @@ pub fn run() {
         .plugin(tauri_plugin_autostart::Builder::new().build())
         // Mises à jour : pilotées par updater::check_update / install_update, sans permission webview.
         .plugin(tauri_plugin_updater::Builder::new().build())
+        // Sélecteur de dossier natif : piloté par pick_folder, sans permission webview.
+        .plugin(tauri_plugin_dialog::init())
         .manage(terminal::TerminalState::default())
         .manage(lsp::LanguageServerState::default())
         .manage(DirectoryWatch::default())
@@ -46,6 +48,7 @@ pub fn run() {
             format_with_formatter,
             format_with_command,
             set_launch_at_login,
+            pick_folder,
             updater::check_update,
             updater::install_update,
             lsp::language_server_root,
@@ -291,6 +294,21 @@ fn get_launch_at_login(app: tauri::AppHandle) -> Result<bool, String> {
     app.autolaunch()
         .is_enabled()
         .map_err(|e| format!("Impossible de lire le lancement au démarrage : {e}"))
+}
+
+/// Sélecteur de dossier natif de Windows ; `None` si l'utilisateur annule.
+/// Asynchrone : le dialogue bloquant ne doit pas tourner sur le fil principal.
+#[tauri::command]
+async fn pick_folder(app: tauri::AppHandle) -> Result<Option<String>, String> {
+    use tauri_plugin_dialog::DialogExt;
+
+    let Some(picked) = app.dialog().file().blocking_pick_folder() else {
+        return Ok(None);
+    };
+    picked
+        .into_path()
+        .map(|path| Some(path.to_string_lossy().into_owned()))
+        .map_err(|e| format!("Dossier choisi illisible : {e}"))
 }
 
 #[tauri::command]

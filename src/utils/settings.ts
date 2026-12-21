@@ -47,6 +47,15 @@ export const TERMINAL_SHELL = 'matrix.terminal.shell';
 export const AGENT_COMMAND = 'matrix.terminal.agentCommand';
 export const DEFAULT_AGENT_COMMAND = 'claude';
 
+/** Dossier où démarrent les nouveaux onglets de terminal ; vide = comportement par défaut. */
+export const FAVORITE_FOLDER = 'matrix.terminal.favoriteFolder';
+
+/** Windows : chemins comparés sans casse ni séparateur final. */
+export function samePath(a: string, b: string) {
+  const normal = (path: string) => path.trim().replace(/[\\/]+$/, '').toLowerCase();
+  return normal(a) === normal(b);
+}
+
 /** Commande enregistrée : « + » › Commandes l'ouvre dans un nouveau terminal. */
 export type TabCommand = { id: string; title: string; command: string };
 

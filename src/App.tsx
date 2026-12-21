@@ -14,7 +14,7 @@ import { CloseFilesContext, OpenDiffContext, OpenFileContext } from './context/o
 import DiffView from './components/DiffView';
 import type { Finder } from './types/find';
 import { AppToaster, notify } from './ui/Toaster';
-import { AGENT_COMMAND, CONFIRM_KILL, DEFAULT_AGENT_COMMAND, HIDE_HIDDEN_FILES, PANEL_OPACITIES, PANEL_OPACITY, TAB_COMMANDS, parseTabCommands, useBooleanSetting, useChoiceSetting, useTextSetting } from './utils/settings';
+import { AGENT_COMMAND, CONFIRM_KILL, DEFAULT_AGENT_COMMAND, FAVORITE_FOLDER, HIDE_HIDDEN_FILES, PANEL_OPACITIES, PANEL_OPACITY, TAB_COMMANDS, parseTabCommands, useBooleanSetting, useChoiceSetting, useTextSetting } from './utils/settings';
 import { exclusiveKeyboard, useShortcutAction } from './utils/shortcuts';
 import type { Task } from './types/tasks';
 import { useActiveTheme, useApplyTheme } from './utils/theme';
@@ -211,7 +211,9 @@ export default function App() {
   }
 
   // Nouveau terminal à droite des onglets, comme « + » › Terminal.
-  const addTerminal = () => addTab(newTerminalTab());
+  // Nouvel onglet : dossier favori des paramètres s'il y en a un (introuvable : ignoré par Rust).
+  const [favoriteFolder] = useTextSetting(FAVORITE_FOLDER);
+  const addTerminal = () => addTab(newTerminalTab(favoriteFolder.trim() || null));
 
   // « + » › Agent ou Commandes : terminal dans le dossier courant, qui lance `command`.
   function addCommandTerminal(command: string) {
