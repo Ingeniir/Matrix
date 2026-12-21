@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useState, type KeyboardEvent } from 'react';
+import { createContext, useContext, useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { revealItemInDir } from '@tauri-apps/plugin-opener';
 
@@ -89,6 +89,7 @@ export default function ExplorerSidebar({
             <button
               type="button"
               disabled={!cwd}
+              onMouseDown={event => event.preventDefault()}
               onClick={() => setCreating('file')}
               aria-label="Nouveau fichier"
               title="Nouveau fichier"
@@ -100,6 +101,7 @@ export default function ExplorerSidebar({
             <button
               type="button"
               disabled={!cwd}
+              onMouseDown={event => event.preventDefault()}
               onClick={() => setCreating('dir')}
               aria-label="Nouveau dossier"
               title="Nouveau dossier"
@@ -224,6 +226,21 @@ function NameInputRow({
   const [name, setName] = useState(initial);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    const id = requestAnimationFrame(() => {
+      const input = inputRef.current;
+      if (!input) return;
+      input.focus();
+
+      if (initial) {
+        const dot = isDir ? -1 : initial.lastIndexOf('.');
+        input.setSelectionRange(0, dot > 0 ? dot : initial.length);
+      }
+    });
+    return () => cancelAnimationFrame(id);
+  }, []);
 
   async function submit() {
     if (busy) return;
@@ -247,7 +264,7 @@ function NameInputRow({
       <div className="flex min-w-0 items-center gap-2 rounded bg-slate-800 py-0.5 pl-5 pr-1">
         <ExplorerIcon name={name || (isDir ? 'dossier' : 'fichier')} isDir={isDir} />
         <input
-          autoFocus
+          ref={inputRef}
           value={name}
           disabled={busy}
           placeholder={placeholder}
