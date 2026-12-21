@@ -21,7 +21,7 @@ Cible actuelle : **Windows uniquement** (PowerShell, chemins `C:\…`).
 
 | Couche | Outils |
 |---|---|
-| Shell desktop | Tauri 2, `tauri-plugin-opener`, `tauri-plugin-autostart` et `tauri-plugin-updater` (pilotés côté Rust, sans permission webview) |
+| Shell desktop | Tauri 2, `tauri-plugin-opener`, `tauri-plugin-autostart`, `tauri-plugin-updater` et `tauri-plugin-dialog` (pilotés côté Rust, sans permission webview) |
 | Backend | Rust édition 2024, `portable-pty`, `serde`, `tempfile`, `git2`, `notify` (surveillance du dépôt : rien au repos, contrairement à un sondage) |
 | Frontend | React 19, TypeScript 6, Vite 8 (port fixe 1420) |
 | Style | Tailwind CSS v4 via `@tailwindcss/vite` (pas de `tailwind.config`, juste `@import "tailwindcss"` dans `App.css`) |
@@ -113,6 +113,7 @@ src/
 | `set_window_mica` | `enabled` | `()` (effet Mica sombre de la fenêtre transparente ; refus avant Windows 11) |
 | `get_launch_at_login` | — | `bool` (Matrix lancé à l'ouverture de session) |
 | `set_launch_at_login` | `enabled` | `()` (clé Run du registre via `tauri-plugin-autostart`) |
+| `pick_folder` | — | `string \| null` (sélecteur de dossier natif ; null si annulé) |
 | `check_update` | — | `string \| null` (version plus récente publiée sur GitHub) |
 | `install_update` | — | `()` (télécharge, vérifie la signature, lance l'installateur qui ferme l'app) |
 | `write_terminal` | `id, data: String` | `()` |

@@ -442,33 +442,52 @@ function AgentCommandRow() {
 
 function FavoriteFolderRow() {
   const [folder, setFolder] = useTextSetting(FAVORITE_FOLDER);
+  const [error, setError] = useState<string | null>(null);
 
-  function commit(value: string) {
-    if (value.trim() !== folder) setFolder(value.trim());
+  // Sélecteur natif de Windows ; annuler garde le réglage tel quel.
+  function pick() {
+    setError(null);
+    invoke<string | null>('pick_folder')
+      .then(picked => { if (picked) setFolder(picked); })
+      .catch(err => setError(String(err)));
   }
 
   return (
-    <label className="flex items-center justify-between gap-4">
+    <div className="flex items-center justify-between gap-4">
       <span>
         <span className="text-slate-200">Dossier favori</span>
         <span id="favorite-folder-hint" className="mt-1 block text-slate-400">
           Dossier des nouveaux onglets de terminal ; au lancement, Matrix reprend le dernier dossier. Aussi depuis le clic droit de l'explorateur.
         </span>
+        {error && <span role="alert" className="mt-1 block text-xs text-red-300">{error}</span>}
       </span>
-      <input
-        // Recréé si le favori change ailleurs (menu de l'explorateur).
-        key={folder}
-        type="text"
-        defaultValue={folder}
-        placeholder="C:\Users\…\Projets"
-        spellCheck={false}
-        autoComplete="off"
-        aria-describedby="favorite-folder-hint"
-        onBlur={event => commit(event.target.value)}
-        onKeyDown={event => { if (event.key === 'Enter') commit(event.currentTarget.value); }}
-        className="w-64 shrink-0 rounded-md border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-slate-100 placeholder:text-slate-500 focus:border-sky-500 focus:outline-none"
-      />
-    </label>
+      {folder ? (
+        <span className="flex w-64 shrink-0 items-center gap-1 rounded-md border border-slate-700 bg-slate-900 py-1 pr-1 pl-2.5">
+          <span title={folder} className="min-w-0 flex-1 truncate text-slate-100" aria-describedby="favorite-folder-hint">
+            {folder}
+          </span>
+          <button
+            type="button"
+            aria-label="Retirer le dossier favori"
+            title="Retirer"
+            onClick={() => setFolder('')}
+            className="grid size-6 shrink-0 place-items-center rounded-full text-slate-400 hover:bg-slate-700 hover:text-slate-100"
+          >
+            <Icon icon="hugeicons:cancel-01" aria-hidden="true" className="size-4" />
+          </button>
+        </span>
+      ) : (
+        <button
+          type="button"
+          onClick={pick}
+          aria-describedby="favorite-folder-hint"
+          className="flex w-64 shrink-0 items-center justify-center gap-1.5 rounded-md border border-slate-600 px-2.5 py-1.5 text-slate-200 hover:border-sky-500 hover:text-sky-200"
+        >
+          <Icon icon="hugeicons:folder-open" aria-hidden="true" className="size-4" />
+          Choisir un dossier…
+        </button>
+      )}
+    </div>
   );
 }
 
