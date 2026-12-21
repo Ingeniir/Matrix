@@ -43,6 +43,10 @@ export const CONFIRM_KILL = 'matrix.terminal.confirmKill';
 /** Clé du terminal intégré (liste `list_shells`) ; vide = automatique. */
 export const TERMINAL_SHELL = 'matrix.terminal.shell';
 
+/** Commande tapée dans un nouvel onglet « Agent » (claude, codex…) ; vide = DEFAULT_AGENT_COMMAND. */
+export const AGENT_COMMAND = 'matrix.terminal.agentCommand';
+export const DEFAULT_AGENT_COMMAND = 'claude';
+
 /** Taille du texte de l'éditeur, en pixels entiers de 10 à 24. */
 export const EDITOR_FONT_SIZE = 'matrix.editor.fontSize';
 export const EDITOR_THEME = 'matrix.editor.theme';

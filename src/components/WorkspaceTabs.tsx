@@ -46,6 +46,8 @@ type WorkspaceTabsProps = {
   onSelect: (key: number) => void;
   onClose: (key: number) => void;
   onAddTerminal: () => void;
+  /** Nouveau terminal qui lance la commande d'agent des paramètres. */
+  onAddAgent: () => void;
   /** Fichier glissé depuis l'explorateur, à insérer avant l'onglet n° `index`. */
   onDropFile: (path: string, index: number) => void;
   /** Onglet glissé dans la barre, à déplacer avant l'onglet n° `index`. */
@@ -124,7 +126,7 @@ function TabIcon({ tab }: { tab: WorkspaceTab }) {
 
 // Barre d'onglets façon VS Code : terminaux et fichiers ouverts, une croix pour
 // fermer, et « + » qui ouvre un menu (popover natif, ancré au bouton).
-export default function WorkspaceTabs({ tabs, activeKey, onSelect, onClose, onAddTerminal, onDropFile, onMoveTab, cwd, onNewFile, onOpenFile, onFind, onFindDone }: WorkspaceTabsProps) {
+export default function WorkspaceTabs({ tabs, activeKey, onSelect, onClose, onAddTerminal, onAddAgent, onDropFile, onMoveTab, cwd, onNewFile, onOpenFile, onFind, onFindDone }: WorkspaceTabsProps) {
   // Position d'insertion affichée pendant un glisser-déposer, null sinon.
   const [dropIndex, setDropIndex] = useState<number | null>(null);
   const [newFileOpen, setNewFileOpen] = useState(false);
@@ -404,6 +406,18 @@ export default function WorkspaceTabs({ tabs, activeKey, onSelect, onClose, onAd
         >
           <TerminalAgentIcon />
           Terminal
+        </button>
+
+        <button
+          type="button"
+          role="menuitem"
+          popoverTarget={MENU_ID}
+          popoverTargetAction="hide"
+          onClick={onAddAgent}
+          className={menuItem}
+        >
+          <Icon icon="hugeicons:robot-01" aria-hidden="true" className="size-4 shrink-0" />
+          Agent
         </button>
 
         <button

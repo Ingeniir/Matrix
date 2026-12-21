@@ -44,6 +44,8 @@ import {
   TERMINAL_LETTER_SPACING,
   TERMINAL_SCROLLBACK,
   TERMINAL_SHELL,
+  AGENT_COMMAND,
+  DEFAULT_AGENT_COMMAND,
   useBooleanSetting,
   useChoiceSetting,
   useTextSetting,
@@ -295,6 +297,7 @@ function TerminalSetting() {
 
       <div className="mt-3 flex flex-col gap-4">
         <ShellRow />
+        <AgentCommandRow />
         <SwitchRow
           id="screen-reader"
           label="Prise en charge des lecteurs d'écran"
@@ -393,6 +396,36 @@ function FontFamilyRow() {
         spellCheck={false}
         autoComplete="off"
         aria-describedby="font-family-hint"
+        onBlur={event => commit(event.target.value)}
+        onKeyDown={event => { if (event.key === 'Enter') commit(event.currentTarget.value); }}
+        className="w-64 shrink-0 rounded-md border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-slate-100 placeholder:text-slate-500 focus:border-sky-500 focus:outline-none"
+      />
+    </label>
+  );
+}
+
+function AgentCommandRow() {
+  const [command, setCommand] = useTextSetting(AGENT_COMMAND);
+
+  function commit(value: string) {
+    if (value.trim() !== command) setCommand(value.trim());
+  }
+
+  return (
+    <label className="flex items-center justify-between gap-4">
+      <span>
+        <span className="text-slate-200">Commande de l'agent</span>
+        <span id="agent-command-hint" className="mt-1 block text-slate-400">
+          Lancée dans le dossier courant par « + » › Agent : claude, codex, ou toute autre commande. Vide : {DEFAULT_AGENT_COMMAND}.
+        </span>
+      </span>
+      <input
+        type="text"
+        defaultValue={command}
+        placeholder={DEFAULT_AGENT_COMMAND}
+        spellCheck={false}
+        autoComplete="off"
+        aria-describedby="agent-command-hint"
         onBlur={event => commit(event.target.value)}
         onKeyDown={event => { if (event.key === 'Enter') commit(event.currentTarget.value); }}
         className="w-64 shrink-0 rounded-md border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-slate-100 placeholder:text-slate-500 focus:border-sky-500 focus:outline-none"
