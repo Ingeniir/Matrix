@@ -346,6 +346,29 @@ export default function App() {
     const tab: WorkspaceTab = existing?.kind === 'editor'
       ? { ...existing, preview: false }
       : { kind: 'editor', key: nextKey.current++, path, dirty: false, preview: false };
+    placeTab(tab, index);
+  }
+
+  // Onglet glissé dans la barre : déplacé avant l'onglet n° `index`.
+  function moveTab(key: number, index: number) {
+    const tab = tabs.find(other => other.key === key);
+    if (tab) placeTab(tab, index);
+  }
+
+  // Échange l'onglet affiché avec son voisin ; rien au bord de la barre.
+  function shiftActiveTab(step: number) {
+    const index = tabs.findIndex(tab => tab.key === activeKey);
+    const target = index + step;
+    if (index === -1 || target < 0 || target >= tabs.length) return;
+    const next = [...tabs];
+    [next[index], next[target]] = [next[target], next[index]];
+    setTabs(next);
+  }
+  useShortcutAction('moveTabLeft', () => shiftActiveTab(-1));
+  useShortcutAction('moveTabRight', () => shiftActiveTab(1));
+
+  /** Place `tab` (nouveau ou déjà ouvert) avant l'onglet n° `index` et l'affiche. */
+  function placeTab(tab: WorkspaceTab, index: number) {
     const others = (part: WorkspaceTab[]) => part.filter(other => other.key !== tab.key);
 
     setTabs([...others(tabs.slice(0, index)), tab, ...others(tabs.slice(index))]);
@@ -479,6 +502,7 @@ export default function App() {
         onClose={closeTab}
         onAddTerminal={addTerminal}
         onDropFile={dropFile}
+        onMoveTab={moveTab}
         cwd={cwd}
         onFind={(query, backwards, incremental) => finderOfActiveTab()?.find(query, backwards, incremental) ?? false}
         onFindDone={() => finderOfActiveTab()?.focus()}

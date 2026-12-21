@@ -48,6 +48,8 @@ type WorkspaceTabsProps = {
   onAddTerminal: () => void;
   /** Fichier glissé depuis l'explorateur, à insérer avant l'onglet n° `index`. */
   onDropFile: (path: string, index: number) => void;
+  /** Onglet glissé dans la barre, à déplacer avant l'onglet n° `index`. */
+  onMoveTab: (key: number, index: number) => void;
   /** Dossier courant, où « Éditeur » crée le fichier. */
   cwd: string | null;
   /** Crée le fichier `name` dans `parent` puis l'ouvre (ou le dossier si `isDir`) ; rejette avec un message à afficher. */
@@ -61,6 +63,8 @@ type WorkspaceTabsProps = {
 };
 
 const MENU_ID = 'new-tab-menu';
+/** Glisser-déposer d'un onglet dans la barre : porte sa clé. */
+const TAB_DRAG_TYPE = 'application/x-matrix-tab';
 
 
 function TerminalAgentIcon({ agent }: { agent?: TerminalAgent }) {
@@ -120,7 +124,7 @@ function TabIcon({ tab }: { tab: WorkspaceTab }) {
 
 // Barre d'onglets façon VS Code : terminaux et fichiers ouverts, une croix pour
 // fermer, et « + » qui ouvre un menu (popover natif, ancré au bouton).
-export default function WorkspaceTabs({ tabs, activeKey, onSelect, onClose, onAddTerminal, onDropFile, cwd, onNewFile, onOpenFile, onFind, onFindDone }: WorkspaceTabsProps) {
+export default function WorkspaceTabs({ tabs, activeKey, onSelect, onClose, onAddTerminal, onDropFile, onMoveTab, cwd, onNewFile, onOpenFile, onFind, onFindDone }: WorkspaceTabsProps) {
   // Position d'insertion affichée pendant un glisser-déposer, null sinon.
   const [dropIndex, setDropIndex] = useState<number | null>(null);
   const [newFileOpen, setNewFileOpen] = useState(false);
@@ -217,20 +221,27 @@ export default function WorkspaceTabs({ tabs, activeKey, onSelect, onClose, onAd
       // Au-dessus du voile du modal : la barre reste utilisable pour déplacer la fenêtre.
       className="mica-clear relative z-50 pl-1 flex shrink-0 items-stretch bg-slate-900 text-sm select-none"
       onDragOver={event => {
-        if (!event.dataTransfer.types.includes(FILE_DRAG_TYPE)) return;
+        const { types } = event.dataTransfer;
+        const movingTab = types.includes(TAB_DRAG_TYPE);
+        if (!movingTab && !types.includes(FILE_DRAG_TYPE)) return;
         event.preventDefault();
-        event.dataTransfer.dropEffect = 'copy';
+        event.dataTransfer.dropEffect = movingTab ? 'move' : 'copy';
         setDropIndex(dropIndexAt(event));
       }}
       onDragLeave={event => {
         if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDropIndex(null);
       }}
       onDrop={event => {
+        const tabKey = event.dataTransfer.getData(TAB_DRAG_TYPE);
         const path = event.dataTransfer.getData(FILE_DRAG_TYPE);
         setDropIndex(null);
-        if (!path) return;
-        event.preventDefault();
-        onDropFile(path, dropIndexAt(event));
+        if (tabKey) {
+          event.preventDefault();
+          onMoveTab(Number(tabKey), dropIndexAt(event));
+        } else if (path) {
+          event.preventDefault();
+          onDropFile(path, dropIndexAt(event));
+        }
       }}
     >
       <div role="tablist" aria-label="Onglets" className="flex min-w-0 translate-y-1 overflow-x-auto">
@@ -245,6 +256,13 @@ export default function WorkspaceTabs({ tabs, activeKey, onSelect, onClose, onAd
               {dropIndex === index && marker}
               <div
                 data-tab
+                draggable
+                onDragStart={event => {
+                  event.dataTransfer.setData(TAB_DRAG_TYPE, String(tab.key));
+                  event.dataTransfer.effectAllowed = 'move';
+                }}
+                // Lâché hors de la barre : effacer le repère.
+                onDragEnd={() => setDropIndex(null)}
                 // Clic molette : fermer, comme dans VS Code (mousedown évite le défilement auto).
                 onMouseDown={event => { if (event.button === 1) event.preventDefault(); }}
                 onAuxClick={event => { if (event.button === 1) onClose(tab.key); }}
