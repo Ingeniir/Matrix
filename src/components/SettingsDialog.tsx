@@ -47,6 +47,7 @@ import {
   AGENT_COMMAND,
   DEFAULT_AGENT_COMMAND,
   TAB_COMMANDS,
+  FAVORITE_FOLDER,
   parseTabCommands,
   type TabCommand,
   useBooleanSetting,
@@ -302,6 +303,7 @@ function TerminalSetting() {
       <div className="mt-3 flex flex-col gap-4">
         <ShellRow />
         <AgentCommandRow />
+        <FavoriteFolderRow />
         <SwitchRow
           id="screen-reader"
           label="Prise en charge des lecteurs d'écran"
@@ -430,6 +432,38 @@ function AgentCommandRow() {
         spellCheck={false}
         autoComplete="off"
         aria-describedby="agent-command-hint"
+        onBlur={event => commit(event.target.value)}
+        onKeyDown={event => { if (event.key === 'Enter') commit(event.currentTarget.value); }}
+        className="w-64 shrink-0 rounded-md border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-slate-100 placeholder:text-slate-500 focus:border-sky-500 focus:outline-none"
+      />
+    </label>
+  );
+}
+
+function FavoriteFolderRow() {
+  const [folder, setFolder] = useTextSetting(FAVORITE_FOLDER);
+
+  function commit(value: string) {
+    if (value.trim() !== folder) setFolder(value.trim());
+  }
+
+  return (
+    <label className="flex items-center justify-between gap-4">
+      <span>
+        <span className="text-slate-200">Dossier favori</span>
+        <span id="favorite-folder-hint" className="mt-1 block text-slate-400">
+          Dossier des nouveaux onglets de terminal ; au lancement, Matrix reprend le dernier dossier. Aussi depuis le clic droit de l'explorateur.
+        </span>
+      </span>
+      <input
+        // Recréé si le favori change ailleurs (menu de l'explorateur).
+        key={folder}
+        type="text"
+        defaultValue={folder}
+        placeholder="C:\Users\…\Projets"
+        spellCheck={false}
+        autoComplete="off"
+        aria-describedby="favorite-folder-hint"
         onBlur={event => commit(event.target.value)}
         onKeyDown={event => { if (event.key === 'Enter') commit(event.currentTarget.value); }}
         className="w-64 shrink-0 rounded-md border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-slate-100 placeholder:text-slate-500 focus:border-sky-500 focus:outline-none"

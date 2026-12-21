@@ -8,7 +8,7 @@ import { CloseFilesContext, OpenFileContext, fileDragProps } from '../context/op
 import type { ExplorerEntry, SearchOutcome } from '../types/explorer';
 import { ButtonContextMenu, type MenuAction } from '../ui/ButtonContextMenu';
 import { notify } from '../ui/Toaster';
-import { GIT_DECORATIONS, HIDE_HIDDEN_FILES, useBooleanSetting } from '../utils/settings';
+import { FAVORITE_FOLDER, GIT_DECORATIONS, HIDE_HIDDEN_FILES, samePath, useBooleanSetting, useTextSetting } from '../utils/settings';
 import { KIND_BADGE, buildDecorations, pathKey, type GitDecorations } from '../utils/gitDecorations';
 import { getGitChanges } from '../api/git';
 
@@ -55,6 +55,10 @@ export default function ExplorerSidebar({
     return () => { active = false; };
   }, [cwd, revision, showGit]);
 
+  // Dossier des nouveaux onglets de terminal (paramètres) : étoile à côté du nom.
+  const [favoriteFolder, setFavoriteFolder] = useTextSetting(FAVORITE_FOLDER);
+  const isFavorite = !!cwd && !!favoriteFolder && samePath(cwd, favoriteFolder);
+
   const toolButton = 'rounded p-1 text-lg text-slate-300 hover:bg-slate-800 disabled:opacity-40';
 
   // Clic droit hors d'une entrée : actions sur le dossier courant.
@@ -81,6 +85,11 @@ export default function ExplorerSidebar({
               .catch(err => notify.error(`Copie impossible : ${err}`));
           },
         },
+        {
+          type: 'item',
+          label: isFavorite ? 'Retirer le dossier favori' : 'Définir comme dossier favori',
+          onSelect: () => setFavoriteFolder(isFavorite ? '' : cwd),
+        },
         { type: 'separator' },
         { type: 'item', label: 'Rechercher', onSelect: () => setSearch('') },
         { type: 'item', label: 'Actualiser', onSelect: onRefresh },
@@ -102,6 +111,9 @@ export default function ExplorerSidebar({
             <h2 className="flex min-w-0 items-center gap-2 font-semibold text-sky-300">
               {folderName && <ExplorerIcon name={folderName} isDir />}
               <span className="truncate">{folderName ?? 'Aucun dossier'}</span>
+            {isFavorite && (
+              <Icon icon="hugeicons:star" role="img" aria-label="Dossier favori" className="shrink-0 text-amber-300" />
+            )}
             </h2>
 
             <div className="flex shrink-0 items-center">
