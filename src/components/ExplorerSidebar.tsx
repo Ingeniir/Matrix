@@ -57,113 +57,145 @@ export default function ExplorerSidebar({
 
   const toolButton = 'rounded p-1 text-lg text-slate-300 hover:bg-slate-800 disabled:opacity-40';
 
+  // Clic droit hors d'une entrée : actions sur le dossier courant.
+  // Le menu d'une entrée a la priorité (Radix ignore un clic droit déjà traité).
+  const backgroundActions: MenuAction[] = cwd
+    ? [
+        { type: 'item', label: 'Nouveau fichier', onSelect: () => setCreating('file') },
+        { type: 'item', label: 'Nouveau dossier', onSelect: () => setCreating('dir') },
+        { type: 'separator' },
+        {
+          type: 'item',
+          label: "Afficher dans l'explorateur",
+          onSelect: () => {
+            revealItemInDir(cwd).catch(err => notify.error(`Affichage impossible : ${err}`));
+          },
+        },
+        {
+          type: 'item',
+          label: 'Copier le chemin',
+          onSelect: () => {
+            navigator.clipboard
+              .writeText(cwd)
+              .then(() => notify.info('Chemin copié dans le presse-papiers'))
+              .catch(err => notify.error(`Copie impossible : ${err}`));
+          },
+        },
+        { type: 'separator' },
+        { type: 'item', label: 'Rechercher', onSelect: () => setSearch('') },
+        { type: 'item', label: 'Actualiser', onSelect: onRefresh },
+      ]
+    : [];
+
   return (
-    <aside
-      id="sidebar-panel-files"
-      aria-label="Explorateur de fichiers"
-      className={`m-2 mr-0 min-h-0 min-w-0 flex-1 overflow-auto rounded-lg border border-slate-700 bg-(--matrix-panel) p-3 font-['Segoe_UI_Variable_Text','Segoe_UI',system-ui,sans-serif] text-[13px] text-slate-200 ${className}`}
-    >
-      {/* Reste en haut au défilement ; le fond masque les entrées qui passent dessous.
-          -top-3 compense le p-3 de l'aside, à partir duquel Chromium mesure `top`. */}
-      <div className="sticky -top-3 z-10 -mx-3 -mt-3 mb-3 border-b border-slate-700 bg-(--matrix-panel) px-3 pt-3 pb-1">
-        <div className="flex items-center justify-between gap-2">
-          {/* Nom du dossier courant (après le dernier \) ; « C:\ » donne « C: ». */}
-          <h2 className="flex min-w-0 items-center gap-2 font-semibold text-sky-300">
-            {folderName && <ExplorerIcon name={folderName} isDir />}
-            <span className="truncate">{folderName ?? 'Aucun dossier'}</span>
-          </h2>
+    <ButtonContextMenu actions={backgroundActions}>
+      <aside
+        id="sidebar-panel-files"
+        aria-label="Explorateur de fichiers"
+        className={`m-2 mr-0 min-h-0 min-w-0 flex-1 overflow-auto rounded-lg border border-slate-700 bg-(--matrix-panel) p-3 font-['Segoe_UI_Variable_Text','Segoe_UI',system-ui,sans-serif] text-[13px] text-slate-200 ${className}`}
+      >
+        {/* Reste en haut au défilement ; le fond masque les entrées qui passent dessous.
+            -top-3 compense le p-3 de l'aside, à partir duquel Chromium mesure `top`. */}
+        <div className="sticky -top-3 z-10 -mx-3 -mt-3 mb-3 border-b border-slate-700 bg-(--matrix-panel) px-3 pt-3 pb-1">
+          <div className="flex items-center justify-between gap-2">
+            {/* Nom du dossier courant (après le dernier \) ; « C:\ » donne « C: ». */}
+            <h2 className="flex min-w-0 items-center gap-2 font-semibold text-sky-300">
+              {folderName && <ExplorerIcon name={folderName} isDir />}
+              <span className="truncate">{folderName ?? 'Aucun dossier'}</span>
+            </h2>
 
-          <div className="flex shrink-0 items-center">
-            <button
-              type="button"
-              disabled={!cwd}
-              onClick={() => setSearch(value => (value === null ? '' : null))}
-              aria-label="Rechercher"
-              aria-pressed={search !== null}
-              title="Rechercher"
-              className={`${toolButton} ${search !== null ? 'bg-slate-800 text-sky-300' : ''}`}
-            >
-              <Icon icon="hugeicons:search-01" />
-            </button>
+            <div className="flex shrink-0 items-center">
+              <button
+                type="button"
+                disabled={!cwd}
+                onClick={() => setSearch(value => (value === null ? '' : null))}
+                aria-label="Rechercher"
+                aria-pressed={search !== null}
+                title="Rechercher"
+                className={`${toolButton} ${search !== null ? 'bg-slate-800 text-sky-300' : ''}`}
+              >
+                <Icon icon="hugeicons:search-01" />
+              </button>
 
-            <button
-              type="button"
-              disabled={!cwd}
-              onMouseDown={event => event.preventDefault()}
-              onClick={() => setCreating('file')}
-              aria-label="Nouveau fichier"
-              title="Nouveau fichier"
-              className={toolButton}
-            >
-              <Icon icon="hugeicons:file-add" />
-            </button>
+              <button
+                type="button"
+                disabled={!cwd}
+                onMouseDown={event => event.preventDefault()}
+                onClick={() => setCreating('file')}
+                aria-label="Nouveau fichier"
+                title="Nouveau fichier"
+                className={toolButton}
+              >
+                <Icon icon="hugeicons:file-add" />
+              </button>
 
-            <button
-              type="button"
-              disabled={!cwd}
-              onMouseDown={event => event.preventDefault()}
-              onClick={() => setCreating('dir')}
-              aria-label="Nouveau dossier"
-              title="Nouveau dossier"
-              className={toolButton}
-            >
-              <Icon icon="hugeicons:folder-add" />
-            </button>
+              <button
+                type="button"
+                disabled={!cwd}
+                onMouseDown={event => event.preventDefault()}
+                onClick={() => setCreating('dir')}
+                aria-label="Nouveau dossier"
+                title="Nouveau dossier"
+                className={toolButton}
+              >
+                <Icon icon="hugeicons:folder-add" />
+              </button>
 
-            <button
-              type="button"
-              disabled={!cwd}
-              onClick={onRefresh}
-              aria-label="Actualiser"
-              title="Actualiser"
-              className={toolButton}
-            >
-              <Icon icon="hugeicons:refresh-01" />
-            </button>
+              <button
+                type="button"
+                disabled={!cwd}
+                onClick={onRefresh}
+                aria-label="Actualiser"
+                title="Actualiser"
+                className={toolButton}
+              >
+                <Icon icon="hugeicons:refresh-01" />
+              </button>
+            </div>
           </div>
+
+          {search !== null && (
+            <div className="mt-1 flex items-center gap-2 rounded bg-slate-800 px-2 py-1">
+              <Icon icon="hugeicons:search-01" aria-hidden="true" className="shrink-0 text-slate-400" />
+              <input
+                autoFocus
+                type="search"
+                value={search}
+                onChange={event => setSearch(event.target.value)}
+                onKeyDown={event => {
+                  if (event.key === 'Escape') setSearch(null);
+                }}
+                placeholder="Rechercher dans l'arborescence"
+                aria-label="Rechercher un fichier ou un dossier par nom"
+                spellCheck={false}
+                className="min-w-0 flex-1 border-none bg-transparent text-slate-100 outline-none placeholder:text-slate-500"
+              />
+            </div>
+          )}
         </div>
 
-        {search !== null && (
-          <div className="mt-1 flex items-center gap-2 rounded bg-slate-800 px-2 py-1">
-            <Icon icon="hugeicons:search-01" aria-hidden="true" className="shrink-0 text-slate-400" />
-            <input
-              autoFocus
-              type="search"
-              value={search}
-              onChange={event => setSearch(event.target.value)}
-              onKeyDown={event => {
-                if (event.key === 'Escape') setSearch(null);
-              }}
-              placeholder="Rechercher dans l'arborescence"
-              aria-label="Rechercher un fichier ou un dossier par nom"
-              spellCheck={false}
-              className="min-w-0 flex-1 border-none bg-transparent text-slate-100 outline-none placeholder:text-slate-500"
-            />
-          </div>
+        {cwd && creating && (
+          <NewEntryRow
+            key={creating}
+            kind={creating}
+            parent={cwd}
+            onDone={() => setCreating(null)}
+            onCreated={onRefresh}
+          />
         )}
-      </div>
 
-      {cwd && creating && (
-        <NewEntryRow
-          key={creating}
-          kind={creating}
-          parent={cwd}
-          onDone={() => setCreating(null)}
-          onCreated={onRefresh}
-        />
-      )}
+        <RefreshContext.Provider value={{ revision, refresh: onRefresh }}>
+          <GitDecorationsContext.Provider value={decorations}>
+            {/* L'arbre reste monté pendant la recherche : ses dossiers dépliés sont conservés. */}
+            <div className={query ? 'hidden' : undefined}>
+              {cwd && <DirectoryList key={cwd} path={cwd} />}
+            </div>
 
-      <RefreshContext.Provider value={{ revision, refresh: onRefresh }}>
-        <GitDecorationsContext.Provider value={decorations}>
-          {/* L'arbre reste monté pendant la recherche : ses dossiers dépliés sont conservés. */}
-          <div className={query ? 'hidden' : undefined}>
-            {cwd && <DirectoryList key={cwd} path={cwd} />}
-          </div>
-
-          {cwd && query && <SearchResults root={cwd} query={query} />}
-        </GitDecorationsContext.Provider>
-      </RefreshContext.Provider>
-    </aside>
+            {cwd && query && <SearchResults root={cwd} query={query} />}
+          </GitDecorationsContext.Provider>
+        </RefreshContext.Provider>
+      </aside>
+    </ButtonContextMenu>
   );
 }
 
