@@ -33,6 +33,8 @@ import {
   useChoiceSetting,
   useTextSetting,
 } from '../utils/settings';
+import { openLintPanel } from '@codemirror/lint';
+import { countDiagnostics, diagnosticsChanged } from '../utils/editorDiagnostics';
 
 import MarkdownPreview from './MarkdownPreview';
 
@@ -81,6 +83,11 @@ const COMPLETION_KINDS: Record<string, [letter: string, color: string]> = {
   namespace: ['{}', '#dcdcaa'],
   keyword: ['k', '#94a3b8'],
   text: ['abc', '#94a3b8'],
+  snippet: ['<>', '#a3e635'],
+  color: ['#', '#f472b6'],
+  file: ['F', '#94a3b8'],
+  folder: ['D', '#94a3b8'],
+  event: ['e', '#fbbf24'],
 };
 
 // Liste de suggestions, survols et diagnostics : palette sombre de l'app, police de l'éditeur.
@@ -132,7 +139,27 @@ const tooltipTheme = EditorView.theme({
     `.cm-completionIcon-${kind}`,
     { color, backgroundColor: `${color}22`, '&::after': { content: `"${letter}"` } },
   ])),
-  '.cm-tooltip.cm-completionInfo': { padding: '6px 10px', maxWidth: '28rem' },
+  '.cm-tooltip.cm-tooltip-autocomplete': { overflow: 'visible' },
+  '.cm-tooltip.cm-completionInfo': {
+    padding: '8px 12px',
+    margin: '0 6px',
+    maxWidth: '30rem',
+    maxHeight: '20rem',
+    overflow: 'auto',
+    whiteSpace: 'normal',
+  },
+  '.cm-completion-signature': {
+    color: '#7dd3fc',
+    whiteSpace: 'pre-wrap',
+    overflowWrap: 'anywhere',
+  },
+  '.cm-completion-signature + .cm-lsp-documentation': {
+    marginTop: '6px',
+    paddingTop: '6px',
+    borderTop: '1px solid #334155',
+  },
+  '.cm-completion-doc .cm-lsp-documentation': { paddingLeft: '0', paddingRight: '0' },
+  '.cm-completion-deprecated .cm-completionLabel': { textDecoration: 'line-through', opacity: '0.6' },
   '.cm-tooltip.cm-completionInfo, .cm-tooltip-hover': { fontSize: '13px', lineHeight: '1.5' },
   // Documentation (détail d'une suggestion, survol) : le code sur un fond plus sombre.
   '.cm-lsp-documentation pre': {
@@ -169,6 +196,8 @@ const frenchPhrases = EditorState.phrases.of({
   'on line': 'ligne',
   'Go to line': 'Aller à la ligne',
   'go': 'aller',
+  'Diagnostics': 'Problèmes',
+  'No diagnostics': 'Aucun problème',
 });
 
 // Une tabulation s'affiche sur 4 colonnes ; l'unité insérée suit le fichier (detectIndent).
@@ -303,6 +332,7 @@ export default function FilePreview({ path, active, revision, onDirtyChange, onC
   const [missing, setMissing] = useState(false);
 
   const [cursor, setCursor] = useState({ line: 1, column: 1 });
+  const [problems, setProblems] = useState({ errors: 0, warnings: 0 });
   const description = useMemo(() => findLanguage(path), [path]);
 
   const [language, setLanguage] = useState<Extension | null>(null);
@@ -657,6 +687,7 @@ export default function FilePreview({ path, active, revision, onDirtyChange, onC
             extensions={extensions}
             onCreateEditor={created => { view.current = created; }}
             onUpdate={update => {
+              if (update.docChanged || diagnosticsChanged(update)) setProblems(countDiagnostics(update.state));
               if (!update.selectionSet && !update.docChanged) return;
               const head = update.state.selection.main.head;
               const line = update.state.doc.lineAt(head);
@@ -674,6 +705,18 @@ export default function FilePreview({ path, active, revision, onDirtyChange, onC
       )}
       {preview.status === 'ready' && (
         <footer className="flex shrink-0 justify-end gap-4 border-t border-slate-800 px-3 py-1 text-xs text-slate-400">
+          {lsp.extension && (
+            <button
+              type="button"
+              onClick={() => { if (view.current) openLintPanel(view.current); }}
+              title="Afficher les problèmes (Ctrl+Shift+M)"
+              aria-label={`${problems.errors} erreurs, ${problems.warnings} avertissements`}
+              className="mr-auto flex cursor-pointer gap-3 hover:text-slate-200"
+            >
+              <span className={problems.errors > 0 ? 'text-red-400' : ''}>✕ {problems.errors}</span>
+              <span className={problems.warnings > 0 ? 'text-amber-300' : ''}>⚠ {problems.warnings}</span>
+            </button>
+          )}
           <span>Ligne {cursor.line}, colonne {cursor.column}</span>
           <span>{indent === '\t' ? 'Tabulations' : `Espaces : ${indent.length}`}</span>
           <span>{description?.name ?? 'Texte brut'}</span>

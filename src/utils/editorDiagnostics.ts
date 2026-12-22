@@ -1,0 +1,211 @@
+import { forEachDiagnostic, lintGutter, setDiagnostics, setDiagnosticsEffect, type Diagnostic } from '@codemirror/lint';
+import { LSPPlugin, type LSPClient } from '@codemirror/lsp-client';
+import {
+    Decoration,
+    EditorView,
+    ViewPlugin,
+    WidgetType,
+    type DecorationSet,
+    type EditorState,
+    type Extension,
+    type Range,
+    type Text,
+    type ViewUpdate,
+} from '@uiw/react-codemirror';
+
+type Position = { line: number; character: number };
+type LspRange = { start: Position; end: Position };
+type LspDiagnostic = {
+    range: LspRange;
+    severity?: number;
+    message: string;
+    source?: string;
+    code?: number | string;
+    tags?: number[];
+    relatedInformation?: { 
+        location: { 
+            uri: string, 
+            range: LspRange
+        };
+        message: string
+    }[];
+}
+type PublishParams = {
+    uri: string;
+    version?: number | null;
+    diagnostics: LspDiagnostic[];
+}
+
+const SEVERITIES = ['error', 'warning', 'info', 'hint'] as const;
+const WEIGHT = {
+    error: 3,
+    warning: 2,
+    info: 1,
+    hint: 0,
+};
+const TAG_CLASSES: Record<number, string> = {
+    1: 'cm-diagnostic-unused',
+    2: 'cm-diagnostic-deprecated',
+};
+
+export const diagnosticCapabilities = {
+    textDocument: {
+        publishDiagnostics: {
+            relatedInformation: true,
+            tagSupport: {
+                valueSet: [1, 2],
+            },
+        },
+    },
+};
+
+// Position bornée au document : un serveur en retard peut viser une ligne disparue.
+function offsetOf(doc: Text, { line, character }: Position) {
+    const target = doc.line(Math.min(line + 1, doc.lines));
+    return Math.min(target.from + character, target.to);
+}
+
+function uriFileName(uri: string) {
+    const name = uri.split('/').pop() ?? uri;
+    try {
+        return decodeURIComponent(name);
+    } catch {
+        return name;
+    }
+}
+
+/** Remplace le traitement de lsp-client, qui perde source, code, tags et emplacements lié. */
+export function publishDiagnostics(client: LSPClient, params: PublishParams): boolean {
+    const file = client.workspace.getFile(params.uri);
+    if (!file || (params.version != null && params.version !== file.version)) return false;
+    const view = file.getView();
+    const plugin = view && LSPPlugin.get(view);
+    if (!view || !plugin) return false;
+
+    const at = (position: Position) =>
+        plugin.unsyncedChanges.mapPos(offsetOf(plugin.syncedDoc, position));
+    const diagnostics = params.diagnostics.map((item): Diagnostic => {
+        const related = (item.relatedInformation ?? []).map(({ location, message }) =>
+      `\n↳ ${uriFileName(location.uri)}:${location.range.start.line + 1} ${message}`);
+        return {
+            from: at(item.range.start),
+            to: at(item.range.end),
+            severity: SEVERITIES[(item.severity ?? 1) - 1] ?? 'error',
+            message: item.message + related.join(''),
+            source: [item.source, item.code].filter(part => part != null && part !== '').join(' · ') || undefined,
+            markClass: item.tags?.map(tag => TAG_CLASSES[tag]).filter(Boolean).join(' ') || undefined,
+        };
+    });
+    view.dispatch(setDiagnostics(view.state, diagnostics));
+    return true;
+}
+
+export function diagnosticsChanged(update: ViewUpdate) {
+    return update.transactions.some(tr => tr.effects.some(effect => effect.is(setDiagnosticsEffect)));
+}
+
+export function countDiagnostics(state: EditorState) {
+    const count = { errors: 0, warnings: 0 };
+    forEachDiagnostic(state, ({ severity }) => {
+        if (severity === 'error') count.errors++;
+        else if (severity === 'warning') count.warnings++;
+    });
+    return count;
+}
+
+class InlineMessage extends WidgetType {
+    readonly severity: Diagnostic['severity'];
+    readonly text: string;
+
+    constructor(severity: Diagnostic['severity'], text: string) {
+        super();
+        this.severity = severity;
+        this.text = text;
+    }
+
+    eq(other: InlineMessage) {
+        return other.severity === this.severity && other.text === this.text;
+    }
+
+    toDOM() {
+        const element = document.createElement('span');
+        element.className = `cm-inline-diagnostic cm-inline-${this.severity}`;
+        element.textContent = this.text;
+        return element;
+    }
+}
+
+// En bout de ligne: le problème le plus grave, et le nombre des autres.
+function inlineDecorations(state: EditorState): DecorationSet {
+    const lines = new Map<number, { worst: Diagnostic; count: number }>();
+    forEachDiagnostic(state, (diagnostic, from) => {
+        if (diagnostic.severity === 'hint') return;
+        const { number } = state.doc.lineAt(from);
+        const known = lines.get(number);
+        if (!known) {
+            lines.set(number, { worst: diagnostic, count: 1 });
+            return;
+        }
+        known.count++;
+        if (WEIGHT[diagnostic.severity] > WEIGHT[known.worst.severity]) known.worst = diagnostic;
+    });
+
+    const ranges: Range<Decoration>[] = [];
+    for (const [number, { worst, count }] of lines) {
+        const line = state.doc.line(number);
+        const text = worst.message.split('\n')[0] + (count > 1 ? `  (+${count - 1})` : '');
+        ranges.push(
+            Decoration.line({ class: `cm-line-${worst.severity}` }).range(line.from),
+            Decoration.widget({ widget: new InlineMessage(worst.severity, text), side: 1 }).range(line.to),
+        );
+    }
+    return Decoration.set(ranges, true);
+}
+
+const inlineDiagnostics = ViewPlugin.fromClass(class {
+    decorations: DecorationSet;
+
+    constructor(view: EditorView) {
+        this.decorations = inlineDecorations(view.state);
+    }
+
+    update(update: ViewUpdate) {
+        if (update.docChanged || diagnosticsChanged(update)) this.decorations = inlineDecorations(update.state);
+    }
+}, { decorations: plugin => plugin.decorations });
+
+const COLORS = { error: '#f87171', warning: '#fbbf24', info: '#38bdf8', hint: '#94a3b8' };
+
+const diagnosticTheme = EditorView.theme({
+  ...Object.fromEntries(Object.entries(COLORS).flatMap(([severity, color]) => [
+    [`.cm-lintRange-${severity}`, {
+      backgroundImage: 'none',
+      textDecoration: `underline ${severity === 'hint' ? 'dotted' : 'wavy'} ${color}`,
+      textDecorationSkipInk: 'none',
+      textUnderlineOffset: '3px',
+    }],
+    [`.cm-diagnostic-${severity}`, { borderLeft: `3px solid ${color}` }],
+    [`.cm-inline-${severity}`, { color }],
+  ])),
+  '.cm-line-error': { backgroundColor: '#f8717114' },
+  '.cm-line-warning': { backgroundColor: '#fbbf240f' },
+  '.cm-inline-diagnostic': {
+    marginLeft: '3em',
+    opacity: '0.8',
+    fontStyle: 'italic',
+    fontSize: '0.9em',
+    pointerEvents: 'none',
+  },
+  '.cm-diagnostic-unused': { textDecoration: 'none', opacity: '0.55' },
+  '.cm-diagnostic-deprecated': { textDecoration: 'line-through' },
+  '.cm-diagnostic': { padding: '6px 12px', marginLeft: '0', maxWidth: '40rem', lineHeight: '1.5' },
+  '.cm-diagnosticSource': { marginTop: '2px', fontSize: '11px', opacity: '0.6' },
+  // Panneau des problèmes (Ctrl+Shift+M).
+  '.cm-panel.cm-panel-lint ul': { maxHeight: '12rem' },
+  '.cm-panel.cm-panel-lint ul [aria-selected], .cm-panel.cm-panel-lint ul:focus [aria-selected]': {
+    backgroundColor: 'rgb(3 105 161 / 0.45)',
+    color: 'inherit',
+  },
+});
+
+export const diagnosticExtensions: Extension[] = [lintGutter(), inlineDiagnostics, diagnosticTheme];

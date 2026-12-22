@@ -1,7 +1,15 @@
 import { Channel, invoke } from '@tauri-apps/api/core';
-import { getIndentUnit, indentUnit } from '@codemirror/language';
-import { LSPClient, LSPPlugin, languageServerExtensions, type Transport } from '@codemirror/lsp-client';
-import type { EditorView, Extension } from '@uiw/react-codemirror';
+import { LanguageDescription, getIndentUnit, indentUnit } from '@codemirror/language';
+import { languages } from '@codemirror/language-data';
+import {
+  LSPClient, LSPPlugin, findReferencesKeymap, formatKeymap, hoverTooltips, jumpToDefinitionKeymap,
+  renameKeymap, serverDiagnostics, signatureHelp, type Transport,
+} from '@codemirror/lsp-client';
+import { keymap, type EditorView, type Extension } from '@uiw/react-codemirror';
+
+import { completionCapabilities, completionExtensions } from './editorCompletion';
+import { diagnosticCapabilities, diagnosticExtensions, publishDiagnostics } from './editorDiagnostics';
+
 
 import {
   CUSTOM_LANGUAGE_SERVERS,
@@ -83,6 +91,14 @@ export function sanitizeHTML(html: string): string {
 // quand son dernier onglet se ferme demanderait de compter les fichiers ouverts.
 const clients = new Map<string, Promise<LSPClient>>();
 
+// Coloration des blocs de code de la documentation ; un langage pas encore chargé
+// s'affiche en texte brut, puis en couleur au survol suivant.
+function highlightLanguage(name: string) {
+  const description = LanguageDescription.matchLanguageName(languages, name);
+  if (description && !description.support) void description.load().catch(() => {});
+  return description?.support?.language ?? null;
+}
+
 async function connect(
   key: string,
   root: string,
@@ -118,7 +134,18 @@ async function connect(
 
   client = new LSPClient({
     rootUri: fileUri(root),
-    extensions: languageServerExtensions(),
+    extensions: [
+      completionExtensions,
+      diagnosticExtensions,
+      { clientCapabilities: completionCapabilities },
+      { clientCapabilities: diagnosticCapabilities },
+      hoverTooltips(),
+      keymap.of([...formatKeymap, ...renameKeymap, ...jumpToDefinitionKeymap, ...findReferencesKeymap]),
+      signatureHelp(),
+      serverDiagnostics(),
+    ],
+    notificationHandlers: { 'textDocument/publishDiagnostics': publishDiagnostics },
+    highlightLanguage,
     sanitizeHTML,
     // rust-analyzer ou pyright indexent au démarrage : 3 s par défaut ne suffit pas.
     timeout: 10_000,
