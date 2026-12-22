@@ -161,6 +161,8 @@ src/
 | `remove_workspace` / `set_active_workspace` | `path` | config (retirer ne supprime pas le dossier) |
 | `set_last_project` | `project` | config (dernier projet du workspace actif) |
 | `list_workspace_projects` | `path` | `{ name, path, git, icon }[]` (async) |
+| `clone_git_repository` | `path, url` | `string` (`git clone` dans un sous-dossier de `path`, nom renvoyé ; https, http ou ssh ; refus si le dossier existe) |
+
 
 Toute nouvelle commande : déclarée dans `generate_handler!` de `lib.rs`, arguments en camelCase côté TS,
 erreurs `Result<T, String>` avec un **message en français lisible par l'utilisateur**.
