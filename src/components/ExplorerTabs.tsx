@@ -3,7 +3,6 @@ import { Icon } from "@iconify/react";
 
 import ExplorerGit from "./ExplorerGit";
 import ExplorerSidebar from "./ExplorerSidebar";
-import CloneRepositoryModal from "./CloneRepositoryModal";
 import { getIsGitRepository } from "../api/git";
 import { useShortcutAction } from "../utils/shortcuts";
 
@@ -24,7 +23,6 @@ const PANELS: { id: Panel; label: string; icon: string }[] = [
 export default function ExplorerTabs({ cwd, revision, onRefresh }: ExplorerTabsProps) {
   const [panel, setPanel] = useState<Panel>("files");
   const [isRepo, setIsRepo] = useState(false);
-  const [cloneParent, setCloneParent] = useState<string | null>(null);
   // Bascule Fichiers ↔ Git ; hors d'un dépôt, l'onglet Git n'existe pas et rien ne change.
   useShortcutAction("toggleSourcePanel", () => {
     if (isRepo) setPanel(current => (current === "git" ? "files" : "git"));
@@ -47,30 +45,13 @@ export default function ExplorerTabs({ cwd, revision, onRefresh }: ExplorerTabsP
   }, [cwd, revision]);
 
   const shown = isRepo ? panel : "files";
-  // Panneau collé à ce qui le suit (barre de clonage, onglets) : la séparation est leur border-t.
-  const attached = "mb-0 rounded-b-none border-b-0";
+  // Panneau collé aux onglets : la ligne de séparation est le border-t des onglets.
+  const attached = isRepo ? "mb-0 rounded-b-none border-b-0" : "";
 
   return (
     <div className="flex min-h-0 min-w-0 flex-col">
       {shown === "files" ? (
-        <>
-          <ExplorerSidebar key={cwd ?? ""} cwd={cwd} revision={revision} onRefresh={onRefresh} className={attached} />
-          {/* Au-dessus des onglets dans un dépôt, sinon termine la barre latérale. */}
-          <div
-            className={`ml-2 shrink-0 border border-slate-700 bg-(--matrix-panel) p-1 text-[13px] ${isRepo ? "border-b-0" : "mb-2 rounded-b-lg"}`}
-          >
-            <button
-              type="button"
-              disabled={!cwd}
-              onClick={() => setCloneParent(cwd)}
-              title={cwd ? `Cloner un dépôt dans ${cwd}` : "Aucun dossier"}
-              className="flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-md px-2 py-1 font-semibold text-slate-400 transition-colors hover:bg-slate-800/60 hover:text-slate-200 disabled:cursor-default disabled:opacity-40"
-            >
-              <Icon icon="hugeicons:download-01" aria-hidden="true" className="size-4 shrink-0" />
-              <span className="truncate">Cloner un dépôt</span>
-            </button>
-          </div>
-        </>
+        <ExplorerSidebar key={cwd ?? ""} cwd={cwd} revision={revision} onRefresh={onRefresh} className={attached} />
       ) : (
         <ExplorerGit path={cwd} revision={revision} onRefresh={onRefresh} className={attached} />
       )}
@@ -97,14 +78,6 @@ export default function ExplorerTabs({ cwd, revision, onRefresh }: ExplorerTabsP
             </button>
           ))}
         </div>
-      )}
-
-      {cloneParent && (
-        <CloneRepositoryModal
-          parent={cloneParent}
-          onCloned={onRefresh}
-          onClose={() => setCloneParent(null)}
-        />
       )}
     </div>
   );

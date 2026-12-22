@@ -3,6 +3,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { revealItemInDir } from '@tauri-apps/plugin-opener';
 
 import ExplorerIcon from '../ExplorerIcon';
+import CloneRepositoryModal from './CloneRepositoryModal';
 import { Icon } from "@iconify/react";
 import { CloseFilesContext, OpenFileContext, fileDragProps } from '../context/openFileContext';
 import type { ExplorerEntry, SearchOutcome } from '../types/explorer';
@@ -38,6 +39,7 @@ export default function ExplorerSidebar({
   // null : recherche fermée.
   const [search, setSearch] = useState<string | null>(null);
   const query = search?.trim() ?? '';
+  const [cloning, setCloning] = useState(false);
 
   // Un seul appel Git par révision pour tout l'arbre ; hors dépôt, l'appel échoue : pas de décoration.
   const [showGit] = useBooleanSetting(GIT_DECORATIONS, true);
@@ -97,11 +99,12 @@ export default function ExplorerSidebar({
     : [];
 
   return (
+    <>
     <ButtonContextMenu actions={backgroundActions}>
       <aside
         id="sidebar-panel-files"
         aria-label="Explorateur de fichiers"
-        className={`m-2 mr-0 min-h-0 min-w-0 flex-1 overflow-auto rounded-lg border border-slate-700 bg-(--matrix-panel) p-3 font-['Segoe_UI_Variable_Text','Segoe_UI',system-ui,sans-serif] text-[13px] text-slate-200 ${className}`}
+        className={`m-2 mr-0 flex min-h-0 min-w-0 flex-1 flex-col overflow-auto rounded-lg border border-slate-700 bg-(--matrix-panel) p-3 font-['Segoe_UI_Variable_Text','Segoe_UI',system-ui,sans-serif] text-[13px] text-slate-200 ${className}`}
       >
         {/* Reste en haut au défilement ; le fond masque les entrées qui passent dessous.
             -top-3 compense le p-3 de l'aside, à partir duquel Chromium mesure `top`. */}
@@ -206,8 +209,27 @@ export default function ExplorerSidebar({
             {cwd && query && <SearchResults root={cwd} query={query} />}
           </GitDecorationsContext.Provider>
         </RefreshContext.Provider>
+
+        {/* En bas du panneau (mt-auto), visible au défilement ; -bottom-3 compense le p-3. */}
+        <div className="sticky -bottom-3 z-10 -mx-3 -mb-3 mt-auto border-t border-slate-700 bg-(--matrix-panel) p-1">
+          <button
+            type="button"
+            disabled={!cwd}
+            onClick={() => setCloning(true)}
+            title={cwd ? `Cloner un dépôt dans ${cwd}` : 'Aucun dossier'}
+            className="flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-md px-2 py-1 font-semibold text-slate-400 transition-colors hover:bg-slate-800/60 hover:text-slate-200 disabled:cursor-default disabled:opacity-40"
+          >
+            <Icon icon="hugeicons:download-01" aria-hidden="true" className="size-4 shrink-0" />
+            <span className="truncate">Cloner un dépôt</span>
+          </button>
+        </div>
       </aside>
     </ButtonContextMenu>
+
+    {cwd && cloning && (
+      <CloneRepositoryModal parent={cwd} onCloned={onRefresh} onClose={() => setCloning(false)} />
+    )}
+    </>
   );
 }
 
