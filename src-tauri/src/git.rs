@@ -720,9 +720,8 @@ fn has_upstream(path: &Path) -> bool {
 /// Clone `url` dans un sous-dossier de `parent` portant le nom du dépôt ; renvoie ce nom.
 pub(crate) fn clone_repository(parent: &Path, url: &str) -> Result<String, String> {
     let url = url.trim();
-    let name = repository_name(url).ok_or(
-        "URL de dépôt invalide : attendu https://hôte/projet.git ou git@hôte:projet.git.",
-    )?;
+    let name = repository_name(url)
+        .ok_or("URL de dépôt invalide : attendu https://hôte/projet.git ou git@hôte:projet.git.")?;
     clone_into(parent, url, name)?;
     Ok(name.to_string())
 }
@@ -757,7 +756,11 @@ fn repository_name(url: &str) -> Option<&str> {
         }
     };
     let path = path.trim_end_matches('/');
-    let name = path.strip_suffix(".git").unwrap_or(path).rsplit('/').next()?;
+    let name = path
+        .strip_suffix(".git")
+        .unwrap_or(path)
+        .rsplit('/')
+        .next()?;
     // Un seul nom de dossier valide sous Windows, jamais « . » ni « .. ».
     let valid = !name.is_empty()
         && !name.ends_with('.')
@@ -800,9 +803,8 @@ fn run_git_in(dir: &Path, args: &[&str]) -> Result<(), String> {
     let reason = lines()
         .rfind(|line| line.starts_with("fatal:"))
         .or_else(|| {
-            lines().rfind(|line| {
-                !line.is_empty() && !line.starts_with("hint:") && *line != "Aborting"
-            })
+            lines()
+                .rfind(|line| !line.is_empty() && !line.starts_with("hint:") && *line != "Aborting")
         })
         .unwrap_or("erreur inconnue");
     Err(format!("git {} a échoué : {reason}", args[0]))
@@ -1277,7 +1279,7 @@ mod tests {
             assert_eq!(repository_name(url), None, "{url} devrait être refusé");
         }
     }
-    
+
     #[test]
     fn clones_into_a_subfolder_and_refuses_an_existing_one() {
         let source = tempfile::tempdir().unwrap();
@@ -1289,11 +1291,11 @@ mod tests {
         std::fs::write(source.path().join("a.txt"), "a").unwrap();
         stage(source.path(), &["a.txt".into()]).unwrap();
         commit(source.path(), "init").unwrap();
-    
+
         let parent = tempfile::tempdir().unwrap();
         let url = source.path().to_string_lossy();
         clone_into(parent.path(), &url, "copie").unwrap();
-    
+
         assert!(parent.path().join("copie").join("a.txt").is_file());
         assert!(clone_into(parent.path(), &url, "copie").is_err());
     }
