@@ -20,6 +20,8 @@ import type { Task } from './types/tasks';
 import { useActiveTheme, useApplyTheme } from './utils/theme';
 import { ZOOM_STEP, applyZoom, readZoom } from './utils/zoom';
 
+import type { Position } from './utils/editorDiagnostics';
+
 import './App.css';
 
 /** Position de chaque volet (colonne x, rang y, tailles en %), dans l'ordre de leur clé. */
@@ -316,8 +318,33 @@ export default function App() {
       tab.kind === 'editor' && tab.path === path ? { ...tab, dirty, preview: tab.preview && !dirty } : tab));
   }, []);
 
+  // Sans la casse, comme Windows : un serveur de langage peut écrire un chemin autrement.
+  const findEditor = (path: string) =>
+    tabs.find(tab => tab.kind === 'editor' && tab.path.toLowerCase() === path.toLowerCase());
+
+  // Aller à la définition : position à montrer dans l'onglet `key`, une fois son éditeur prêt.
+  const [reveal, setReveal] = useState<{ key: number; position: Position } | null>(null);
+  const clearReveal = useCallback(() => setReveal(null), []);
+
+  // Le fichier s'ouvre en aperçu ; celui d'où l'on vient est gardé, pour pouvoir y revenir.
+  function openLocation(path: string, position: Position) {
+    const existing = findEditor(path);
+    const key = existing?.key ?? nextKey.current++;
+    if (!existing) {
+      const opened: WorkspaceTab = { kind: 'editor', key, path, dirty: false, preview: true };
+      setTabs(current => [
+        ...current
+          .filter(tab => tab.kind === 'terminal' || tab.key === activeKey || !tab.preview)
+          .map(tab => (tab.kind !== 'terminal' && tab.key === activeKey ? { ...tab, preview: false } : tab)),
+        opened,
+      ]);
+    }
+    setReveal({ key, position });
+    selectTab(key);
+  }
+
   function openFile(path: string) {
-    const existing = tabs.find(tab => tab.kind === 'editor' && tab.path === path);
+    const existing = findEditor(path);
     if (existing) {
       // Recliquer sur un fichier en aperçu le garde ouvert.
       setTabs(current => current.map(tab => (tab.key === existing.key ? { ...tab, preview: false } : tab)));
@@ -609,6 +636,9 @@ export default function App() {
                     if (finder) finders.current.set(tab.key, finder);
                     else finders.current.delete(tab.key);
                   }}
+                  reveal={reveal?.key === tab.key ? reveal.position : null}
+                  onRevealed={clearReveal}
+                  onOpenLocation={openLocation}
                 />
               </div>
             ))}

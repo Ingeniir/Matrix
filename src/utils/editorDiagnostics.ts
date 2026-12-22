@@ -13,7 +13,7 @@ import {
     type ViewUpdate,
 } from '@uiw/react-codemirror';
 
-type Position = { line: number; character: number };
+export type Position = { line: number; character: number };
 type LspRange = { start: Position; end: Position };
 type LspDiagnostic = {
     range: LspRange;
@@ -60,7 +60,7 @@ export const diagnosticCapabilities = {
 };
 
 // Position bornée au document : un serveur en retard peut viser une ligne disparue.
-function offsetOf(doc: Text, { line, character }: Position) {
+export function offsetOf(doc: Text, { line, character }: Position) {
     const target = doc.line(Math.min(line + 1, doc.lines));
     return Math.min(target.from + character, target.to);
 }

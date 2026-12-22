@@ -2,7 +2,7 @@ import { Channel, invoke } from '@tauri-apps/api/core';
 import { LanguageDescription, getIndentUnit, indentUnit } from '@codemirror/language';
 import { languages } from '@codemirror/language-data';
 import {
-  LSPClient, LSPPlugin, findReferencesKeymap, formatKeymap, hoverTooltips, jumpToDefinitionKeymap,
+  LSPClient, LSPPlugin, findReferencesKeymap, formatKeymap, hoverTooltips,
   renameKeymap, serverDiagnostics, signatureHelp, type Transport,
 } from '@codemirror/lsp-client';
 import { keymap, type EditorView, type Extension } from '@uiw/react-codemirror';
@@ -62,6 +62,17 @@ export function fileUri(path: string): string {
   return 'file:///' + [drive.toLowerCase(), ...rest].map(encodeURIComponent).join('/');
 }
 
+/** Chemin Windows d'une URI `file:` locale ; null pour le reste (réseau, fichier virtuel…). */
+export function pathFromUri(uri: string): string | null {
+  const match = /^file:\/\/\/([a-z])(?::|%3a)\/(.*)$/i.exec(uri);
+  if (!match) return null;
+  try {
+    return `${match[1].toUpperCase()}:\\${decodeURIComponent(match[2]).replace(/\//g, '\\')}`;
+  } catch {
+    return null;
+  }
+}
+
 // Le Markdown des survols devient du HTML : on ne garde que des balises de mise en
 // forme, sans aucun attribut sauf `class` (coloration). Liens et images retirés.
 const ALLOWED = new Set([
@@ -90,6 +101,15 @@ export function sanitizeHTML(html: string): string {
 // ponytail: un serveur reste lancé jusqu'à la fermeture de la fenêtre ; l'arrêter
 // quand son dernier onglet se ferme demanderait de compter les fichiers ouverts.
 const clients = new Map<string, Promise<LSPClient>>();
+
+// Un fichier de bibliothèque garde le serveur du projet d'où l'on vient : sinon chaque
+// paquet (son propre package.json ou Cargo.toml) lancerait un serveur de plus.
+const LIBRARY = /[\\/](node_modules|site-packages|\.cargo|\.rustup|go[\\/]pkg[\\/]mod|go[\\/]src)[\\/]/i;
+const libraryClients = new Map<string, LSPClient>();
+
+export function keepClientForLibrary(path: string, client: LSPClient) {
+  if (LIBRARY.test(path)) libraryClients.set(path.toLowerCase(), client);
+}
 
 // Coloration des blocs de code de la documentation ; un langage pas encore chargé
 // s'affiche en texte brut, puis en couleur au survol suivant.
@@ -140,7 +160,7 @@ async function connect(
       { clientCapabilities: completionCapabilities },
       { clientCapabilities: diagnosticCapabilities },
       hoverTooltips(),
-      keymap.of([...formatKeymap, ...renameKeymap, ...jumpToDefinitionKeymap, ...findReferencesKeymap]),
+      keymap.of([...formatKeymap, ...renameKeymap, ...findReferencesKeymap]),
       signatureHelp(),
       serverDiagnostics(),
     ],
@@ -166,6 +186,10 @@ async function connect(
  * null : aucun serveur prévu pour ce type de fichier.
  */
 export async function languageServerFor(path: string): Promise<Extension | null> {
+  const libraryClient = libraryClients.get(path.toLowerCase());
+  // Capacités absentes : ce serveur s'est arrêté, on suit le chemin normal.
+  if (libraryClient?.serverCapabilities) return libraryClient.plugin(fileUri(path), languageIdOf(path));
+
   // Un serveur ajouté par l'utilisateur passe avant celui prévu pour l'extension.
   const extension = /\.([^.\\/]+)$/.exec(path)?.[1].toLowerCase() ?? '';
   const custom = parseCustomServers(localStorage.getItem(CUSTOM_LANGUAGE_SERVERS) ?? '')

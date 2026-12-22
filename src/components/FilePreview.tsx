@@ -35,6 +35,8 @@ import {
 } from '../utils/settings';
 import { openLintPanel } from '@codemirror/lint';
 import { countDiagnostics, diagnosticsChanged } from '../utils/editorDiagnostics';
+import type { Position } from '../utils/editorDiagnostics';
+import { definitionNavigation, revealPosition, type OpenLocation } from '../utils/editorNavigation';
 
 import MarkdownPreview from './MarkdownPreview';
 
@@ -319,9 +321,14 @@ type FilePreviewProps = {
   onClose: (force: boolean) => void;
   /** Reçoit au montage de quoi chercher dans le fichier, null au démontage. */
   registerFinder: (finder: Finder | null) => void;
+  /** Position à montrer dès que l'éditeur est prêt (aller à la définition). */
+  reveal: Position | null;
+  onRevealed: () => void;
+  /** Ouvre un autre fichier à une position donnée. */
+  onOpenLocation: OpenLocation;
 }
 
-export default function FilePreview({ path, active, revision, onDirtyChange, onClose, registerFinder }: FilePreviewProps) {
+export default function FilePreview({ path, active, revision, onDirtyChange, onClose, registerFinder, reveal, onRevealed, onOpenLocation }: FilePreviewProps) {
   const [preview, setPreview] = useState<Preview>({ status: 'loading' });
   const [draft, setDraft] = useState<string | null>(null);
   const [saving, setSaving] = useState<boolean>(false);
@@ -400,6 +407,23 @@ export default function FilePreview({ path, active, revision, onDirtyChange, onC
   // Échec du formateur : l'enregistrement se fait quand même, l'erreur reste affichée en bas.
   const [formatError, setFormatError] = useState<string | null>(null);
   const view = useRef<EditorView | null>(null);
+  // En plus de la ref : signale que l'éditeur existe, le fichier étant lu après le montage.
+  const [editor, setEditor] = useState<EditorView | null>(null);
+  useEffect(() => {
+    if (!editor || !reveal) return;
+    revealPosition(editor, reveal);
+    onRevealed();
+  }, [editor, reveal, onRevealed]);
+
+  // Via une ref : l'extension reste stable, et la réponse du serveur voit les onglets à jour.
+  const openLocationRef = useRef(onOpenLocation);
+  useEffect(() => {
+    openLocationRef.current = onOpenLocation;
+  });
+  const navigation = useMemo(
+    () => definitionNavigation((target, position) => openLocationRef.current(target, position)),
+    [],
+  );
   const [delaySetting] = useTextSetting(EDITOR_AUTO_SAVE_DELAY);
   const delay = autoSaveDelay(delaySetting);
   // Rempli après la définition de `save` ; lu par les commandes « : » au moment de l'appel.
@@ -438,13 +462,14 @@ export default function FilePreview({ path, active, revision, onDirtyChange, onC
       ...(vimMode ? [vim({ status: true }), vimActions.of(vimRef)] : []),
       ...baseExtensions,
       shortcuts,
+      navigation,
       font,
       ...(wordWrap ? [EditorView.lineWrapping] : []),
       indentUnit.of(indent),
       ...(language ? [language] : []),
       ...(lsp.extension ? [lsp.extension] : []),
     ],
-    [vimMode, shortcuts, font, wordWrap, indent, language, lsp.extension],
+    [vimMode, shortcuts, navigation, font, wordWrap, indent, language, lsp.extension],
   );
 
   // Dernier état connu, lu par la vérification du disque sans la relancer à chaque frappe.
@@ -685,7 +710,10 @@ export default function FilePreview({ path, active, revision, onDirtyChange, onC
               onDirtyChange(path, value !== original);
             }}
             extensions={extensions}
-            onCreateEditor={created => { view.current = created; }}
+            onCreateEditor={created => {
+              view.current = created;
+              setEditor(created);
+            }}
             onUpdate={update => {
               if (update.docChanged || diagnosticsChanged(update)) setProblems(countDiagnostics(update.state));
               if (!update.selectionSet && !update.docChanged) return;
