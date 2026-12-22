@@ -717,19 +717,75 @@ fn has_upstream(path: &Path) -> bool {
     upstream().is_some()
 }
 
-// Réseau via git.exe et non libgit2 : identifiants (Credential Manager,
-// `gh auth setup-git`), SSH et hooks fonctionnent comme dans le terminal.
+/// Clone `url` dans un sous-dossier de `parent` portant le nom du dépôt ; renvoie ce nom.
+pub(crate) fn clone_repository(parent: &Path, url: &str) -> Result<String, String> {
+    let url = url.trim();
+    let name = repository_name(url)
+        .ok_or("URL de dépôt invalide : attendu https://hôte/projet.git ou git@hôte:projet.git.")?;
+    clone_into(parent, url, name)?;
+    Ok(name.to_string())
+}
+
+fn clone_into(parent: &Path, url: &str, name: &str) -> Result<(), String> {
+    if parent.join(name).exists() {
+        return Err(format!("« {name} » existe déjà dans ce dossier."));
+    }
+
+    run_git_in(parent, &["clone", "--", url, name])
+}
+
+/// Nom du dépôt d'une URL distante (https, http, ssh, ou `git@hôte:chemin`).
+/// None pour tout le reste : chemin local, `file://`, `ext::`...
+fn repository_name(url: &str) -> Option<&str> {
+    if url.chars().any(|c| c.is_whitespace() || c.is_control()) {
+        return None;
+    }
+    let path = match url.split_once("://") {
+        Some(("https" | "http" | "ssh", rest)) => rest.split_once('/')?.1,
+        Some(_) => return None,
+        None => {
+            let (host, path) = url.split_once(':')?;
+            if !host.contains('@')
+                || host.starts_with('-')
+                || host.contains(['/', '\\'])
+                || path.starts_with(':')
+            {
+                return None;
+            }
+            path
+        }
+    };
+    let path = path.trim_end_matches('/');
+    let name = path
+        .strip_suffix(".git")
+        .unwrap_or(path)
+        .rsplit('/')
+        .next()?;
+    // Un seul nom de dossier valide sous Windows, jamais « . » ni « .. ».
+    let valid = !name.is_empty()
+        && !name.ends_with('.')
+        && !name.contains(['\\', ':', '*', '"', '<', '>', '|']);
+    valid.then_some(name)
+}
+
+/// Lance git à la racine du dépôt qui contient `path`.
 fn run_git(path: &Path, args: &[&str]) -> Result<(), String> {
+    let root = work_root(path).ok_or("Ce dossier n'est pas dans un dépôt Git.")?;
+    run_git_in(Path::new(&root), args)
+}
+
+// Réseau via git.exe et non libgit2 : identifiants (Credential Manager,
+// `gh auth setup-git`), SSH et hooks fonctionnnent comme dans le terminal.
+fn run_git_in(dir: &Path, args: &[&str]) -> Result<(), String> {
     use std::os::windows::process::CommandExt;
     use std::process::{Command, Stdio};
 
     const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-    let root = work_root(path).ok_or("Ce dossier n'est pas dans un dépôt Git.")?;
     let git = crate::lsp::find_program("git").ok_or("Git est introuvable dans le PATH.")?;
-    // ponytail: pas de délai maximal ; un serveur muet bloque ce thread (dédié) jusqu'à sa coupure.
+    // ponytail : pas de délai maximal ; un serveur muet bloque ce thread (dédié) jusqu'à sa coupure.
     let output = Command::new(git)
         .arg("-C")
-        .arg(&root)
+        .arg(dir)
         .args(args)
         // Sans terminal, Git échoue au lieu d'attendre un identifiant au clavier.
         .env("GIT_TERMINAL_PROMPT", "0")
@@ -740,13 +796,16 @@ fn run_git(path: &Path, args: &[&str]) -> Result<(), String> {
     if output.status.success() {
         return Ok(());
     }
-    // Dernière ligne utile de l'erreur, sans les conseils « hint: » ni le « Aborting » final
-    // de `git switch` (la raison est sur la ligne d'avant).
+    // Ligne « fatal: » si elle existe (en SSH, Git ajoute des conseils après), sinon dernière
+    // ligne utile, sans les « hint: » ni le « Aborting » final de `git switch`.
     let text = String::from_utf8_lossy(&output.stderr);
-    let reason = text
-        .lines()
-        .map(str::trim)
-        .rfind(|line| !line.is_empty() && !line.starts_with("hint:") && *line != "Aborting")
+    let lines = || text.lines().map(str::trim);
+    let reason = lines()
+        .rfind(|line| line.starts_with("fatal:"))
+        .or_else(|| {
+            lines()
+                .rfind(|line| !line.is_empty() && !line.starts_with("hint:") && *line != "Aborting")
+        })
         .unwrap_or("erreur inconnue");
     Err(format!("git {} a échoué : {reason}", args[0]))
 }
@@ -1195,5 +1254,49 @@ mod tests {
             assert!(current_branch(dir.path()).is_err());
             assert!(!is_git_repository(dir.path()).unwrap());
         }
+    }
+
+    #[test]
+    fn reads_the_repository_name_from_remote_urls_only() {
+        for (url, name) in [
+            ("https://github.com/Ingeniir/Matrix.git", "Matrix"),
+            ("https://github.com/Ingeniir/Matrix/", "Matrix"),
+            ("ssh://git@github.com/Ingeniir/Matrix.git", "Matrix"),
+            ("git@github.com:Ingeniir/Matrix.git", "Matrix"),
+            ("https://github.com/org/.github", ".github"),
+        ] {
+            assert_eq!(repository_name(url), Some(name), "{url}");
+        }
+        for url in [
+            "",
+            "--upload-pack=calc",
+            "ext::sh -c calc",
+            "file:///C:/depot",
+            r"C:\depot",
+            "https://github.com",
+            "https://github.com/a/..",
+        ] {
+            assert_eq!(repository_name(url), None, "{url} devrait être refusé");
+        }
+    }
+
+    #[test]
+    fn clones_into_a_subfolder_and_refuses_an_existing_one() {
+        let source = tempfile::tempdir().unwrap();
+        init_repository(source.path()).unwrap();
+        let repo = Repository::open(source.path()).unwrap();
+        let mut config = repo.config().unwrap();
+        config.set_str("user.name", "test").unwrap();
+        config.set_str("user.email", "test@example.com").unwrap();
+        std::fs::write(source.path().join("a.txt"), "a").unwrap();
+        stage(source.path(), &["a.txt".into()]).unwrap();
+        commit(source.path(), "init").unwrap();
+
+        let parent = tempfile::tempdir().unwrap();
+        let url = source.path().to_string_lossy();
+        clone_into(parent.path(), &url, "copie").unwrap();
+
+        assert!(parent.path().join("copie").join("a.txt").is_file());
+        assert!(clone_into(parent.path(), &url, "copie").is_err());
     }
 }

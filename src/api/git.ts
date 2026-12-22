@@ -97,3 +97,8 @@ export async function switchGitBranch(path: string, name: string): Promise<void>
 export async function createGitBranch(path: string, name: string): Promise<void> {
   return invoke<void>("create_git_branch", { path, name });
 }
+
+/** Clone `url` dans un sous-dossier de `path` ; renvoie le nom du dossier créé. */
+export async function cloneGitRepository(path: string, url: string): Promise<string> {
+  return invoke<string>("clone_git_repository", { path, url });
+}

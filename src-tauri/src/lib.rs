@@ -60,6 +60,7 @@ pub fn run() {
             lsp::install_language_server,
             lsp::start_custom_language_server,
             init_git_repository,
+            clone_git_repository,
             get_current_git_branch,
             get_is_git_repository,
             get_git_changes,
@@ -217,6 +218,16 @@ fn init_git_repository(path: String) -> Result<(), String> {
     resolve_local_path(path.clone())?;
     // Chemin validé tel quel : libgit2 gère mal la forme \\?\ canonique.
     git::init_repository(std::path::Path::new(&path))
+}
+
+#[tauri::command]
+async fn clone_git_repository(path: String, url: String) -> Result<String, String> {
+    resolve_local_path(path.clone())?;
+    tauri::async_runtime::spawn_blocking(move || {
+        git::clone_repository(std::path::Path::new(&path), &url)
+    })
+    .await
+    .map_err(|err| err.to_string())?
 }
 
 #[tauri::command]
