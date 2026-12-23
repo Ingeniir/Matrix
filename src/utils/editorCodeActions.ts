@@ -1,5 +1,6 @@
 import { forEachDiagnostic, type Action } from '@codemirror/lint';
 import { LSPPlugin, type LSPClient } from '@codemirror/lsp-client';
+import { buildIcon, getIcon } from '@iconify/react';
 import {
   EditorView, StateEffect, StateField, closeHoverTooltips, showTooltip,
   type EditorState, type Extension, type Text, type Tooltip,
@@ -130,8 +131,19 @@ function targetOf(state: EditorState) {
     : { from, to, problems: touching };
 }
 
-const rankOf = ({ isPreferred, kind }: CodeAction) =>
-  isPreferred ? 0 : kind?.startsWith('quickfix') ? 1 : 2;
+// Groupes du menu, dans l'ordre de VS Code ; le premier préfixe qui convient l'emporte.
+const GROUPS = [
+  { kind: 'quickfix', label: 'Correctif rapide', icon: 'hugeicons:idea-01', color: '#facc15' },
+  { kind: 'refactor.extract', label: 'Extraire', icon: 'hugeicons:wrench-01', color: '#94a3b8' },
+  { kind: 'refactor.inline', label: 'Incorporer', icon: 'hugeicons:wrench-01', color: '#94a3b8' },
+  { kind: 'refactor.rewrite', label: 'Réécrire', icon: 'hugeicons:wrench-01', color: '#94a3b8' },
+  { kind: 'refactor', label: 'Refactoriser', icon: 'hugeicons:wrench-01', color: '#94a3b8' },
+  { kind: 'source', label: 'Action de la source', icon: 'hugeicons:source-code', color: '#94a3b8' },
+  { kind: '', label: 'Autres actions', icon: 'hugeicons:idea-01', color: '#94a3b8' },
+];
+const PREFERRED_COLOR = '#38bdf8'; // ampoule bleue : correction conseillée par le serveur
+
+const groupOf = ({ kind = '' }: CodeAction) => GROUPS.findIndex(group => kind.startsWith(group.kind));
 
 async function requestActions(view: EditorView, plugin: LSPPlugin) {
   plugin.client.sync();
@@ -166,7 +178,7 @@ async function requestActions(view: EditorView, plugin: LSPPlugin) {
       typeof item.command === 'string' ? { title: item.title, command: item as Command } : item as CodeAction)
     // Déplacer vers un autre fichier : le serveur TypeScript le créerait vide avant notre refus.
     .filter(({ disabled, kind }) => !disabled && !kind?.startsWith('refactor.move'))
-    .sort((a, b) => rankOf(a) - rankOf(b));
+    .sort((a, b) => groupOf(a) - groupOf(b) || Number(!!b.isPreferred) - Number(!!a.isPreferred));
 
   if (actions.length === 0) {
     notify.info('Aucune correction proposée ici.');
@@ -218,10 +230,17 @@ function closeMenu(view: EditorView) {
   view.dispatch({ effects: setMenu.of(null) });
 }
 
-function kindLabel(kind = '') {
-  if (kind.startsWith('quickfix')) return 'Correction';
-  if (kind.startsWith('refactor')) return 'Refactorisation';
-  return kind.startsWith('source') ? 'Fichier' : '';
+function iconElement(name: string, color: string) {
+  const icon = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  const data = getIcon(name);
+  if (data) {
+    const { attributes, body } = buildIcon(data);
+    icon.setAttribute('viewBox', attributes.viewBox);
+    icon.innerHTML = body; // icône embarquée, jamais un texte du serveur
+  }
+  icon.setAttribute('aria-hidden', 'true');
+  icon.style.color = color;
+  return icon;
 }
 
 // Le menu prend le focus : ses touches ne passent ni par l'éditeur ni par Vim.
@@ -234,14 +253,30 @@ function actionMenu(pos: number, plugin: LSPPlugin, actions: CodeAction[], doc: 
       dom.setAttribute('role', 'menu');
       dom.setAttribute('aria-label', 'Corrections proposées');
 
+      let section: HTMLElement;
+      let current = -1;
       const buttons = actions.map(action => {
-        const button = dom.appendChild(document.createElement('button'));
+        const index = groupOf(action);
+        const group = GROUPS[index];
+        if (index !== current) {
+          current = index;
+          section = dom.appendChild(document.createElement('div'));
+          section.setAttribute('role', 'group');
+          section.setAttribute('aria-label', group.label);
+          const header = section.appendChild(document.createElement('div'));
+          header.className = 'cm-code-action-group';
+          header.setAttribute('aria-hidden', 'true');
+          header.textContent = group.label;
+        }
+        const button = section.appendChild(document.createElement('button'));
         button.type = 'button';
         button.setAttribute('role', 'menuitem');
+        button.appendChild(iconElement(group.icon, action.isPreferred ? PREFERRED_COLOR : group.color));
         button.appendChild(document.createElement('span')).textContent = action.title;
-        const kind = button.appendChild(document.createElement('span'));
-        kind.className = 'cm-code-action-kind';
-        kind.textContent = kindLabel(action.kind);
+        // Une seule ligne en surbrillance : le survol déplace la sélection du clavier.
+        button.addEventListener('mousemove', () => {
+          if (button !== document.activeElement) button.focus({ preventScroll: true });
+        });
         button.addEventListener('click', () => {
           closeMenu(view);
           void runAction(view, plugin, action, doc);
@@ -303,25 +338,44 @@ export const fixAction: Action = {
 
 const codeActionTheme = EditorView.theme({
   '.cm-tooltip.cm-code-actions': {
+    boxSizing: 'border-box',
     padding: '4px',
+    minWidth: '14rem',
     maxWidth: '40rem',
-    maxHeight: '18rem',
+    maxHeight: '20rem',
     overflow: 'auto',
+    fontFamily: 'system-ui, sans-serif', // police de l'interface, pas celle du code
     fontSize: '13px',
+  },
+  '.cm-code-actions [role=group] + [role=group]': {
+    marginTop: '4px',
+    paddingTop: '4px',
+    borderTop: '1px solid #334155',
+  },
+  '.cm-code-action-group': {
+    padding: '2px 8px',
+    fontSize: '11px',
+    fontWeight: '600',
+    lineHeight: '18px',
+    color: '#94a3b8',
+    userSelect: 'none',
   },
   '.cm-code-actions button': {
     display: 'flex',
-    justifyContent: 'space-between',
-    gap: '2em',
+    alignItems: 'center',
+    gap: '8px',
     width: '100%',
-    padding: '4px 8px',
+    height: '24px',
+    padding: '0 8px',
     borderRadius: '4px',
     textAlign: 'left',
     cursor: 'pointer',
   },
-  '.cm-code-actions button:hover': { backgroundColor: 'rgb(51 65 85 / 0.5)' },
-  '.cm-code-actions button:focus': { backgroundColor: 'rgb(3 105 161 / 0.45)', outline: 'none' },
-  '.cm-code-action-kind': { flex: 'none', color: '#64748b' },
+  '.cm-code-actions button > svg': { flex: 'none', width: '16px', height: '16px' },
+  '.cm-code-actions button > span': { overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' },
+  '.cm-code-actions button:focus': {
+    backgroundColor: 'rgb(3 105 161 / 0.45)', color: '#f1f5f9', outline: 'none',
+  },
   '.cm-diagnosticAction': { backgroundColor: '#0369a1', padding: '1px 8px' },
 });
 
