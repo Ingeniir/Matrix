@@ -37,6 +37,7 @@ import { openLintPanel } from '@codemirror/lint';
 import { countDiagnostics, diagnosticsChanged } from '../utils/editorDiagnostics';
 import type { Position } from '../utils/editorDiagnostics';
 import { definitionNavigation, revealPosition, type OpenLocation } from '../utils/editorNavigation';
+import { showCodeActions } from '../utils/editorCodeActions';
 
 import MarkdownPreview from './MarkdownPreview';
 
@@ -451,9 +452,10 @@ export default function FilePreview({ path, active, revision, onDirtyChange, onC
   const [saveKey] = useShortcut('saveFile');
   const [modeKey] = useShortcut('nextEditorMode');
   const [completionKey] = useShortcut('triggerCompletion');
+  const [codeActionsKey] = useShortcut('codeActions');
   const shortcuts = useMemo(
-    () => editorShortcuts([[undoKey, undo], [redoKey, redo], [completionKey, startCompletion]]),
-    [undoKey, redoKey, completionKey],
+    () => editorShortcuts([[undoKey, undo], [redoKey, redo], [completionKey, startCompletion], [codeActionsKey, showCodeActions]]),
+    [undoKey, redoKey, completionKey, codeActionsKey],
   );
   // Référence stable : un nouveau tableau à chaque rendu reconfigurerait l'éditeur à chaque frappe.
   const extensions = useMemo(

@@ -9,6 +9,7 @@ import { keymap, type EditorView, type Extension } from '@uiw/react-codemirror';
 
 import { completionCapabilities, completionExtensions } from './editorCompletion';
 import { diagnosticCapabilities, diagnosticExtensions, publishDiagnostics } from './editorDiagnostics';
+import { answerApplyEdit, codeActionCapabilities, codeActionExtensions } from './editorCodeActions';
 
 
 import {
@@ -135,6 +136,7 @@ async function connect(
       client?.disconnect();
       return;
     }
+    if (answerServer(message)) return;
     for (const handler of handlers) handler(message);
   };
 
@@ -152,13 +154,27 @@ async function connect(
     unsubscribe: handler => handlers.delete(handler),
   };
 
+    // lsp-client refuse toute requête venant du serveur. Celle-ci est nécessaire : elle porte
+    // le résultat des corrections lancées par une commande (TypeScript, Go…).
+    function answerServer(message: string): boolean {
+      // `\/` : certains serveurs échappent les barres obliques en JSON.
+      if (!client || !/workspace\\?\/applyEdit/.test(message)) return false;
+      const request = JSON.parse(message);
+      if (request.method !== 'workspace/applyEdit') return false;
+      const result = answerApplyEdit(client, request.params);
+      transport.send(JSON.stringify({ jsonrpc: '2.0', id: request.id, result }));
+      return true;
+    }
+
   client = new LSPClient({
     rootUri: fileUri(root),
     extensions: [
       completionExtensions,
       diagnosticExtensions,
+      codeActionExtensions,
       { clientCapabilities: completionCapabilities },
       { clientCapabilities: diagnosticCapabilities },
+      { clientCapabilities: codeActionCapabilities },
       hoverTooltips(),
       keymap.of([...formatKeymap, ...renameKeymap, ...findReferencesKeymap]),
       signatureHelp(),

@@ -47,6 +47,8 @@ export const SHORTCUTS = [
   { id: 'saveFile', category: 'editor', label: 'Enregistrer le fichier', fallback: 'Ctrl+S' },
   { id: 'find', category: 'editor', label: 'Rechercher (éditeur et terminal)', fallback: 'Ctrl+F' },
   { id: 'triggerCompletion', category: 'editor', label: 'Proposer la complétion', fallback: 'Ctrl+Space' },
+    // Pas Ctrl+. : en AZERTY, le point demande Shift et donnerait Ctrl+Shift+. (fichiers cachés).
+  { id: 'codeActions', category: 'editor', label: 'Proposer des corrections', fallback: 'Alt+Enter' },
   // Ctrl+Shift+P est pris par « Rechercher dans les fichiers ».
   { id: 'nextEditorMode', category: 'editor', label: "Changer le mode de l'éditeur (Code / Visualiser…)", fallback: 'Ctrl+Shift+V' },
   { id: 'scopedCommand', category: 'editor', label: 'Ouvrir le terminal express (projet du fichier)', fallback: 'Ctrl+M' },

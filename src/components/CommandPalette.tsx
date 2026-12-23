@@ -8,7 +8,7 @@ import { SHORTCUTS, SHORTCUT_CATEGORIES, useShortcutMap, type ShortcutId } from 
 
 // Hors palette : actions propres au texte de l'éditeur (raccourcis CodeMirror), commande sans
 // action pour l'instant, et la palette elle-même.
-const EXCLUDED = new Set<ShortcutId>(['commandPalette', 'findInFiles', 'undo', 'redo', 'saveFile', 'triggerCompletion']);
+const EXCLUDED = new Set<ShortcutId>(['commandPalette', 'findInFiles', 'undo', 'redo', 'saveFile', 'triggerCompletion', 'codeActions']);
 
 // Les touches du modal des tâches n'ont de sens que dans le modal.
 const COMMANDS = SHORTCUTS.filter(command => !EXCLUDED.has(command.id) && command.category !== 'tasks').map(command => ({

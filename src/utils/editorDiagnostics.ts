@@ -12,10 +12,11 @@ import {
     type Text,
     type ViewUpdate,
 } from '@uiw/react-codemirror';
+import { fixAction } from './editorCodeActions';
 
 export type Position = { line: number; character: number };
 type LspRange = { start: Position; end: Position };
-type LspDiagnostic = {
+export type LspDiagnostic = {
     range: LspRange;
     severity?: number;
     message: string;
@@ -30,6 +31,8 @@ type LspDiagnostic = {
         message: string
     }[];
 }
+/** Diagnostic affiché, avec l'original que le serveur attend pour proposer une correction. */
+export type ServerDiagnostic = Diagnostic & { lsp: LspDiagnostic };
 type PublishParams = {
     uri: string;
     version?: number | null;
@@ -84,7 +87,8 @@ export function publishDiagnostics(client: LSPClient, params: PublishParams): bo
 
     const at = (position: Position) =>
         plugin.unsyncedChanges.mapPos(offsetOf(plugin.syncedDoc, position));
-    const diagnostics = params.diagnostics.map((item): Diagnostic => {
+    const actions = plugin.client.serverCapabilities?.codeActionProvider ? [fixAction] : undefined;
+    const diagnostics = params.diagnostics.map((item): ServerDiagnostic => {
         const related = (item.relatedInformation ?? []).map(({ location, message }) =>
       `\n↳ ${uriFileName(location.uri)}:${location.range.start.line + 1} ${message}`);
         return {
@@ -94,6 +98,8 @@ export function publishDiagnostics(client: LSPClient, params: PublishParams): bo
             message: item.message + related.join(''),
             source: [item.source, item.code].filter(part => part != null && part !== '').join(' · ') || undefined,
             markClass: item.tags?.map(tag => TAG_CLASSES[tag]).filter(Boolean).join(' ') || undefined,
+            actions,
+            lsp: item,
         };
     });
     view.dispatch(setDiagnostics(view.state, diagnostics));
