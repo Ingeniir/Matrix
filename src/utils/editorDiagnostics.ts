@@ -1,10 +1,11 @@
-import { forEachDiagnostic, lintGutter, setDiagnostics, setDiagnosticsEffect, type Diagnostic } from '@codemirror/lint';
+import { forEachDiagnostic, setDiagnostics, setDiagnosticsEffect, type Diagnostic } from '@codemirror/lint';
 import { LSPPlugin, type LSPClient } from '@codemirror/lsp-client';
 import {
     Decoration,
     EditorView,
     ViewPlugin,
     WidgetType,
+    hoverTooltip,
     type DecorationSet,
     type EditorState,
     type Extension,
@@ -139,6 +140,11 @@ class InlineMessage extends WidgetType {
         element.textContent = this.text;
         return element;
     }
+
+    // Un clic sur le message place le curseur en fin de ligne, comme à côté du texte.
+    ignoreEvent() {
+        return false;
+    }
 }
 
 // En bout de ligne: le problème le plus grave, et le nombre des autres.
@@ -180,6 +186,65 @@ const inlineDiagnostics = ViewPlugin.fromClass(class {
     }
 }, { decorations: plugin => plugin.decorations });
 
+type Located = { diagnostic: Diagnostic; from: number; to: number };
+
+// Même structure que la bulle de @codemirror/lint : un seul style pour les deux.
+function diagnosticList(view: EditorView, problems: Located[]) {
+    const list = document.createElement('ul');
+    list.className = 'cm-tooltip-lint';
+    for (const { diagnostic, from, to } of problems) {
+        const item = list.appendChild(document.createElement('li'));
+        item.className = `cm-diagnostic cm-diagnostic-${diagnostic.severity}`;
+        const text = item.appendChild(document.createElement('span'));
+        text.className = 'cm-diagnosticText';
+        text.textContent = diagnostic.message;
+        for (const action of diagnostic.actions ?? []) {
+            const button = item.appendChild(document.createElement('button'));
+            button.type = 'button';
+            button.className = 'cm-diagnosticAction';
+            button.textContent = action.name;
+            button.addEventListener('click', () => action.apply(view, from, to));
+        }
+        if (diagnostic.source) {
+            const source = item.appendChild(document.createElement('div'));
+            source.className = 'cm-diagnosticSource';
+            source.textContent = diagnostic.source;
+        }
+    }
+    return list;
+}
+
+// Survol d'une ligne colorée hors du texte souligné, qui a déjà la bulle de @codemirror/lint.
+const lineHover = hoverTooltip((view, pos, side) => {
+    const line = view.state.doc.lineAt(pos);
+    const problems: Located[] = [];
+    let underlined = false;
+    // Zone sans soulignement autour du pointeur : en sortir ferme la bulle, jamais deux à la fois.
+    let start = line.from;
+    let end = line.to;
+    forEachDiagnostic(view.state, (diagnostic, from, to) => {
+        if (pos >= from && pos <= to && (from === to || ((pos > from || side > 0) && (pos < to || side < 0)))) {
+            underlined = true;
+        }
+        if (to <= pos) start = Math.max(start, to);
+        if (from >= pos) end = Math.min(end, from);
+        if (diagnostic.severity !== 'hint' && from >= line.from && from <= line.to) {
+            problems.push({ diagnostic, from, to });
+        }
+    });
+    if (underlined || problems.length === 0) return null;
+    return {
+        pos: start,
+        end,
+        above: true,
+        create: () => ({
+            dom: diagnosticList(view, problems),
+            // Près du pointeur plutôt qu'en début de ligne, pour pouvoir atteindre le bouton.
+            getCoords: () => view.coordsAtPos(pos) ?? view.dom.getBoundingClientRect(),
+        }),
+    };
+}, { hideOn: tr => tr.docChanged || tr.effects.some(effect => effect.is(setDiagnosticsEffect)) });
+
 const COLORS = { error: '#f87171', warning: '#fbbf24', info: '#38bdf8', hint: '#94a3b8' };
 
 const diagnosticTheme = EditorView.theme({
@@ -200,12 +265,46 @@ const diagnosticTheme = EditorView.theme({
     opacity: '0.8',
     fontStyle: 'italic',
     fontSize: '0.9em',
-    pointerEvents: 'none',
   },
   '.cm-diagnostic-unused': { textDecoration: 'none', opacity: '0.55' },
   '.cm-diagnostic-deprecated': { textDecoration: 'line-through' },
   '.cm-diagnostic': { padding: '6px 12px', marginLeft: '0', maxWidth: '40rem', lineHeight: '1.5' },
   '.cm-diagnosticSource': { marginTop: '2px', fontSize: '11px', opacity: '0.6' },
+  // Bulle : message, puis pied avec la source à gauche et le bouton à droite.
+  '.cm-tooltip-lint': { fontFamily: 'system-ui, sans-serif', fontSize: '13px' },
+  '.cm-tooltip-lint .cm-diagnostic': {
+    display: 'flex',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    padding: '0',
+    borderLeft: 'none',
+  },
+  '.cm-tooltip-lint .cm-diagnostic + .cm-diagnostic': { borderTop: '1px solid #334155' },
+  '.cm-tooltip-lint .cm-diagnosticText': {
+    flex: '1 0 100%',
+    boxSizing: 'border-box',
+    maxWidth: '100%',
+    padding: '8px 12px',
+    overflowWrap: 'anywhere',
+  },
+  '.cm-tooltip-lint .cm-diagnosticSource': {
+    order: '1',
+    margin: '0 auto 0 0',
+    padding: '0 12px 8px',
+    fontSize: '12px',
+    opacity: '1',
+    color: '#94a3b8',
+  },
+  '.cm-tooltip-lint .cm-diagnosticAction': {
+    order: '2',
+    margin: '0 12px 8px auto',
+    padding: '2px 10px',
+    borderRadius: '4px',
+    fontSize: '12px',
+    lineHeight: '18px',
+    color: '#f1f5f9',
+  },
+  '.cm-tooltip-lint .cm-diagnosticAction:hover': { backgroundColor: '#0284c7' },
   // Panneau des problèmes (Ctrl+Shift+M).
   '.cm-panel.cm-panel-lint ul': { maxHeight: '12rem' },
   '.cm-panel.cm-panel-lint ul [aria-selected], .cm-panel.cm-panel-lint ul:focus [aria-selected]': {
@@ -214,4 +313,4 @@ const diagnosticTheme = EditorView.theme({
   },
 });
 
-export const diagnosticExtensions: Extension[] = [lintGutter(), inlineDiagnostics, diagnosticTheme];
+export const diagnosticExtensions: Extension[] = [lineHover, inlineDiagnostics, diagnosticTheme];
