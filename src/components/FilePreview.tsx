@@ -33,6 +33,7 @@ import {
   useChoiceSetting,
   useTextSetting,
 } from '../utils/settings';
+import { Icon } from '@iconify/react';
 import { openLintPanel } from '@codemirror/lint';
 import { countDiagnostics, diagnosticsChanged } from '../utils/editorDiagnostics';
 import type { Position } from '../utils/editorDiagnostics';
@@ -743,8 +744,14 @@ export default function FilePreview({ path, active, revision, onDirtyChange, onC
               aria-label={`${problems.errors} erreurs, ${problems.warnings} avertissements`}
               className="mr-auto flex cursor-pointer gap-3 hover:text-slate-200"
             >
-              <span className={problems.errors > 0 ? 'text-red-400' : ''}>✕ {problems.errors}</span>
-              <span className={problems.warnings > 0 ? 'text-amber-300' : ''}>⚠ {problems.warnings}</span>
+              <span className={`flex items-center gap-1 ${problems.errors > 0 ? 'text-red-400' : ''}`}>
+                <Icon icon="hugeicons:cancel-circle" aria-hidden="true" className="size-3.5" />
+                {problems.errors}
+              </span>
+              <span className={`flex items-center gap-1 ${problems.warnings > 0 ? 'text-amber-300' : ''}`}>
+                <Icon icon="hugeicons:alert-02" aria-hidden="true" className="size-3.5" />
+                {problems.warnings}
+              </span>
             </button>
           )}
           <span>Ligne {cursor.line}, colonne {cursor.column}</span>
