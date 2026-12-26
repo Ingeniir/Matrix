@@ -75,6 +75,7 @@ pub fn run() {
             get_git_commit_files,
             get_git_commit_diff,
             get_git_file_diff,
+            get_git_line_changes,
             watch_directory,
             pull_git,
             push_git,
@@ -441,6 +442,18 @@ fn watch_directory(
 fn get_git_file_diff(path: String, file: String, staged: bool) -> Result<git::FileDiff, String> {
     resolve_local_path(path.clone())?;
     git::file_diff(std::path::Path::new(&path), &file, staged)
+}
+
+/// `text` : contenu de l'éditeur, pas forcément enregistré.
+/// Thread dédié : appelée pendant la frappe, elle ne doit pas figer l'interface.
+#[tauri::command]
+async fn get_git_line_changes(path: String, text: String) -> Result<Vec<git::LineChange>, String> {
+    resolve_local_path(path.clone())?;
+    tauri::async_runtime::spawn_blocking(move || {
+        git::line_changes(std::path::Path::new(&path), &text)
+    })
+    .await
+    .map_err(|err| err.to_string())?
 }
 
 /// Thread dédié : l'échange réseau ne fige pas l'interface.

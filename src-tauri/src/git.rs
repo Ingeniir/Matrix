@@ -694,6 +694,82 @@ fn text_of(bytes: &[u8]) -> String {
         .to_string()
 }
 
+/// Bloc de lignes qui diffère de l'index, pour la marge de l'éditeur.
+#[derive(Serialize, Debug, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct LineChange {
+    /// `Added`, `Modified` ou `Deleted`
+    pub kind: ChangeKind,
+    /// Première ligne du bloc (à partir de 1). Suppression : ligne qui la précède, 0 en tête.
+    pub line: u32,
+    /// Nombre de lignes du bloc, 0 pour une suppression.
+    pub count: u32,
+}
+
+/// Différences entre la version indexée de `file` et `text`, le contenu de l'éditeur (en LF).
+/// Vide hors dépôt ou si le fichier n'est pas suivi.
+pub(crate) fn line_changes(file: &Path, text: &str) -> Result<Vec<LineChange>, String> {
+    let error = |e: git2::Error| format!("Impossible de comparer avec Git: {e}");
+    let repo = match Repository::discover(file.parent().unwrap_or(file)) {
+        Ok(repo) => repo,
+        Err(e) if e.code() == ErrorCode::NotFound => return Ok(Vec::new()),
+        Err(e) => return Err(error(e)),
+    };
+    let Some(root) = repo.workdir() else {
+        return Ok(Vec::new());
+    };
+    // Casse réelle du disque : `cd c:\users\…` suffit sinon à perdre les marques.
+    let real = |path: &Path| {
+        path.canonicalize()
+            .map_err(|e| format!("Impossible de lire le chemin du fichier: {e}"))
+    };
+    let (root, file) = (real(root)?, real(file)?);
+    let Ok(relative) = file.strip_prefix(&root) else {
+        return Ok(Vec::new());
+    };
+    let index = repo.index().map_err(error)?;
+    let Some(entry) = index.get_path(relative, 0) else {
+        return Ok(Vec::new());
+    };
+    let blob = repo.find_blob(entry.id).map_err(error)?;
+    if blob.is_binary() {
+        return Ok(Vec::new());
+    }
+    // Fins de ligne normalisées comme dans l'éditeur, sinon tout un fichier CRLF serait modifié.
+    let old = String::from_utf8_lossy(blob.content())
+        .replace("\r\n", "\n")
+        .replace('\r', "\n");
+    if old == text {
+        return Ok(Vec::new());
+    }
+
+    let mut options = DiffOptions::new();
+    options.context_lines(0);
+    let patch = Patch::from_buffers(
+        old.as_bytes(),
+        None,
+        text.as_bytes(),
+        None,
+        Some(&mut options),
+    )
+    .map_err(error)?;
+    (0..patch.num_hunks())
+        .map(|h| {
+            let (hunk, _) = patch.hunk(h).map_err(error)?;
+            let kind = match (hunk.old_lines(), hunk.new_lines()) {
+                (0, _) => ChangeKind::Added,
+                (_, 0) => ChangeKind::Deleted,
+                _ => ChangeKind::Modified,
+            };
+            Ok(LineChange {
+                kind,
+                line: hunk.new_start(),
+                count: hunk.new_lines(),
+            })
+        })
+        .collect()
+}
+
 /// `git pull --ff-only` : jamais de fusion implicite ; une divergence se règle dans le terminal.
 pub(crate) fn pull(path: &Path) -> Result<(), String> {
     run_git(path, &["pull", "--ff-only"])
@@ -1298,5 +1374,45 @@ mod tests {
 
         assert!(parent.path().join("copie").join("a.txt").is_file());
         assert!(clone_into(parent.path(), &url, "copie").is_err());
+    }
+
+    #[test]
+    fn lists_line_changes_against_the_index() {
+        let dir = tempfile::tempdir().unwrap();
+        Repository::init(dir.path()).unwrap();
+        let file = dir.path().join("a.txt");
+        std::fs::write(&file, "un\r\ndeux\r\ntrois\r\nquatre\r\n").unwrap();
+
+        // Pas encore suivi : aucune marque.
+        assert!(line_changes(&file, "autre\n").unwrap().is_empty());
+
+        stage(dir.path(), &["a.txt".into()]).unwrap();
+        // Les fins de ligne seules ne comptent pas.
+        assert!(
+            line_changes(&file, "un\ndeux\ntrois\nquatre\n")
+                .unwrap()
+                .is_empty()
+        );
+
+        let change = |kind, line, count| LineChange { kind, line, count };
+        assert_eq!(
+            line_changes(&file, "zéro\nun\n2\ntrois\n").unwrap(),
+            [
+                change(ChangeKind::Added, 1, 1),
+                change(ChangeKind::Modified, 3, 1),
+                change(ChangeKind::Deleted, 4, 0),
+            ]
+        );
+        assert_eq!(
+            line_changes(&file, "deux\ntrois\nquatre\n").unwrap(),
+            [change(ChangeKind::Deleted, 0, 0)]
+        );
+
+        // Windows ignore la casse du chemin, la comparaison avec l'index aussi.
+        #[cfg(windows)]
+        {
+            let shouted = std::path::PathBuf::from(file.to_str().unwrap().to_uppercase());
+            assert_eq!(line_changes(&shouted, "un\n").unwrap().len(), 1);
+        }
     }
 }

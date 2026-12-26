@@ -39,6 +39,7 @@ import { countDiagnostics, diagnosticsChanged } from '../utils/editorDiagnostics
 import type { Position } from '../utils/editorDiagnostics';
 import { definitionNavigation, revealPosition, type OpenLocation } from '../utils/editorNavigation';
 import { showCodeActions } from '../utils/editorCodeActions';
+import { gitGutter, refreshGitGutter } from '../utils/editorGitGutter';
 
 import MarkdownPreview from './MarkdownPreview';
 
@@ -426,6 +427,11 @@ export default function FilePreview({ path, active, revision, onDirtyChange, onC
     () => definitionNavigation((target, position) => openLocationRef.current(target, position)),
     [],
   );
+  const gitMarks = useMemo(() => gitGutter(path), [path]);
+  // Indexation, commit, changement de branche... : la référence change, pas forcément le texte.
+  useEffect(() => {
+    if (editor && active) refreshGitGutter(editor);
+  }, [editor, active, revision]);
   const [delaySetting] = useTextSetting(EDITOR_AUTO_SAVE_DELAY);
   const delay = autoSaveDelay(delaySetting);
   // Rempli après la définition de `save` ; lu par les commandes « : » au moment de l'appel.
@@ -466,13 +472,14 @@ export default function FilePreview({ path, active, revision, onDirtyChange, onC
       ...baseExtensions,
       shortcuts,
       navigation,
+      gitMarks,
       font,
       ...(wordWrap ? [EditorView.lineWrapping] : []),
       indentUnit.of(indent),
       ...(language ? [language] : []),
       ...(lsp.extension ? [lsp.extension] : []),
     ],
-    [vimMode, shortcuts, navigation, font, wordWrap, indent, language, lsp.extension],
+    [vimMode, shortcuts, navigation, gitMarks, font, wordWrap, indent, language, lsp.extension],
   );
 
   // Dernier état connu, lu par la vérification du disque sans la relancer à chaque frappe.
