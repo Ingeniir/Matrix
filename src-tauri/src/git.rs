@@ -704,6 +704,8 @@ pub(crate) struct LineChange {
     pub line: u32,
     /// Nombre de lignes du bloc, 0 pour une suppression.
     pub count: u32,
+    /// Lignes indexées que le bloc remplace, fins de ligne (LF) comprises ; vide pour un ajout.
+    pub old: String,
 }
 
 /// Différences entre la version indexée de `file` et `text`, le contenu de l'éditeur (en LF).
@@ -753,6 +755,7 @@ pub(crate) fn line_changes(file: &Path, text: &str) -> Result<Vec<LineChange>, S
         Some(&mut options),
     )
     .map_err(error)?;
+    let old_lines: Vec<&str> = old.split_inclusive('\n').collect();
     (0..patch.num_hunks())
         .map(|h| {
             let (hunk, _) = patch.hunk(h).map_err(error)?;
@@ -765,6 +768,12 @@ pub(crate) fn line_changes(file: &Path, text: &str) -> Result<Vec<LineChange>, S
                 kind,
                 line: hunk.new_start(),
                 count: hunk.new_lines(),
+                old: old_lines
+                    .iter()
+                    .skip(hunk.old_start().saturating_sub(1) as usize)
+                    .take(hunk.old_lines() as usize)
+                    .copied()
+                    .collect(),
             })
         })
         .collect()
@@ -1394,18 +1403,23 @@ mod tests {
                 .is_empty()
         );
 
-        let change = |kind, line, count| LineChange { kind, line, count };
+        let change = |kind, line, count, old: &str| LineChange {
+            kind,
+            line,
+            count,
+            old: old.into(),
+        };
         assert_eq!(
             line_changes(&file, "zéro\nun\n2\ntrois\n").unwrap(),
             [
-                change(ChangeKind::Added, 1, 1),
-                change(ChangeKind::Modified, 3, 1),
-                change(ChangeKind::Deleted, 4, 0),
+                change(ChangeKind::Added, 1, 1, ""),
+                change(ChangeKind::Modified, 3, 1, "deux\n"),
+                change(ChangeKind::Deleted, 4, 0, "quatre\n"),
             ]
         );
         assert_eq!(
             line_changes(&file, "deux\ntrois\nquatre\n").unwrap(),
-            [change(ChangeKind::Deleted, 0, 0)]
+            [change(ChangeKind::Deleted, 0, 0, "un\n")]
         );
 
         // Windows ignore la casse du chemin, la comparaison avec l'index aussi.

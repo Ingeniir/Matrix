@@ -65,4 +65,6 @@ export type GitLineChange = {
   /** À partir de 1. Suppression : ligne qui la précède, 0 en tête de fichier. */
   line: number;
   count: number;
+  /** Lignes indexées remplacées par le bloc, fins de ligne comprises ; vide pour un ajout. */
+  old: string;
 };
