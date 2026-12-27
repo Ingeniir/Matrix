@@ -187,7 +187,7 @@ export function runCommand(id: ShortcutId) {
  * la fenêtre : passe avant xterm et CodeMirror, qui ne reçoivent pas la frappe.
  * `when` (facultatif) : si faux, la frappe est laissée au reste de l'app.
  */
-export function useShortcutAction(id: ShortcutId, action: () => void, when?: () => boolean) {
+export function useShortcutAction(id: ShortcutId, action: (event?: KeyboardEvent) => void, when?: () => boolean) {
   const [shortcut] = useShortcut(id);
   const latest = useRef(action);
   const latestWhen = useRef(when);
@@ -205,7 +205,7 @@ export function useShortcutAction(id: ShortcutId, action: () => void, when?: () 
       if (latestWhen.current && !latestWhen.current()) return;
       event.preventDefault();
       event.stopPropagation();
-      latest.current();
+      latest.current(event);
     }
     window.addEventListener('keydown', onKeyDown, true);
     return () => window.removeEventListener('keydown', onKeyDown, true);

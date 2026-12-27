@@ -347,7 +347,8 @@ export default function App() {
   }
 
   // Un saut par appui ; le fichier d'origine est rouvert s'il a été fermé.
-  useShortcutAction('goBack', () => {
+  useShortcutAction('goBack', event => {
+    if (event?.repeat) return;
     const origin = popOrigin();
     if (origin) openLocation(origin.path, origin.position);
     else notify.info('Aucun endroit où revenir.');
