@@ -22,6 +22,8 @@ import { ZOOM_STEP, applyZoom, readZoom } from './utils/zoom';
 
 import type { Position } from './utils/editorDiagnostics';
 
+import WorkspaceEditModal from './components/WorkspaceEditModal';
+
 import './App.css';
 
 /** Position de chaque volet (colonne x, rang y, tailles en %), dans l'ordre de leur clé. */
@@ -54,9 +56,9 @@ export default function App() {
   const [explorerVisible, setExplorerVisible] = useState(true);
   useShortcutAction('toggleExplorer', () => setExplorerVisible(visible => !visible));
   // Même zoom natif que les paramètres, d'un pas (10 %), borné à 50–200 %.
-  useShortcutAction('zoomIn', () => void applyZoom(readZoom() + ZOOM_STEP).catch(() => {}));
-  useShortcutAction('zoomOut', () => void applyZoom(readZoom() - ZOOM_STEP).catch(() => {}));
-  useShortcutAction('resetZoom', () => void applyZoom(1).catch(() => {}));
+  useShortcutAction('zoomIn', () => void applyZoom(readZoom() + ZOOM_STEP).catch(() => { }));
+  useShortcutAction('zoomOut', () => void applyZoom(readZoom() - ZOOM_STEP).catch(() => { }));
+  useShortcutAction('resetZoom', () => void applyZoom(1).catch(() => { }));
   // Même réglage que « Masquer les fichiers cachés » des paramètres.
   const [hideHidden, setHideHidden] = useBooleanSetting(HIDE_HIDDEN_FILES, false);
   useShortcutAction('toggleHiddenFiles', () => setHideHidden(!hideHidden));
@@ -124,7 +126,7 @@ export default function App() {
         if (cancelled) stop();
         else unlisten = stop;
       })
-      .catch(() => {});
+      .catch(() => { });
 
     return () => {
       cancelled = true;
@@ -657,6 +659,7 @@ export default function App() {
       <ScopedCommandModal open={scopedOpen} filePath={scopedFile} onClose={() => setScopedOpen(false)} />
       {tasksOpen && <TaskModal cwd={cwd} onClose={() => setTasksOpen(false)} onSendToClaude={sendTaskToClaude} />}
       <AppToaster />
+      <WorkspaceEditModal />
     </main>
   );
 }

@@ -2,8 +2,7 @@ import { Channel, invoke } from '@tauri-apps/api/core';
 import { LanguageDescription, getIndentUnit, indentUnit } from '@codemirror/language';
 import { languages } from '@codemirror/language-data';
 import {
-  LSPClient, LSPPlugin, findReferencesKeymap, formatKeymap, hoverTooltips,
-  renameKeymap, serverDiagnostics, signatureHelp, type Transport,
+  LSPClient, LSPPlugin, findReferencesKeymap, formatKeymap, hoverTooltips, serverDiagnostics, signatureHelp, type Transport,
 } from '@codemirror/lsp-client';
 import { keymap, type EditorView, type Extension } from '@uiw/react-codemirror';
 
@@ -11,6 +10,7 @@ import { completionCapabilities, completionExtensions } from './editorCompletion
 import { diagnosticCapabilities, diagnosticExtensions, publishDiagnostics } from './editorDiagnostics';
 import { answerApplyEdit, codeActionCapabilities, codeActionExtensions } from './editorCodeActions';
 
+import { renameCapabilities, renameExtensions } from './editorRename';
 
 import {
   CUSTOM_LANGUAGE_SERVERS,
@@ -116,7 +116,7 @@ export function keepClientForLibrary(path: string, client: LSPClient) {
 // s'affiche en texte brut, puis en couleur au survol suivant.
 function highlightLanguage(name: string) {
   const description = LanguageDescription.matchLanguageName(languages, name);
-  if (description && !description.support) void description.load().catch(() => {});
+  if (description && !description.support) void description.load().catch(() => { });
   return description?.support?.language ?? null;
 }
 
@@ -148,23 +148,23 @@ async function connect(
     send(message) {
       pending = pending
         .then(() => invoke<void>('write_language_server', { id, message }))
-        .catch(() => {});
+        .catch(() => { });
     },
     subscribe: handler => handlers.add(handler),
     unsubscribe: handler => handlers.delete(handler),
   };
 
-    // lsp-client refuse toute requête venant du serveur. Celle-ci est nécessaire : elle porte
-    // le résultat des corrections lancées par une commande (TypeScript, Go…).
-    function answerServer(message: string): boolean {
-      // `\/` : certains serveurs échappent les barres obliques en JSON.
-      if (!client || !/workspace\\?\/applyEdit/.test(message)) return false;
-      const request = JSON.parse(message);
-      if (request.method !== 'workspace/applyEdit') return false;
-      const result = answerApplyEdit(client, request.params);
-      transport.send(JSON.stringify({ jsonrpc: '2.0', id: request.id, result }));
-      return true;
-    }
+  // lsp-client refuse toute requête venant du serveur. Celle-ci est nécessaire : elle porte
+  // le résultat des corrections lancées par une commande (TypeScript, Go…).
+  function answerServer(message: string): boolean {
+    // `\/` : certains serveurs échappent les barres obliques en JSON.
+    if (!client || !/workspace\\?\/applyEdit/.test(message)) return false;
+    const request = JSON.parse(message);
+    if (request.method !== 'workspace/applyEdit') return false;
+    void answerApplyEdit(client, request.params).then(result =>
+      transport.send(JSON.stringify({ jsonrpc: '2.0', id: request.id, result })));
+    return true;
+  }
 
   client = new LSPClient({
     rootUri: fileUri(root),
@@ -172,11 +172,13 @@ async function connect(
       completionExtensions,
       diagnosticExtensions,
       codeActionExtensions,
+      renameExtensions,
       { clientCapabilities: completionCapabilities },
       { clientCapabilities: diagnosticCapabilities },
       { clientCapabilities: codeActionCapabilities },
+      { clientCapabilities: renameCapabilities },
       hoverTooltips(),
-      keymap.of([...formatKeymap, ...renameKeymap, ...findReferencesKeymap]),
+      keymap.of([...formatKeymap, ...findReferencesKeymap]),
       signatureHelp(),
       serverDiagnostics(),
     ],

@@ -8,14 +8,9 @@ import {
 
 import { notify } from '../ui/Toaster';
 // Types seulement : editorDiagnostics importe ce fichier.
-import type { LspDiagnostic, Position, ServerDiagnostic } from './editorDiagnostics';
+import type { LspDiagnostic, ServerDiagnostic } from './editorDiagnostics';
+import { applyWorkspaceEdit, type WorkspaceEdit } from './workspaceEdit';
 
-type TextEdit = { range: { start: Position; end: Position }; newText: string };
-type WorkspaceEdit = {
-  changes?: Record<string, TextEdit[]>;
-  // Sans `textDocument` : création, renommage ou suppression de fichier.
-  documentChanges?: { textDocument?: { uri: string }; edits?: TextEdit[] }[];
-};
 type Command = { title: string; command: string; arguments?: unknown[] };
 type CodeAction = {
   title: string;
@@ -51,51 +46,13 @@ export const codeActionCapabilities = {
 
 const messageOf = (err: unknown) => (err as Error | null)?.message ?? String(err);
 
-// `file:///c%3A/…` et `file:///C:/…` désignent le même fichier.
-function uriKey(uri: string) {
-  try {
-    return decodeURIComponent(uri).toLowerCase();
-  } catch {
-    return uri.toLowerCase();
-  }
-}
-
-/** Applique les modifications d'un serveur : toutes, ou aucune (erreur levée). */
-// ponytail: fichiers ouverts seulement ; écrire les autres viendra avec le renommage de projet.
-function applyWorkspaceEdit(client: LSPClient, edit: WorkspaceEdit) {
-  const changes = edit.documentChanges?.map(({ textDocument, edits }) => {
-    if (!textDocument || !edits) throw new Error('elle crée, renomme ou supprime un fichier.');
-    return [textDocument.uri, edits] as const;
-  }) ?? Object.entries(edit.changes ?? {});
-
-  const byFile = new Map<string, TextEdit[]>();
-  for (const [uri, edits] of changes) {
-    if (edits.length > 0) byFile.set(uriKey(uri), [...(byFile.get(uriKey(uri)) ?? []), ...edits]);
-  }
-
-  // Tout est vérifié et converti avant la première modification.
-  const updates = [...byFile].map(([key, edits]) => {
-    const view = client.workspace.files.find(file => uriKey(file.uri) === key)?.getView();
-    const plugin = view && LSPPlugin.get(view);
-    if (!view || !plugin) {
-      throw new Error(`elle modifie aussi « ${key.split('/').pop()} ». Ouvre ce fichier, puis réessaie.`);
-    }
-    const at = (position: Position) =>
-      plugin.unsyncedChanges.mapPos(plugin.fromPosition(position, plugin.syncedDoc));
-    return {
-      view,
-      changes: edits.map(({ range, newText }) => ({
-        from: at(range.start), to: at(range.end), insert: newText,
-      })),
-    };
-  });
-  for (const { view, changes } of updates) view.dispatch({ changes, userEvent: 'input.codeaction' });
-}
-
 /** Réponse à `workspace/applyEdit` : le serveur envoie ainsi le résultat d'une commande. */
-export function answerApplyEdit(client: LSPClient, params: { edit: WorkspaceEdit }) {
+// Sans confirmation : la commande attend cette réponse et expirerait pendant la lecture.
+export async function answerApplyEdit(client: LSPClient, params: { edit: WorkspaceEdit }) {
   try {
-    applyWorkspaceEdit(client, params.edit);
+    const files = await applyWorkspaceEdit(client, params.edit, { userEvent: 'input.codeaction' });
+    const closed = files?.filter(file => !file.open).length ?? 0;
+    if (closed > 0) notify.info(`Correction appliquée aussi dans ${closed} fichier${closed > 1 ? 's fermés' : ' fermé'}.`);
     return { applied: true };
   } catch (err) {
     notify.error(`Correction impossible : ${messageOf(err)}`);
@@ -201,7 +158,11 @@ async function runAction(view: EditorView, { client }: LSPPlugin, action: CodeAc
     }
     if (edit) {
       if (view.state.doc !== doc) throw new Error('le texte a changé entre-temps.');
-      applyWorkspaceEdit(client, edit);
+      const applied = await applyWorkspaceEdit(client, edit, {
+        userEvent: 'input.codeaction',
+        confirm: { title: action.title, button: 'Appliquer' },
+      });
+      if (!applied) return;
     }
     if (command) {
       client.sync();

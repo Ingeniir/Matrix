@@ -77,6 +77,9 @@ src/
   components/WorkspaceTabs.tsx    Barre d'onglets façon VS Code (terminaux + fichiers ouverts, ×, « + » avec menu popover natif)
   components/CommandPalette.tsx   Palette (Ctrl+P) : recherche floue (utils/fuzzy.ts) des fichiers depuis la racine du dépôt (list_project_files), commandes après « > » (runCommand)
   components/SettingsDialog.tsx   Grand modal des paramètres (bouton ⚙ de la barre de titre), vide pour l'instant
+  components/WorkspaceEditModal.tsx  Confirmation listant les fichiers modifiés par un renommage ou une correction
+  utils/workspaceEdit.ts          Modifications d'un serveur de langage : fichiers ouverts dans l'éditeur, fermés sur le disque (tout ou rien)
+  utils/editorRename.ts           Renommage du symbole dans tout le projet (F2)
   utils/gitDecorations.ts         Badges Git (A/U/M/D…) partagés, état Git de chaque fichier et dossier de l'arbre
   utils/settings.ts               Réglages booléens (localStorage + useSyncExternalStore), partagés entre paramètres et explorateur
   utils/theme.ts                  Thèmes (16 intégrés + créés/importés au format Matrix) → variables CSS slate/sky/--matrix-* et couleurs xterm

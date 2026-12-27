@@ -41,6 +41,8 @@ import { definitionNavigation, revealPosition, type OpenLocation } from '../util
 import { showCodeActions } from '../utils/editorCodeActions';
 import { gitGutter, refreshGitGutter } from '../utils/editorGitGutter';
 
+import { renameSymbol } from '../utils/editorRename';
+
 import MarkdownPreview from './MarkdownPreview';
 
 /** Modes d'affichage d'un fichier. Nouveau mode : l'ajouter ici et le rendre dans FilePreview. */
@@ -453,16 +455,17 @@ export default function FilePreview({ path, active, revision, onDirtyChange, onC
     // eslint-disable-next-line react-hooks/exhaustive-deps -- enregistré une fois, comme TerminalView.
   }, []);
 
-  const vimRef = useRef<VimActions>({ save: async () => false, close: () => {} });
+  const vimRef = useRef<VimActions>({ save: async () => false, close: () => { } });
   const [undoKey] = useShortcut('undo');
   const [redoKey] = useShortcut('redo');
   const [saveKey] = useShortcut('saveFile');
   const [modeKey] = useShortcut('nextEditorMode');
   const [completionKey] = useShortcut('triggerCompletion');
   const [codeActionsKey] = useShortcut('codeActions');
+  const [renameKey] = useShortcut('renameSymbol');
   const shortcuts = useMemo(
-    () => editorShortcuts([[undoKey, undo], [redoKey, redo], [completionKey, startCompletion], [codeActionsKey, showCodeActions]]),
-    [undoKey, redoKey, completionKey, codeActionsKey],
+    () => editorShortcuts([[undoKey, undo], [redoKey, redo], [completionKey, startCompletion], [codeActionsKey, showCodeActions], [renameKey, renameSymbol]]),
+    [undoKey, redoKey, completionKey, codeActionsKey, renameKey],
   );
   // Référence stable : un nouveau tableau à chaque rendu reconfigurerait l'éditeur à chaque frappe.
   const extensions = useMemo(
