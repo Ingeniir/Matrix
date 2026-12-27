@@ -21,6 +21,7 @@ import { useActiveTheme, useApplyTheme } from './utils/theme';
 import { ZOOM_STEP, applyZoom, readZoom } from './utils/zoom';
 
 import type { Position } from './utils/editorDiagnostics';
+import { popOrigin } from './utils/editorNavigation';
 
 import WorkspaceEditModal from './components/WorkspaceEditModal';
 
@@ -344,6 +345,13 @@ export default function App() {
     setReveal({ key, position });
     selectTab(key);
   }
+
+  // Un saut par appui ; le fichier d'origine est rouvert s'il a été fermé.
+  useShortcutAction('goBack', () => {
+    const origin = popOrigin();
+    if (origin) openLocation(origin.path, origin.position);
+    else notify.info('Aucun endroit où revenir.');
+  });
 
   function openFile(path: string) {
     const existing = findEditor(path);

@@ -12,6 +12,13 @@ type Location = { uri: string; range: LspRange };
 type LocationLink = { targetUri: string; targetSelectionRange: LspRange };
 type Definition = Location | LocationLink;
 
+// Endroits quittés par « aller à la définition », le plus récent en dernier.
+// ponytail: positions figées, un peu décalées si le texte au-dessus change entre-temps.
+const origins: { path: string; position: Position }[] = [];
+
+/** Retire et renvoie l'endroit d'où l'on vient ; undefined s'il n'y en a plus. */
+export const popOrigin = () => origins.pop();
+
 /** Place le curseur à `position`, au centre de l'éditeur, et lui donne le clavier. */
 export function revealPosition(view: EditorView, position: Position) {
   const anchor = offsetOf(view.state.doc, position);
@@ -25,6 +32,7 @@ export function revealPosition(view: EditorView, position: Position) {
 
 async function goToDefinition(view: EditorView, plugin: LSPPlugin, pos: number, open: OpenLocation) {
   plugin.client.sync();
+  const origin = plugin.toPosition(pos);
   let response: Definition | Definition[] | null;
   try {
     response = await plugin.client.request<unknown, Definition | Definition[] | null>(
@@ -49,9 +57,18 @@ async function goToDefinition(view: EditorView, plugin: LSPPlugin, pos: number, 
     : [target.uri, target.range];
 
   const path = pathFromUri(uri);
+  const from = pathFromUri(plugin.uri);
   if (!path) {
     notify.error("Cette définition n'est pas dans un fichier local.");
-  } else if (path.toLowerCase() === pathFromUri(plugin.uri)?.toLowerCase()) {
+    return;
+  }
+  const sameFile = path.toLowerCase() === from?.toLowerCase();
+  // Déjà sur la définition : rien à retenir, le retour ne bougerait pas.
+  const alreadyThere = sameFile && origin.line === range.start.line
+    && origin.character >= range.start.character && origin.character <= range.end.character;
+  if (from && !alreadyThere) origins.push({ path: from, position: origin });
+
+  if (sameFile) {
     revealPosition(view, range.start);
   } else {
     keepClientForLibrary(path, plugin.client);

@@ -97,6 +97,7 @@ cd src-tauri && cargo clippy              # lint Rust
 | Éditeur | Enregistrer le fichier | `Ctrl+S` |
 | Éditeur | Rechercher (éditeur et terminal) | `Ctrl+F` |
 | Éditeur | Proposer la complétion | `Ctrl+Space` |
+| Éditeur | Aller à la définition / revenir | `F12` / `Ctrl+F12` |
 
 ## Architecture
 
