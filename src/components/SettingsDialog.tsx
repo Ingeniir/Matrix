@@ -25,6 +25,7 @@ import {
   EDITOR_FORMAT_ON_SAVE,
   EDITOR_FORMATTERS,
   EDITOR_VIM_MODE,
+  EDITOR_LINE_BLAME,
   EDITOR_WORD_WRAP,
   FONT_SIZES,
   FONT_WEIGHTS,
@@ -791,6 +792,7 @@ function EditorAppearanceSetting() {
 function EditorEditingSetting() {
   const [vimMode, setVimMode] = useBooleanSetting(EDITOR_VIM_MODE, false);
   const [wordWrap, setWordWrap] = useBooleanSetting(EDITOR_WORD_WRAP, false);
+  const [blame, setBlame] = useBooleanSetting(EDITOR_LINE_BLAME, true);
 
   return (
     <section aria-labelledby="editor-editing-title">
@@ -810,6 +812,13 @@ function EditorEditingSetting() {
           hint="Coupe à l'affichage les lignes plus larges que l'éditeur, sans modifier le fichier."
           checked={wordWrap}
           onChange={setWordWrap}
+        />
+        <SwitchRow
+          id="line-blame"
+          label="Dernier commit de la ligne"
+          hint="Affiche au bout de la ligne du curseur l'auteur, la date et le message de son dernier commit."
+          checked={blame}
+          onChange={setBlame}
         />
       </div>
     </section>

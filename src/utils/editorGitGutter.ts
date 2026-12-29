@@ -25,7 +25,8 @@ const DELETED_BELOW = new GitMarker('cm-git-deleted-below');
 const DELETED_ABOVE = new GitMarker('cm-git-deleted-above');
 
 const setMarks = StateEffect.define<RangeSet<GutterMarker>>();
-const refresh = StateEffect.define<null>();
+/** Index ou commit changé : à relire même si le texte n'a pas bougé. */
+export const gitRefreshed = StateEffect.define<null>();
 
 // Entre deux comparaisons, les marques suivent le texte.
 const marksField = StateField.define<RangeSet<GutterMarker>>({
@@ -192,7 +193,7 @@ const gitTheme = EditorView.theme({
 
 /** Relit les marques : l'index a pu changer sans que le texte bouge (indexation, commit…). */
 export function refreshGitGutter(view: EditorView) {
-  view.dispatch({ effects: refresh.of(null) });
+  view.dispatch({ effects: gitRefreshed.of(null) });
 }
 
 /** Lignes ajoutées, modifiées ou supprimées de `path` depuis l'index, en marge. */
@@ -222,7 +223,7 @@ export function gitGutter(path: string): Extension {
     schedule();
     return {
       update(update) {
-        const asked = update.transactions.some(tr => tr.effects.some(effect => effect.is(refresh)));
+        const asked = update.transactions.some(tr => tr.effects.some(effect => effect.is(gitRefreshed)));
         if (update.docChanged || asked) schedule();
       },
       destroy() {

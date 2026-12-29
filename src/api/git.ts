@@ -1,5 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
-import { FileDiff, GitBranch, GitChangedFile, GitChanges, GitLineChange, LastCommit } from "../types/git";
+import { FileDiff, GitBranch, GitChangedFile, GitChanges, GitLineBlame, GitLineChange, LastCommit } from "../types/git";
 
 export async function initGitRepository(path: string): Promise<void> {
   return invoke<void>("init_git_repository", { path });
@@ -106,4 +106,9 @@ export async function cloneGitRepository(path: string, url: string): Promise<str
 /** Lignes de `text` (contenu de l'éditeur) qui diffèrent de la version indexée de `path`. */
 export async function getGitLineChanges(path: string, text: string): Promise<GitLineChange[]> {
   return invoke<GitLineChange[]>("get_git_line_changes", { path, text });
+}
+
+/** Dernier commit de la ligne `line` (à partir de 1) de `text` ; null si elle n'est pas committée. */
+export async function getGitLineBlame(path: string, text: string, line: number): Promise<GitLineBlame | null> {
+  return invoke<GitLineBlame | null>("get_git_line_blame", { path, text, line });
 }

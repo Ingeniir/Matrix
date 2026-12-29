@@ -28,6 +28,7 @@ import {
   NO_FORMATTER,
   parseFormatters,
   EDITOR_VIM_MODE,
+  EDITOR_LINE_BLAME,
   EDITOR_WORD_WRAP,
   useBooleanSetting,
   useChoiceSetting,
@@ -42,6 +43,7 @@ import { refreshProjectProblems } from '../utils/projectProblems';
 import { showResults } from '../utils/resultsPanel';
 import { SYMBOL_BADGES } from '../utils/symbolKinds';
 import { clearActiveEditor, noteEditorActivity, setActiveEditor } from '../utils/activeEditor';
+import { lineBlame } from '../utils/editorBlame';
 import { gitGutter, refreshGitGutter } from '../utils/editorGitGutter';
 
 import { findReferences } from '../utils/editorReferences';
@@ -395,6 +397,7 @@ export default function FilePreview({ path, active, focused, side, onToggleSide,
   const editorTheme = EDITOR_THEMES.find(theme => theme.key === themeKey) ?? EDITOR_THEMES[0];
   const [vimMode] = useBooleanSetting(EDITOR_VIM_MODE, false);
   const [wordWrap] = useBooleanSetting(EDITOR_WORD_WRAP, false);
+  const [showBlame] = useBooleanSetting(EDITOR_LINE_BLAME, true);
   const [autoSave] = useBooleanSetting(EDITOR_AUTO_SAVE, true);
   const [formatOnSave] = useBooleanSetting(EDITOR_FORMAT_ON_SAVE, false);
   const [formattersSetting] = useTextSetting(EDITOR_FORMATTERS);
@@ -426,7 +429,7 @@ export default function FilePreview({ path, active, focused, side, onToggleSide,
     () => definitionNavigation((target, position) => openLocationRef.current(target, position)),
     [],
   );
-  const gitMarks = useMemo(() => gitGutter(path), [path]);
+  const gitMarks = useMemo(() => [gitGutter(path), showBlame ? lineBlame(path) : []], [path, showBlame]);
   // Indexation, commit, changement de branche... : la référence change, pas forcément le texte.
   useEffect(() => {
     if (editor && active) refreshGitGutter(editor);

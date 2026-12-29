@@ -77,6 +77,7 @@ pub fn run() {
             get_git_commit_diff,
             get_git_file_diff,
             get_git_line_changes,
+            get_git_line_blame,
             watch_directory,
             pull_git,
             push_git,
@@ -453,6 +454,21 @@ async fn get_git_line_changes(path: String, text: String) -> Result<Vec<git::Lin
     resolve_local_path(path.clone())?;
     tauri::async_runtime::spawn_blocking(move || {
         git::line_changes(std::path::Path::new(&path), &text)
+    })
+    .await
+    .map_err(|err| err.to_string())?
+}
+
+/// `text` : contenu de l'éditeur, pas forcément enregistré ; `line` à partir de 1.
+#[tauri::command]
+async fn get_git_line_blame(
+    path: String,
+    text: String,
+    line: u32,
+) -> Result<Option<git::LineBlame>, String> {
+    resolve_local_path(path.clone())?;
+    tauri::async_runtime::spawn_blocking(move || {
+        git::blame_line(std::path::Path::new(&path), &text, line)
     })
     .await
     .map_err(|err| err.to_string())?

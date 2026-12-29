@@ -41,6 +41,10 @@ Tauri 2 (Rust) et React.
   projet pour TypeScript, Python (Pyright) et Rust. Les autres serveurs de langage ne signalent en
   général que les fichiers ouverts.
 
+### Aides dans le code
+- Au bout de la ligne du curseur : l'auteur, la date et le message de son dernier commit
+  (désactivable dans Paramètres, section Édition).
+
 ### Deux onglets côte à côte
 - `Ctrl+Alt+D` ou le bouton du pied de l'éditeur garde l'onglet affiché à droite ; les autres
   (fichiers, terminaux) s'ouvrent à gauche. Même raccourci pour revenir à un seul.

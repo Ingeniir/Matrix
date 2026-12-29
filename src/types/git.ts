@@ -68,3 +68,6 @@ export type GitLineChange = {
   /** Lignes indexées remplacées par le bloc, fins de ligne comprises ; vide pour un ajout. */
   old: string;
 };
+
+/** Dernier commit d'une ligne (miroir du struct Rust) ; `time` en secondes Unix. */
+export type GitLineBlame = { id: string; author: string; time: number; summary: string };

@@ -3,7 +3,7 @@ use git2::{
     Repository, RepositoryInitOptions, RepositoryState, Status, StatusOptions,
 };
 use serde::Serialize;
-use std::path::{Component, Path};
+use std::path::{Component, Path, PathBuf};
 
 /// Crée un dépôt Git (branche `main`) dans le dossier de `path`, ou dans le dossier du fichier.
 /// Refus si ce dossier est déjà dans un dépôt.
@@ -717,17 +717,19 @@ pub(crate) struct LineChange {
     pub old: String,
 }
 
-/// Différences entre la version indexée de `file` et `text`, le contenu de l'éditeur (en LF).
-/// Vide hors dépôt ou si le fichier n'est pas suivi.
-pub(crate) fn line_changes(file: &Path, text: &str) -> Result<Vec<LineChange>, String> {
-    let error = |e: git2::Error| format!("Impossible de comparer avec Git: {e}");
+fn compare_error(e: git2::Error) -> String {
+    format!("Impossible de comparer avec Git: {e}")
+}
+
+/// Dépôt de `file` et chemin du fichier dans ce dépôt ; None hors dépôt.
+fn locate(file: &Path) -> Result<Option<(Repository, PathBuf)>, String> {
     let repo = match Repository::discover(file.parent().unwrap_or(file)) {
         Ok(repo) => repo,
-        Err(e) if e.code() == ErrorCode::NotFound => return Ok(Vec::new()),
-        Err(e) => return Err(error(e)),
+        Err(e) if e.code() == ErrorCode::NotFound => return Ok(None),
+        Err(e) => return Err(compare_error(e)),
     };
     let Some(root) = repo.workdir() else {
-        return Ok(Vec::new());
+        return Ok(None);
     };
     // Casse réelle du disque : `cd c:\users\…` suffit sinon à perdre les marques.
     let real = |path: &Path| {
@@ -735,21 +737,35 @@ pub(crate) fn line_changes(file: &Path, text: &str) -> Result<Vec<LineChange>, S
             .map_err(|e| format!("Impossible de lire le chemin du fichier: {e}"))
     };
     let (root, file) = (real(root)?, real(file)?);
-    let Ok(relative) = file.strip_prefix(&root) else {
+    let relative = file.strip_prefix(&root).ok().map(Path::to_path_buf);
+    Ok(relative.map(|relative| (repo, relative)))
+}
+
+/// Texte d'une version enregistrée par Git, None s'il est binaire. Fins de ligne normalisées
+/// comme dans l'éditeur, sinon tout un fichier CRLF serait modifié.
+fn blob_text(repo: &Repository, id: git2::Oid) -> Result<Option<String>, String> {
+    let blob = repo.find_blob(id).map_err(compare_error)?;
+    if blob.is_binary() {
+        return Ok(None);
+    }
+    let text = String::from_utf8_lossy(blob.content());
+    Ok(Some(text.replace("\r\n", "\n").replace('\r', "\n")))
+}
+
+/// Différences entre la version indexée de `file` et `text`, le contenu de l'éditeur (en LF).
+/// Vide hors dépôt ou si le fichier n'est pas suivi.
+pub(crate) fn line_changes(file: &Path, text: &str) -> Result<Vec<LineChange>, String> {
+    let error = compare_error;
+    let Some((repo, relative)) = locate(file)? else {
         return Ok(Vec::new());
     };
     let index = repo.index().map_err(error)?;
-    let Some(entry) = index.get_path(relative, 0) else {
+    let Some(entry) = index.get_path(&relative, 0) else {
         return Ok(Vec::new());
     };
-    let blob = repo.find_blob(entry.id).map_err(error)?;
-    if blob.is_binary() {
+    let Some(old) = blob_text(&repo, entry.id)? else {
         return Ok(Vec::new());
-    }
-    // Fins de ligne normalisées comme dans l'éditeur, sinon tout un fichier CRLF serait modifié.
-    let old = String::from_utf8_lossy(blob.content())
-        .replace("\r\n", "\n")
-        .replace('\r', "\n");
+    };
     if old == text {
         return Ok(Vec::new());
     }
@@ -871,6 +887,10 @@ fn run_git(path: &Path, args: &[&str]) -> Result<(), String> {
 // Réseau via git.exe et non libgit2 : identifiants (Credential Manager,
 // `gh auth setup-git`), SSH et hooks fonctionnnent comme dans le terminal.
 fn run_git_in(dir: &Path, args: &[&str]) -> Result<(), String> {
+    git_output(dir, args, &[]).map(|_| ())
+}
+
+fn git_output(dir: &Path, args: &[&str], env: &[(&str, &str)]) -> Result<String, String> {
     use std::os::windows::process::CommandExt;
     use std::process::{Command, Stdio};
 
@@ -883,12 +903,13 @@ fn run_git_in(dir: &Path, args: &[&str]) -> Result<(), String> {
         .args(args)
         // Sans terminal, Git échoue au lieu d'attendre un identifiant au clavier.
         .env("GIT_TERMINAL_PROMPT", "0")
+        .envs(env.iter().copied())
         .stdin(Stdio::null())
         .creation_flags(CREATE_NO_WINDOW)
         .output()
         .map_err(|e| format!("Impossible de lancer Git : {e}"))?;
     if output.status.success() {
-        return Ok(());
+        return Ok(String::from_utf8_lossy(&output.stdout).into_owned());
     }
     // Ligne « fatal: » si elle existe (en SSH, Git ajoute des conseils après), sinon dernière
     // ligne utile, sans les « hint: » ni le « Aborting » final de `git switch`.
@@ -902,6 +923,105 @@ fn run_git_in(dir: &Path, args: &[&str]) -> Result<(), String> {
         })
         .unwrap_or("erreur inconnue");
     Err(format!("git {} a échoué : {reason}", args[0]))
+}
+
+/// Dernier commit qui a touché une ligne, affiché au bout de celle-ci.
+#[derive(Serialize, Debug, PartialEq)]
+pub(crate) struct LineBlame {
+    pub id: String,
+    pub author: String,
+    /// Secondes Unix.
+    pub time: i64,
+    pub summary: String,
+}
+
+/// Ligne de la version de HEAD qui correspond à la ligne `line` (à partir de 1) de `text` ;
+/// None si elle a été ajoutée ou modifiée depuis.
+fn line_in_head(head: &str, text: &str, line: u32) -> Result<Option<u32>, String> {
+    let mut options = DiffOptions::new();
+    options.context_lines(0);
+    let patch = Patch::from_buffers(
+        head.as_bytes(),
+        None,
+        text.as_bytes(),
+        None,
+        Some(&mut options),
+    )
+    .map_err(compare_error)?;
+    let mut found = i64::from(line);
+    for index in 0..patch.num_hunks() {
+        let (hunk, _) = patch.hunk(index).map_err(compare_error)?;
+        // Suppression : `new_start` est la ligne qui précède.
+        let start = hunk.new_start() + u32::from(hunk.new_lines() == 0);
+        if line < start {
+            break;
+        }
+        if line < start + hunk.new_lines() {
+            return Ok(None);
+        }
+        found += i64::from(hunk.old_lines()) - i64::from(hunk.new_lines());
+    }
+    // La dernière ligne vide de l'éditeur n'existe pas pour Git.
+    Ok(u32::try_from(found)
+        .ok()
+        .filter(|n| (1..=head.lines().count()).contains(&(*n as usize))))
+}
+
+/// Dernier commit de la ligne `line` (à partir de 1) de `text`, le contenu de l'éditeur (en LF).
+/// None hors dépôt, si le fichier n'est pas dans HEAD ou si la ligne n'est pas committée.
+///
+/// git.exe et non libgit2, très lent sur un long historique. Il ne lit que des commits, jamais le
+/// fichier de travail : se déplacer dans un fichier ne doit pas exécuter un filtre ou une commande
+/// déclarés dans la configuration du dépôt.
+pub(crate) fn blame_line(file: &Path, text: &str, line: u32) -> Result<Option<LineBlame>, String> {
+    let Some((repo, relative)) = locate(file)? else {
+        return Ok(None);
+    };
+    // Dépôt sans commit, ou fichier pas encore committé.
+    let Some(entry) = repo
+        .head()
+        .and_then(|head| head.peel_to_tree())
+        .and_then(|tree| tree.get_path(&relative))
+        .ok()
+    else {
+        return Ok(None);
+    };
+    let Some(head) = blob_text(&repo, entry.id())? else {
+        return Ok(None);
+    };
+    let (Some(line), Some(root)) = (line_in_head(&head, text, line)?, repo.workdir()) else {
+        return Ok(None);
+    };
+    let range = format!("{line},{line}");
+    let path = relative.to_string_lossy().replace('\\', "/");
+    let output = git_output(
+        root,
+        &[
+            "-c",
+            "core.fsmonitor=false",
+            "blame",
+            "--porcelain",
+            "--no-textconv",
+            "-L",
+            &range,
+            "HEAD",
+            "--",
+            &path,
+        ],
+        // Clone partiel : pas d'accès réseau pour un simple déplacement du curseur.
+        &[("GIT_NO_LAZY_FETCH", "1")],
+    )?;
+    Ok(parse_blame(&output))
+}
+
+fn parse_blame(porcelain: &str) -> Option<LineBlame> {
+    let field = |name: &str| porcelain.lines().find_map(|line| line.strip_prefix(name));
+    Some(LineBlame {
+        id: porcelain.split(' ').next()?.to_string(),
+        author: field("author ")?.to_string(),
+        time: field("author-time ")?.parse().ok()?,
+        summary: field("summary ").unwrap_or_default().to_string(),
+    })
 }
 
 fn check_paths(paths: &[String]) -> Result<(), String> {
@@ -930,6 +1050,47 @@ mod tests {
         let mut files = list_unignored_files(dir.path()).files;
         files.sort();
         assert_eq!(files, [".gitignore", "a.ts"]);
+    }
+
+    #[test]
+    fn blames_the_committed_line_behind_unsaved_changes() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("a.txt");
+        std::fs::write(&file, "un\r\ndeux\r\ntrois\r\n").unwrap();
+        assert_eq!(blame_line(&file, "un\n", 1).unwrap(), None); // hors dépôt
+
+        let repo = Repository::init(dir.path()).unwrap();
+        assert_eq!(blame_line(&file, "un\n", 1).unwrap(), None); // aucun commit
+        let commit = |time: i64, summary: &str| {
+            let mut index = repo.index().unwrap();
+            index.add_path(Path::new("a.txt")).unwrap();
+            let tree = repo.find_tree(index.write_tree().unwrap()).unwrap();
+            let when = git2::Time::new(time, 0);
+            let sig = git2::Signature::new("Zoé", "test@example.com", &when).unwrap();
+            let parent = repo.head().ok().map(|head| head.peel_to_commit().unwrap());
+            let parents: Vec<_> = parent.iter().collect();
+            repo.commit(Some("HEAD"), &sig, &sig, summary, &tree, &parents)
+                .unwrap()
+        };
+        commit(1_000_000_000, "premier");
+        std::fs::write(&file, "un\r\ndeux\r\n3\r\n").unwrap();
+        let second = commit(1_100_000_000, "second");
+
+        // Éditeur : une ligne ajoutée en tête, « deux » supprimée, le tout non enregistré.
+        let text = "zéro\nun\n3\n";
+        let summary = |line| blame_line(&file, text, line).unwrap().map(|b| b.summary);
+        assert_eq!(summary(1), None);
+        assert_eq!(summary(2).as_deref(), Some("premier"));
+        assert_eq!(
+            blame_line(&file, text, 3).unwrap(),
+            Some(LineBlame {
+                id: second.to_string(),
+                author: "Zoé".into(),
+                time: 1_100_000_000,
+                summary: "second".into(),
+            })
+        );
+        assert_eq!(summary(4), None); // ligne vide après la dernière fin de ligne
     }
 
     #[test]

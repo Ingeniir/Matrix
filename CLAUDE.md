@@ -107,6 +107,7 @@ src/
   context/openFileContext.ts      Contexte pour demander l'ouverture d'un fichier
   utils/languageServer.ts         Fichier → serveur de langage (un par langage et projet), transport Channel, URI façon VS Code
   utils/editorGitGutter.ts        Marge Git de l'éditeur : lignes ajoutées, modifiées, supprimées depuis l'index (250 ms après la frappe, et à chaque révision) ; clic = ancienne version du bloc, « Rétablir »
+  utils/editorBlame.ts            Dernier commit de la ligne du curseur, au bout de celle-ci (400 ms après son arrêt)
   utils/editorLanguages.ts        Nom de fichier → langage CodeMirror (importé à la demande), détection de l'indentation
   types/explorer.ts               Type ExplorerEntry (miroir du struct Rust)
   ExplorerIcon.tsx                Icône selon nom/type
@@ -156,6 +157,7 @@ src/
 | `get_git_commit_files` | `path, id` | `{ path, kind }[]` (fichiers du commit, comparé à son premier parent) |
 | `get_git_commit_diff` | `path, id, file` | `FileDiff` (différences de `file` dans ce commit) |
 | `get_git_line_changes` | `path, text` | `{ kind, line, count, old }[]` (lignes de `text`, contenu de l'éditeur, qui diffèrent de l'index ; vide hors dépôt ou si non suivi ; async) |
+| `get_git_line_blame` | `path, text, line` | `{ id, author, time, summary } \| null` (dernier commit de la ligne de `text`, contenu de l'éditeur ; null si elle n'est pas committée ; `git blame HEAD`, sans lire le fichier de travail : aucun filtre du dépôt exécuté ; async) |
 | `list_project_files` | `path` | `{ root, files, truncated }` (racine du dépôt Git sinon `path`, chemins relatifs, 20 000 max ; async) |
 | `search_project_text` | `path, query, options: { caseSensitive, wholeWord, regex }` | `{ root, files: { path, matches: { line, character, text, from, to }[] }[], truncated }` (contenu des fichiers non ignorés par Git ; une nouvelle recherche arrête la précédente ; async) |
 | `scoped_context` | `filePath` | `{ root, startDir }` (limite du projet : dépôt Git, sinon dossier à marqueur ; départ : projet le plus proche) |
