@@ -43,6 +43,8 @@ import { gitGutter, refreshGitGutter } from '../utils/editorGitGutter';
 
 import { renameSymbol } from '../utils/editorRename';
 
+import { LSPPlugin } from '@codemirror/lsp-client';
+
 import MarkdownPreview from './MarkdownPreview';
 
 /** Modes d'affichage d'un fichier. Nouveau mode : l'ajouter ici et le rendre dans FilePreview. */
@@ -560,6 +562,11 @@ export default function FilePreview({ path, active, revision, onDirtyChange, onC
       const replacement = textForDisk(submitted, expected);
 
       await invoke<void>('save_project_file', { path, expected, replacement });
+      const plugin = view.current && LSPPlugin.get(view.current);
+      if (plugin) {
+        plugin.client.sync();
+        plugin.client.notification('textDocument/didSave', { textDocument: { uri: plugin.uri } });
+      }
       if (manual) notify.success(`« ${fileName(path)} » enregistré`);
 
       if (!mounted.current) return true;
