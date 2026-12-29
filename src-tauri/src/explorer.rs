@@ -232,6 +232,11 @@ pub(crate) struct FileList {
 /// Tous les fichiers sous `root` (mêmes dossiers ignorés que `search`), pour la
 /// recherche floue de la palette. En largeur d'abord : les fichiers proches d'abord.
 pub(crate) fn list_files(root: &Path) -> FileList {
+    list_files_except(root, |_| false)
+}
+
+/// `list_files` sans les fichiers et dossiers (relatifs à `root`) que `skip` écarte.
+pub(crate) fn list_files_except(root: &Path, skip: impl Fn(&Path) -> bool) -> FileList {
     let mut files = Vec::new();
     let mut visited = 0;
     let mut pending = std::collections::VecDeque::from([root.to_path_buf()]);
@@ -252,11 +257,16 @@ pub(crate) fn list_files(root: &Path) -> FileList {
                 continue;
             };
             let path = item.path();
+            let Ok(relative) = path.strip_prefix(root) else {
+                continue;
+            };
             if kind.is_dir() {
-                if !SKIPPED_DIRS.contains(&item.file_name().to_string_lossy().as_ref()) {
+                if !SKIPPED_DIRS.contains(&item.file_name().to_string_lossy().as_ref())
+                    && !skip(relative)
+                {
                     pending.push_back(path);
                 }
-            } else if let Ok(relative) = path.strip_prefix(root) {
+            } else if !skip(relative) {
                 files.push(relative.to_string_lossy().into_owned());
             }
         }

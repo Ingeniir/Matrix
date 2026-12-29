@@ -5,25 +5,8 @@ import ExplorerIcon from "../ExplorerIcon";
 import { getGitCommitFiles, getGitHistory } from "../api/git";
 import type { GitChangedFile, LastCommit } from "../types/git";
 import { KIND_BADGE } from "../utils/gitDecorations";
+import { relativeTime } from "../utils/relativeTime";
 import { OpenDiffContext } from "../context/openFileContext";
-
-const RELATIVE = new Intl.RelativeTimeFormat("fr", { numeric: "auto" });
-
-// « il y a 5 minutes », « hier »… à partir de secondes Unix.
-function relativeTime(seconds: number): string {
-  const delta = seconds - Date.now() / 1000;
-  const units: [Intl.RelativeTimeFormatUnit, number][] = [
-    ["year", 31536000],
-    ["month", 2592000],
-    ["day", 86400],
-    ["hour", 3600],
-    ["minute", 60],
-  ];
-  for (const [unit, size] of units) {
-    if (Math.abs(delta) >= size) return RELATIVE.format(Math.round(delta / size), unit);
-  }
-  return "à l'instant";
-}
 
 /** Message, puis auteur, date relative et identifiant court d'un commit. */
 export function CommitSummary({ commit }: { commit: LastCommit }) {

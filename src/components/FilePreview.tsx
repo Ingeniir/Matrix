@@ -28,11 +28,32 @@ import {
   NO_FORMATTER,
   parseFormatters,
   EDITOR_VIM_MODE,
+  EDITOR_INDENT_GUIDES,
+  EDITOR_INLAY_HINTS,
+  EDITOR_LINE_BLAME,
   EDITOR_WORD_WRAP,
   useBooleanSetting,
   useChoiceSetting,
   useTextSetting,
 } from '../utils/settings';
+import { Icon } from '@iconify/react';
+import { countDiagnostics, diagnosticsChanged } from '../utils/editorDiagnostics';
+import type { Position } from '../utils/editorDiagnostics';
+import { definitionNavigation, revealPosition, type OpenLocation } from '../utils/editorNavigation';
+import { showCodeActions } from '../utils/editorCodeActions';
+import { refreshProjectProblems } from '../utils/projectProblems';
+import { showResults } from '../utils/resultsPanel';
+import { SYMBOL_BADGES } from '../utils/symbolKinds';
+import { clearActiveEditor, noteEditorActivity, setActiveEditor } from '../utils/activeEditor';
+import { lineBlame } from '../utils/editorBlame';
+import { indentGuides } from '../utils/editorIndentGuides';
+import { inlayHints } from '../utils/editorInlayHints';
+import { gitGutter, refreshGitGutter } from '../utils/editorGitGutter';
+
+import { findReferences } from '../utils/editorReferences';
+import { renameSymbol } from '../utils/editorRename';
+
+import { LSPPlugin } from '@codemirror/lsp-client';
 
 import MarkdownPreview from './MarkdownPreview';
 
@@ -65,23 +86,6 @@ function fontTheme(size: number) {
     '&.cm-focused': { outline: 'none' },
   });
 }
-
-// Genre de suggestion (classe `cm-completionIcon-<type>` posée par le client LSP)
-// → lettre et couleur du badge, façon VS Code.
-const COMPLETION_KINDS: Record<string, [letter: string, color: string]> = {
-  function: ['f', '#c586c0'],
-  method: ['m', '#c586c0'],
-  class: ['C', '#ee9d28'],
-  enum: ['E', '#ee9d28'],
-  interface: ['I', '#4fc1ff'],
-  type: ['T', '#4ec9b0'],
-  variable: ['v', '#75beff'],
-  constant: ['c', '#4fc1ff'],
-  property: ['p', '#9cdcfe'],
-  namespace: ['{}', '#dcdcaa'],
-  keyword: ['k', '#94a3b8'],
-  text: ['abc', '#94a3b8'],
-};
 
 // Liste de suggestions, survols et diagnostics : palette sombre de l'app, police de l'éditeur.
 const tooltipTheme = EditorView.theme({
@@ -128,11 +132,31 @@ const tooltipTheme = EditorView.theme({
   },
   // Genre inconnu (snippet, fichier…) : badge neutre plutôt qu'un vide.
   '.cm-completionIcon:not([class*="cm-completionIcon-"])::after': { content: '"·"', color: '#64748b' },
-  ...Object.fromEntries(Object.entries(COMPLETION_KINDS).map(([kind, [letter, color]]) => [
+  ...Object.fromEntries(Object.entries(SYMBOL_BADGES).map(([kind, [letter, color]]) => [
     `.cm-completionIcon-${kind}`,
     { color, backgroundColor: `${color}22`, '&::after': { content: `"${letter}"` } },
   ])),
-  '.cm-tooltip.cm-completionInfo': { padding: '6px 10px', maxWidth: '28rem' },
+  '.cm-tooltip.cm-tooltip-autocomplete': { overflow: 'visible' },
+  '.cm-tooltip.cm-completionInfo': {
+    padding: '8px 12px',
+    margin: '0 6px',
+    maxWidth: '30rem',
+    maxHeight: '20rem',
+    overflow: 'auto',
+    whiteSpace: 'normal',
+  },
+  '.cm-completion-signature': {
+    color: '#7dd3fc',
+    whiteSpace: 'pre-wrap',
+    overflowWrap: 'anywhere',
+  },
+  '.cm-completion-signature + .cm-lsp-documentation': {
+    marginTop: '6px',
+    paddingTop: '6px',
+    borderTop: '1px solid #334155',
+  },
+  '.cm-completion-doc .cm-lsp-documentation': { paddingLeft: '0', paddingRight: '0' },
+  '.cm-completion-deprecated .cm-completionLabel': { textDecoration: 'line-through', opacity: '0.6' },
   '.cm-tooltip.cm-completionInfo, .cm-tooltip-hover': { fontSize: '13px', lineHeight: '1.5' },
   // Documentation (détail d'une suggestion, survol) : le code sur un fond plus sombre.
   '.cm-lsp-documentation pre': {
@@ -169,6 +193,8 @@ const frenchPhrases = EditorState.phrases.of({
   'on line': 'ligne',
   'Go to line': 'Aller à la ligne',
   'go': 'aller',
+  'Diagnostics': 'Problèmes',
+  'No diagnostics': 'Aucun problème',
 });
 
 // Une tabulation s'affiche sur 4 colonnes ; l'unité insérée suit le fichier (detectIndent).
@@ -283,6 +309,12 @@ type FilePreviewProps = {
   path: string;
   /** Onglet affiché : c'est là qu'on vérifie le disque. */
   active: boolean;
+  /** Onglet affiché qui a le clavier : un seul, même quand deux sont côte à côte. */
+  focused: boolean;
+  /** Onglet gardé à droite. */
+  side: boolean;
+  /** Garde l'onglet à droite à côté d'un autre, ou revient à un seul onglet affiché. */
+  onToggleSide: () => void;
   /** Change à chaque prompt du terminal ou actualisation : relire le disque. */
   revision: number;
   onDirtyChange: (path: string, dirty: boolean) => void;
@@ -290,9 +322,14 @@ type FilePreviewProps = {
   onClose: (force: boolean) => void;
   /** Reçoit au montage de quoi chercher dans le fichier, null au démontage. */
   registerFinder: (finder: Finder | null) => void;
+  /** Position à montrer dès que l'éditeur est prêt (aller à la définition). */
+  reveal: Position | null;
+  onRevealed: () => void;
+  /** Ouvre un autre fichier à une position donnée. */
+  onOpenLocation: OpenLocation;
 }
 
-export default function FilePreview({ path, active, revision, onDirtyChange, onClose, registerFinder }: FilePreviewProps) {
+export default function FilePreview({ path, active, focused, side, onToggleSide, revision, onDirtyChange, onClose, registerFinder, reveal, onRevealed, onOpenLocation }: FilePreviewProps) {
   const [preview, setPreview] = useState<Preview>({ status: 'loading' });
   const [draft, setDraft] = useState<string | null>(null);
   const [saving, setSaving] = useState<boolean>(false);
@@ -303,6 +340,7 @@ export default function FilePreview({ path, active, revision, onDirtyChange, onC
   const [missing, setMissing] = useState(false);
 
   const [cursor, setCursor] = useState({ line: 1, column: 1 });
+  const [problems, setProblems] = useState({ errors: 0, warnings: 0 });
   const description = useMemo(() => findLanguage(path), [path]);
 
   const [language, setLanguage] = useState<Extension | null>(null);
@@ -363,6 +401,9 @@ export default function FilePreview({ path, active, revision, onDirtyChange, onC
   const editorTheme = EDITOR_THEMES.find(theme => theme.key === themeKey) ?? EDITOR_THEMES[0];
   const [vimMode] = useBooleanSetting(EDITOR_VIM_MODE, false);
   const [wordWrap] = useBooleanSetting(EDITOR_WORD_WRAP, false);
+  const [showBlame] = useBooleanSetting(EDITOR_LINE_BLAME, true);
+  const [showHints] = useBooleanSetting(EDITOR_INLAY_HINTS, true);
+  const [showGuides] = useBooleanSetting(EDITOR_INDENT_GUIDES, true);
   const [autoSave] = useBooleanSetting(EDITOR_AUTO_SAVE, true);
   const [formatOnSave] = useBooleanSetting(EDITOR_FORMAT_ON_SAVE, false);
   const [formattersSetting] = useTextSetting(EDITOR_FORMATTERS);
@@ -370,6 +411,35 @@ export default function FilePreview({ path, active, revision, onDirtyChange, onC
   // Échec du formateur : l'enregistrement se fait quand même, l'erreur reste affichée en bas.
   const [formatError, setFormatError] = useState<string | null>(null);
   const view = useRef<EditorView | null>(null);
+  // En plus de la ref : signale que l'éditeur existe, le fichier étant lu après le montage.
+  const [editor, setEditor] = useState<EditorView | null>(null);
+  useEffect(() => {
+    if (!editor || !reveal) return;
+    revealPosition(editor, reveal);
+    onRevealed();
+  }, [editor, reveal, onRevealed]);
+
+  // Onglet qui a le clavier : la recherche, le retour en arrière… s'adressent à cet éditeur.
+  useEffect(() => {
+    if (!editor || !focused) return;
+    setActiveEditor({ path, view: editor });
+    return () => clearActiveEditor(editor);
+  }, [editor, focused, path]);
+
+  // Via une ref : l'extension reste stable, et la réponse du serveur voit les onglets à jour.
+  const openLocationRef = useRef(onOpenLocation);
+  useEffect(() => {
+    openLocationRef.current = onOpenLocation;
+  });
+  const navigation = useMemo(
+    () => definitionNavigation((target, position) => openLocationRef.current(target, position)),
+    [],
+  );
+  const gitMarks = useMemo(() => [gitGutter(path), showBlame ? lineBlame(path) : []], [path, showBlame]);
+  // Indexation, commit, changement de branche... : la référence change, pas forcément le texte.
+  useEffect(() => {
+    if (editor && active) refreshGitGutter(editor);
+  }, [editor, active, revision]);
   const [delaySetting] = useTextSetting(EDITOR_AUTO_SAVE_DELAY);
   const delay = autoSaveDelay(delaySetting);
   // Rempli après la définition de `save` ; lu par les commandes « : » au moment de l'appel.
@@ -391,15 +461,20 @@ export default function FilePreview({ path, active, revision, onDirtyChange, onC
     // eslint-disable-next-line react-hooks/exhaustive-deps -- enregistré une fois, comme TerminalView.
   }, []);
 
-  const vimRef = useRef<VimActions>({ save: async () => false, close: () => {} });
+  const vimRef = useRef<VimActions>({ save: async () => false, close: () => { } });
   const [undoKey] = useShortcut('undo');
   const [redoKey] = useShortcut('redo');
   const [saveKey] = useShortcut('saveFile');
   const [modeKey] = useShortcut('nextEditorMode');
   const [completionKey] = useShortcut('triggerCompletion');
+  const [codeActionsKey] = useShortcut('codeActions');
+  const [renameKey] = useShortcut('renameSymbol');
+  const [problemsKey] = useShortcut('showProblems');
+  const [sideKey] = useShortcut('toggleSideBySide');
+  const [referencesKey] = useShortcut('findReferences');
   const shortcuts = useMemo(
-    () => editorShortcuts([[undoKey, undo], [redoKey, redo], [completionKey, startCompletion]]),
-    [undoKey, redoKey, completionKey],
+    () => editorShortcuts([[undoKey, undo], [redoKey, redo], [completionKey, startCompletion], [codeActionsKey, showCodeActions], [renameKey, renameSymbol], [referencesKey, findReferences]]),
+    [undoKey, redoKey, completionKey, codeActionsKey, renameKey, referencesKey],
   );
   // Référence stable : un nouveau tableau à chaque rendu reconfigurerait l'éditeur à chaque frappe.
   const extensions = useMemo(
@@ -408,13 +483,16 @@ export default function FilePreview({ path, active, revision, onDirtyChange, onC
       ...(vimMode ? [vim({ status: true }), vimActions.of(vimRef)] : []),
       ...baseExtensions,
       shortcuts,
+      navigation,
+      gitMarks,
       font,
       ...(wordWrap ? [EditorView.lineWrapping] : []),
       indentUnit.of(indent),
       ...(language ? [language] : []),
-      ...(lsp.extension ? [lsp.extension] : []),
+      ...(lsp.extension ? [lsp.extension, showHints ? inlayHints : []] : []),
+      ...(showGuides ? [indentGuides] : []),
     ],
-    [vimMode, shortcuts, font, wordWrap, indent, language, lsp.extension],
+    [vimMode, shortcuts, navigation, gitMarks, font, wordWrap, indent, language, lsp.extension, showHints, showGuides],
   );
 
   // Dernier état connu, lu par la vérification du disque sans la relancer à chaque frappe.
@@ -492,6 +570,12 @@ export default function FilePreview({ path, active, revision, onDirtyChange, onC
       const replacement = textForDisk(submitted, expected);
 
       await invoke<void>('save_project_file', { path, expected, replacement });
+      const plugin = view.current && LSPPlugin.get(view.current);
+      if (plugin) {
+        plugin.client.sync();
+        plugin.client.notification('textDocument/didSave', { textDocument: { uri: plugin.uri } });
+        refreshProjectProblems();
+      }
       if (manual) notify.success(`« ${fileName(path)} » enregistré`);
 
       if (!mounted.current) return true;
@@ -655,8 +739,13 @@ export default function FilePreview({ path, active, revision, onDirtyChange, onC
               onDirtyChange(path, value !== original);
             }}
             extensions={extensions}
-            onCreateEditor={created => { view.current = created; }}
+            onCreateEditor={created => {
+              view.current = created;
+              setEditor(created);
+            }}
             onUpdate={update => {
+              if (update.docChanged || diagnosticsChanged(update)) setProblems(countDiagnostics(update.state));
+              if (update.docChanged || update.selectionSet || update.transactions.some(tr => tr.reconfigured)) noteEditorActivity(update.view);
               if (!update.selectionSet && !update.docChanged) return;
               const head = update.state.selection.main.head;
               const line = update.state.doc.lineAt(head);
@@ -673,7 +762,35 @@ export default function FilePreview({ path, active, revision, onDirtyChange, onC
         </div>
       )}
       {preview.status === 'ready' && (
-        <footer className="flex shrink-0 justify-end gap-4 border-t border-slate-800 px-3 py-1 text-xs text-slate-400">
+        <footer className="flex shrink-0 flex-wrap justify-end gap-x-4 border-t border-slate-800 px-3 py-1 text-xs text-slate-400">
+          {lsp.extension && (
+            <button
+              type="button"
+              onClick={() => showResults('problems')}
+              title={`Afficher les problèmes du projet${problemsKey ? ` (${problemsKey})` : ''}`}
+              aria-label={`${problems.errors} erreurs, ${problems.warnings} avertissements dans ce fichier : afficher ceux du projet`}
+              className="mr-auto flex cursor-pointer gap-3 hover:text-slate-200"
+            >
+              <span className={`flex items-center gap-1 ${problems.errors > 0 ? 'text-red-400' : ''}`}>
+                <Icon icon="hugeicons:cancel-circle" aria-hidden="true" className="size-3.5" />
+                {problems.errors}
+              </span>
+              <span className={`flex items-center gap-1 ${problems.warnings > 0 ? 'text-amber-300' : ''}`}>
+                <Icon icon="hugeicons:alert-02" aria-hidden="true" className="size-3.5" />
+                {problems.warnings}
+              </span>
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={onToggleSide}
+            aria-pressed={side}
+            aria-label="Garder ce fichier à droite, à côté d'un autre"
+            title={`${side ? 'Revenir à un seul onglet' : "Garder à droite, à côté d'un autre onglet"}${sideKey ? ` (${sideKey})` : ''}`}
+            className={`cursor-pointer hover:text-slate-200 ${side ? 'text-sky-400' : ''}`}
+          >
+            <Icon icon="hugeicons:panel-right" aria-hidden="true" className="size-3.5" />
+          </button>
           <span>Ligne {cursor.line}, colonne {cursor.column}</span>
           <span>{indent === '\t' ? 'Tabulations' : `Espaces : ${indent.length}`}</span>
           <span>{description?.name ?? 'Texte brut'}</span>

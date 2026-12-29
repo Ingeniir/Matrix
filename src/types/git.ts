@@ -58,3 +58,16 @@ export interface LastCommit {
   /** Déjà sur la branche suivie : annulation refusée. */
   pushed: boolean;
 }
+
+/** Bloc de lignes qui diffère de l'index (miroir du struct Rust). */
+export type GitLineChange = {
+  kind: "added" | "modified" | "deleted";
+  /** À partir de 1. Suppression : ligne qui la précède, 0 en tête de fichier. */
+  line: number;
+  count: number;
+  /** Lignes indexées remplacées par le bloc, fins de ligne comprises ; vide pour un ajout. */
+  old: string;
+};
+
+/** Dernier commit d'une ligne (miroir du struct Rust) ; `time` en secondes Unix. */
+export type GitLineBlame = { id: string; author: string; time: number; summary: string };

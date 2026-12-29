@@ -17,6 +17,9 @@ export const SHORTCUT_CATEGORIES = [
 export const SHORTCUTS = [
   { id: 'commandPalette', category: 'general', label: 'Ouvrir la palette de commandes', fallback: 'Ctrl+P' },
   { id: 'findInFiles', category: 'general', label: 'Rechercher dans les fichiers', fallback: 'Ctrl+Shift+P' },
+  { id: 'showProblems', category: 'general', label: 'Afficher les problèmes du projet', fallback: 'Ctrl+Shift+M' },
+  { id: 'goToFileSymbol', category: 'general', label: 'Aller à un symbole du fichier', fallback: 'Ctrl+Shift+O' },
+  { id: 'goToProjectSymbol', category: 'general', label: 'Aller à un symbole du projet', fallback: 'Ctrl+Shift+S' },
   { id: 'openSettings', category: 'general', label: 'Ouvrir les paramètres', fallback: 'Ctrl+,' },
   { id: 'toggleSourcePanel', category: 'general', label: 'Afficher / masquer le panneau Git', fallback: 'Ctrl+G' },
   { id: 'newTab', category: 'tabs', label: 'Nouvel onglet de terminal', fallback: 'Ctrl+T' },
@@ -42,11 +45,18 @@ export const SHORTCUTS = [
   { id: 'resetZoom', category: 'view', label: 'Réinitialiser le zoom', fallback: 'Ctrl+0' },
   { id: 'toggleExplorer', category: 'view', label: "Afficher / masquer l'explorateur", fallback: 'Ctrl+B' },
   { id: 'toggleHiddenFiles', category: 'view', label: 'Afficher / masquer les fichiers cachés', fallback: 'Ctrl+Shift+.' },
+  { id: 'toggleSideBySide', category: 'view', label: "Garder l'onglet à droite, à côté d'un autre / revenir à un seul", fallback: 'Ctrl+Alt+D' },
   { id: 'undo', category: 'editor', label: 'Annuler', fallback: 'Ctrl+Z' },
   { id: 'redo', category: 'editor', label: 'Rétablir', fallback: 'Ctrl+Y' },
   { id: 'saveFile', category: 'editor', label: 'Enregistrer le fichier', fallback: 'Ctrl+S' },
   { id: 'find', category: 'editor', label: 'Rechercher (éditeur et terminal)', fallback: 'Ctrl+F' },
   { id: 'triggerCompletion', category: 'editor', label: 'Proposer la complétion', fallback: 'Ctrl+Space' },
+  // Pas Ctrl+. : en AZERTY, le point demande Shift et donnerait Ctrl+Shift+. (fichiers cachés).
+  { id: 'codeActions', category: 'editor', label: 'Proposer des corrections', fallback: 'Alt+Enter' },
+  { id: 'renameSymbol', category: 'editor', label: 'Renommer le symbole dans le projet', fallback: 'F2' },
+  { id: 'findReferences', category: 'editor', label: 'Trouver les références dans le projet', fallback: 'Shift+F12' },
+  // Pas Alt+← (VS Code) : pris par « Volet de gauche ».
+  { id: 'goBack', category: 'editor', label: "Revenir à l'endroit d'avant « aller à la définition »", fallback: 'Ctrl+F12' },
   // Ctrl+Shift+P est pris par « Rechercher dans les fichiers ».
   { id: 'nextEditorMode', category: 'editor', label: "Changer le mode de l'éditeur (Code / Visualiser…)", fallback: 'Ctrl+Shift+V' },
   { id: 'scopedCommand', category: 'editor', label: 'Ouvrir le terminal express (projet du fichier)', fallback: 'Ctrl+M' },
@@ -182,7 +192,7 @@ export function runCommand(id: ShortcutId) {
  * la fenêtre : passe avant xterm et CodeMirror, qui ne reçoivent pas la frappe.
  * `when` (facultatif) : si faux, la frappe est laissée au reste de l'app.
  */
-export function useShortcutAction(id: ShortcutId, action: () => void, when?: () => boolean) {
+export function useShortcutAction(id: ShortcutId, action: (event?: KeyboardEvent) => void, when?: () => boolean) {
   const [shortcut] = useShortcut(id);
   const latest = useRef(action);
   const latestWhen = useRef(when);
@@ -200,7 +210,7 @@ export function useShortcutAction(id: ShortcutId, action: () => void, when?: () 
       if (latestWhen.current && !latestWhen.current()) return;
       event.preventDefault();
       event.stopPropagation();
-      latest.current();
+      latest.current(event);
     }
     window.addEventListener('keydown', onKeyDown, true);
     return () => window.removeEventListener('keydown', onKeyDown, true);

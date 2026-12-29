@@ -1,3 +1,4 @@
+mod content_search;
 mod editor;
 mod explorer;
 mod formatter;
@@ -75,6 +76,8 @@ pub fn run() {
             get_git_commit_files,
             get_git_commit_diff,
             get_git_file_diff,
+            get_git_line_changes,
+            get_git_line_blame,
             watch_directory,
             pull_git,
             push_git,
@@ -91,6 +94,7 @@ pub fn run() {
             delete_project_entry,
             search_project_entries,
             list_project_files,
+            search_project_text,
             scoped::scoped_context,
             scoped::scoped_run,
             scoped::scoped_cancel,
@@ -443,6 +447,33 @@ fn get_git_file_diff(path: String, file: String, staged: bool) -> Result<git::Fi
     git::file_diff(std::path::Path::new(&path), &file, staged)
 }
 
+/// `text` : contenu de l'éditeur, pas forcément enregistré.
+/// Thread dédié : appelée pendant la frappe, elle ne doit pas figer l'interface.
+#[tauri::command]
+async fn get_git_line_changes(path: String, text: String) -> Result<Vec<git::LineChange>, String> {
+    resolve_local_path(path.clone())?;
+    tauri::async_runtime::spawn_blocking(move || {
+        git::line_changes(std::path::Path::new(&path), &text)
+    })
+    .await
+    .map_err(|err| err.to_string())?
+}
+
+/// `text` : contenu de l'éditeur, pas forcément enregistré ; `line` à partir de 1.
+#[tauri::command]
+async fn get_git_line_blame(
+    path: String,
+    text: String,
+    line: u32,
+) -> Result<Option<git::LineBlame>, String> {
+    resolve_local_path(path.clone())?;
+    tauri::async_runtime::spawn_blocking(move || {
+        git::blame_line(std::path::Path::new(&path), &text, line)
+    })
+    .await
+    .map_err(|err| err.to_string())?
+}
+
 /// Thread dédié : l'échange réseau ne fige pas l'interface.
 #[tauri::command]
 async fn pull_git(path: String) -> Result<(), String> {
@@ -520,6 +551,42 @@ async fn list_project_files(path: String) -> Result<ProjectFiles, String> {
         let root = git::work_root(std::path::Path::new(&path)).unwrap_or(path);
         let list = explorer::list_files(std::path::Path::new(&root));
         ProjectFiles { root, list }
+    })
+    .await
+    .map_err(|err| err.to_string())
+}
+
+#[derive(serde::Serialize)]
+struct ProjectMatches {
+    /// Racine du dépôt Git contenant `path`, sinon `path` lui-même.
+    root: String,
+    #[serde(flatten)]
+    outcome: content_search::Outcome,
+}
+
+/// Texte cherché dans les fichiers du projet de `path`, sans ceux que Git ignore.
+/// Une seule recherche à la fois : la suivante (frappe en cours) arrête la précédente.
+#[tauri::command]
+async fn search_project_text(
+    path: String,
+    query: String,
+    options: content_search::Options,
+) -> Result<ProjectMatches, String> {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static LATEST: AtomicU64 = AtomicU64::new(0);
+
+    resolve_local_path(path.clone())?;
+    let pattern = content_search::pattern(&query, &options)?;
+    let request = LATEST.fetch_add(1, Ordering::Relaxed) + 1;
+    tauri::async_runtime::spawn_blocking(move || {
+        let root = git::work_root(std::path::Path::new(&path)).unwrap_or(path);
+        let directory = std::path::Path::new(&root);
+        let list = git::list_unignored_files(directory);
+        let mut outcome = content_search::search(directory, &list.files, &pattern, &|| {
+            LATEST.load(Ordering::Relaxed) != request
+        });
+        outcome.truncated |= list.truncated;
+        ProjectMatches { root, outcome }
     })
     .await
     .map_err(|err| err.to_string())

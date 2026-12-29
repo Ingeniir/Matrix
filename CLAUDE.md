@@ -22,7 +22,7 @@ Cible actuelle : **Windows uniquement** (PowerShell, chemins `C:\…`).
 | Couche | Outils |
 |---|---|
 | Shell desktop | Tauri 2, `tauri-plugin-opener`, `tauri-plugin-autostart`, `tauri-plugin-updater` et `tauri-plugin-dialog` (pilotés côté Rust, sans permission webview) |
-| Backend | Rust édition 2024, `portable-pty`, `serde`, `tempfile`, `git2`, `notify` (surveillance du dépôt : rien au repos, contrairement à un sondage) |
+| Backend | Rust édition 2024, `portable-pty`, `serde`, `tempfile`, `git2`, `regex` (recherche dans le contenu), `notify` (surveillance du dépôt : rien au repos, contrairement à un sondage) |
 | Frontend | React 19, TypeScript 6, Vite 8 (port fixe 1420) |
 | Style | Tailwind CSS v4 via `@tailwindcss/vite` (pas de `tailwind.config`, juste `@import "tailwindcss"` dans `App.css`) |
 | Terminal | `@xterm/xterm` + `@xterm/addon-fit` |
@@ -63,6 +63,7 @@ src-tauri/src/
   terminal.rs   Sessions PTY PowerShell par id (une par onglet) : start/write/resize/close_terminal, toutes fermées à la destruction de la fenêtre
   formatter.rs  Formateurs en ligne de commande (liste fermée, stdin → stdout, cherchés dans le PATH)
   lsp.rs        Serveurs de langage de l'utilisateur (liste fermée, cherchés dans le PATH), racine du projet, cadrage Content-Length
+  content_search.rs  Recherche de texte dans le projet (sans les fichiers ignorés par Git, 8 fils, 2 000 résultats max, positions UTF-16)
   explorer.rs   list_directory : dossiers d'abord, puis tri par nom
   watcher.rs    Surveille le dépôt du cwd (ou le cwd seul hors dépôt), ignore les fichiers ignorés par Git et .git hors index/HEAD/refs, un signal par rafale → `revision` + 1
   scoped.rs     Terminal express (Ctrl+M) : commande PowerShell ponctuelle (-NoProfile) lancée dans le projet du fichier, `cd` bornés au dépôt
@@ -75,8 +76,17 @@ src-tauri/tests/powershell_pty.rs   test d'intégration PTY (Windows)
 src/
   App.tsx                         Orchestration : onglets (terminaux divisés en volets, fichiers), cwd du volet actif du dernier terminal affiché, confirmation à la fermeture d'un fichier modifié
   components/WorkspaceTabs.tsx    Barre d'onglets façon VS Code (terminaux + fichiers ouverts, ×, « + » avec menu popover natif)
-  components/CommandPalette.tsx   Palette (Ctrl+P) : recherche floue (utils/fuzzy.ts) des fichiers depuis la racine du dépôt (list_project_files), commandes après « > » (runCommand)
+  components/CommandPalette.tsx   Palette (Ctrl+P) : recherche floue (utils/fuzzy.ts) des fichiers depuis la racine du dépôt (list_project_files), commandes après « > » (runCommand), symboles du fichier après « @ » (Ctrl+Shift+O) et du projet après « # » (Ctrl+Shift+S)
+  components/OutlinePanel.tsx     Plan du fichier affiché (onglet « Plan » de la barre latérale), symbole du curseur suivi
+  components/ResultsPanel.tsx     Panneau sous les onglets : recherche dans les fichiers (Ctrl+Shift+P), références (Shift+F12), problèmes (Ctrl+Shift+M) ; ouvert par `showResults` (utils/resultsPanel.ts), lignes groupées par fichier (LocationList.tsx)
   components/SettingsDialog.tsx   Grand modal des paramètres (bouton ⚙ de la barre de titre), vide pour l'instant
+  components/WorkspaceEditModal.tsx  Confirmation listant les fichiers modifiés par un renommage ou une correction
+  utils/store.ts                  Petit état partagé hors de React (`createStore`) ; utils/activeEditor.ts : éditeur affiché
+  utils/workspaceEdit.ts          Modifications d'un serveur de langage : fichiers ouverts dans l'éditeur, fermés sur le disque (tout ou rien)
+  utils/editorSymbols.ts          Symboles d'un fichier et du projet (serveur de langage) ; badges dans utils/symbolKinds.ts
+  utils/projectProblems.ts        Diagnostics de tous les fichiers signalés par les serveurs ; demandés à TypeScript et Pyright quand l'onglet Problèmes est affiché (rust-analyzer signale tout seul)
+  utils/editorReferences.ts       Références du symbole dans tout le projet (Shift+F12), fichiers fermés compris
+  utils/editorRename.ts           Renommage du symbole dans tout le projet (F2)
   utils/gitDecorations.ts         Badges Git (A/U/M/D…) partagés, état Git de chaque fichier et dossier de l'arbre
   utils/settings.ts               Réglages booléens (localStorage + useSyncExternalStore), partagés entre paramètres et explorateur
   utils/theme.ts                  Thèmes (16 intégrés + créés/importés au format Matrix) → variables CSS slate/sky/--matrix-* et couleurs xterm
@@ -95,7 +105,10 @@ src/
   components/NewPathFileModal.tsx    Création par chemin (Ctrl+N) : champ ouvert sur le cwd, suggestions du dossier tapé (list_project_entries), Tab complète ; nom sans point = dossier (Maj+Entrée : fichier), dossiers parents manquants créés (create_project_path)
   components/FilePreview.tsx      Éditeur CodeMirror, sauvegarde auto (1 s) + Ctrl+S
   context/openFileContext.ts      Contexte pour demander l'ouverture d'un fichier
-  utils/languageServer.ts         Fichier → serveur de langage (un par langage et projet), transport Channel, URI façon VS Code
+  utils/languageServer.ts         Fichier → serveur de langage (un par langage et projet), transport Channel, URI façon VS Code ; `requestStable` refait une lecture abandonnée pendant l'indexation (« content modified »)
+  utils/editorGitGutter.ts        Marge Git de l'éditeur : lignes ajoutées, modifiées, supprimées depuis l'index (250 ms après la frappe, et à chaque révision) ; clic = ancienne version du bloc, « Rétablir »
+  utils/editorBlame.ts            Dernier commit de la ligne du curseur, au bout de celle-ci (400 ms après son arrêt)
+  utils/editorInlayHints.ts       Types et noms de paramètres dans le code (lignes visibles) ; utils/editorIndentGuides.ts : guides d'indentation
   utils/editorLanguages.ts        Nom de fichier → langage CodeMirror (importé à la demande), détection de l'indentation
   types/explorer.ts               Type ExplorerEntry (miroir du struct Rust)
   ExplorerIcon.tsx                Icône selon nom/type
@@ -144,7 +157,10 @@ src/
 | `get_git_history` | `path` | `{ id, summary, author, time, pushed }[]` (commits de HEAD, récents d'abord, 200 max) |
 | `get_git_commit_files` | `path, id` | `{ path, kind }[]` (fichiers du commit, comparé à son premier parent) |
 | `get_git_commit_diff` | `path, id, file` | `FileDiff` (différences de `file` dans ce commit) |
+| `get_git_line_changes` | `path, text` | `{ kind, line, count, old }[]` (lignes de `text`, contenu de l'éditeur, qui diffèrent de l'index ; vide hors dépôt ou si non suivi ; async) |
+| `get_git_line_blame` | `path, text, line` | `{ id, author, time, summary } \| null` (dernier commit de la ligne de `text`, contenu de l'éditeur ; null si elle n'est pas committée ; `git blame HEAD`, sans lire le fichier de travail : aucun filtre du dépôt exécuté ; async) |
 | `list_project_files` | `path` | `{ root, files, truncated }` (racine du dépôt Git sinon `path`, chemins relatifs, 20 000 max ; async) |
+| `search_project_text` | `path, query, options: { caseSensitive, wholeWord, regex }` | `{ root, files: { path, matches: { line, character, text, from, to }[] }[], truncated }` (contenu des fichiers non ignorés par Git ; une nouvelle recherche arrête la précédente ; async) |
 | `scoped_context` | `filePath` | `{ root, startDir }` (limite du projet : dépôt Git, sinon dossier à marqueur ; départ : projet le plus proche) |
 | `scoped_run` | `runId, filePath, cwd, command` | `()` (sortie par événements `scoped://output` `{ runId, stream, line }` puis `scoped://exit` `{ runId, code, cwd, cancelled }`) |
 | `scoped_cancel` | `runId` | `()` (tue l'arbre de processus) |
@@ -177,10 +193,12 @@ erreurs `Result<T, String>` avec un **message en français lisible par l'utilisa
   `revision`, ce qui recharge toutes les `DirectoryList` montées. Le compteur garantit un changement de titre
   même si le chemin ne change pas.
 - **Dernier dossier** : chaque `cd` est mémorisé (`matrix.lastCwd`, localStorage) ; au lancement, le premier terminal y démarre.
+- **Fichiers rouverts** : onglets de fichiers et onglet affiché mémorisés (`matrix.openFiles`, localStorage) ; repris au lancement en `asleep`, montés (lecture, serveur de langage) à leur premier affichage. Un terminal peut donc naître masqué.
 - **Sortie du terminal** : octets bruts via `Channel` ; un message **vide `[]` signale la fin de session**.
 - **Entrées du terminal** : chaînées dans une promesse (`pending`) pour préserver l'ordre.
 - **Chaque `TerminalView` reste monté** (caché si inactif) : changer d'onglet ou ouvrir un fichier ne recrée ni xterm
   ni PowerShell. Démontage = `close_terminal`. Un onglet caché mesure 0 px : ne jamais `fit()` à cette taille.
+- **Côte à côte** (Ctrl+Alt+D) : `sideKey` reste dans la colonne de droite, les autres onglets s'affichent à gauche (`mainKey`), `activeKey` a le clavier. Simple placement CSS (`columnClass`) : rien n'est remonté.
 - **Sauvegarde** : le frontend envoie le contenu `expected` lu à l'ouverture ; Rust écrit dans un fichier
   temporaire du même dossier, revérifie le disque (**détection de conflit**), puis `persist` (atomique).
   Les **fins de ligne d'origine** sont conservées (`textForDisk`) ; un fichier aux fins mixtes est refusé.

@@ -9,6 +9,7 @@ import NewPathFileModal from "./NewPathFileModal";
 import { Modal } from "../ui/Modal";
 import { FILE_DRAG_TYPE } from "../context/openFileContext";
 import { runCommand, useShortcutAction, type ShortcutId } from "../utils/shortcuts";
+import type { OpenLocation } from "../utils/editorNavigation";
 import type { TabCommand } from "../utils/settings";
 
 export type TerminalAgent = 'claude' | 'codex';
@@ -37,13 +38,16 @@ export function paneOf(tab: TerminalTab): TerminalPane {
 export type WorkspaceTab =
   /** Colonnes de volets (une session chacun) ; `focus` = clé du volet actif. */
   | { kind: 'terminal'; key: number; columns: PaneColumn[]; focus: number }
-  | { kind: 'editor'; key: number; path: string; dirty: boolean; preview: boolean }
+  /** `asleep` : repris du lancement précédent, chargé seulement à son premier affichage. */
+  | { kind: 'editor'; key: number; path: string; dirty: boolean; preview: boolean; asleep?: boolean }
   /** Différences d'un fichier du dépôt `root` ; `file` relatif, séparé par `/`. */
   | { kind: 'diff'; key: number; root: string; file: string; staged: boolean; commit?: string; preview: boolean };
 
 type WorkspaceTabsProps = {
   tabs: WorkspaceTab[];
   activeKey: number | null;
+  /** Onglet gardé à droite, à côté de celui de gauche ; null si un seul est affiché. */
+  sideKey: number | null;
   onSelect: (key: number) => void;
   onClose: (key: number) => void;
   onAddTerminal: () => void;
@@ -63,6 +67,8 @@ type WorkspaceTabsProps = {
   onNewFile: (parent: string, name: string, isDir?: boolean) => Promise<void>;
   /** Ouvre un fichier choisi dans la palette. */
   onOpenFile: (path: string) => void;
+  /** Va à un symbole choisi dans la palette. */
+  onOpenLocation: OpenLocation;
   /** Cherche dans l'onglet affiché ; false si rien ne correspond. */
   onFind: (query: string, backwards: boolean, incremental: boolean) => boolean;
   /** Fin de recherche (Échap) : le clavier revient à l'onglet affiché. */
@@ -132,7 +138,7 @@ function TabIcon({ tab }: { tab: WorkspaceTab }) {
 
 // Barre d'onglets façon VS Code : terminaux et fichiers ouverts, une croix pour
 // fermer, et « + » qui ouvre un menu (popover natif, ancré au bouton).
-export default function WorkspaceTabs({ tabs, activeKey, onSelect, onClose, onAddTerminal, onAddAgent, commands, onRunCommand, onDropFile, onMoveTab, cwd, onNewFile, onOpenFile, onFind, onFindDone }: WorkspaceTabsProps) {
+export default function WorkspaceTabs({ tabs, activeKey, sideKey, onSelect, onClose, onAddTerminal, onAddAgent, commands, onRunCommand, onDropFile, onMoveTab, cwd, onNewFile, onOpenFile, onOpenLocation, onFind, onFindDone }: WorkspaceTabsProps) {
   // Position d'insertion affichée pendant un glisser-déposer, null sinon.
   const [dropIndex, setDropIndex] = useState<number | null>(null);
   const [newFileOpen, setNewFileOpen] = useState(false);
@@ -140,14 +146,18 @@ export default function WorkspaceTabs({ tabs, activeKey, onSelect, onClose, onAd
 
   // Palette de commandes : retient le focus d'avant pour le rendre avant de lancer la commande
   // (« Effacer le terminal », « Aller à l'explorateur »… dépendent de lui).
-  const [paletteOpen, setPaletteOpen] = useState(false);
+  /** Début de la saisie (« @ » : symboles du fichier, « # » : du projet) ; null si fermée. */
+  const [palette, setPalette] = useState<string | null>(null);
   const focusBeforePalette = useRef<Element | null>(null);
-  useShortcutAction('commandPalette', () => {
-    focusBeforePalette.current = document.activeElement;
-    setPaletteOpen(true);
-  });
+  function openPalette(start: string) {
+    if (palette === null) focusBeforePalette.current = document.activeElement;
+    setPalette(start);
+  }
+  useShortcutAction('commandPalette', () => openPalette(''));
+  useShortcutAction('goToFileSymbol', () => openPalette('@'));
+  useShortcutAction('goToProjectSymbol', () => openPalette('#'));
   function closePalette(command?: ShortcutId) {
-    setPaletteOpen(false);
+    setPalette(null);
     const previous = focusBeforePalette.current;
     if (previous instanceof HTMLElement && previous.isConnected) previous.focus();
     if (command) requestAnimationFrame(() => runCommand(command));
@@ -288,6 +298,9 @@ export default function WorkspaceTabs({ tabs, activeKey, onSelect, onClose, onAd
                   className="flex items-center gap-2 py-1.5"
                 >
                   <TabIcon tab={tab} />
+                  {tab.key === sideKey && (
+                    <Icon icon="hugeicons:panel-right" aria-label="affiché à droite" className="size-3.5 shrink-0 text-sky-400" />
+                  )}
                   <span className={exited ? 'italic text-slate-500' : preview ? 'italic' : undefined}>
                     {label}
                     {exited && ' (terminé)'}
@@ -497,7 +510,9 @@ export default function WorkspaceTabs({ tabs, activeKey, onSelect, onClose, onAd
     </nav>
 
     {settingsOpen && <SettingsDialog onClose={() => setSettingsOpen(false)} />}
-    {paletteOpen && <CommandPalette root={cwd} onClose={closePalette} onOpenFile={onOpenFile} />}
+    {palette !== null && (
+      <CommandPalette key={palette} start={palette} root={cwd} onClose={closePalette} onOpenFile={onOpenFile} onOpenLocation={onOpenLocation} />
+    )}
     {switcher !== null && (
       <TabSwitcher
         tabs={tabs}

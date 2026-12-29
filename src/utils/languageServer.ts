@@ -1,7 +1,19 @@
 import { Channel, invoke } from '@tauri-apps/api/core';
-import { getIndentUnit, indentUnit } from '@codemirror/language';
-import { LSPClient, LSPPlugin, languageServerExtensions, type Transport } from '@codemirror/lsp-client';
-import type { EditorView, Extension } from '@uiw/react-codemirror';
+import { LanguageDescription, getIndentUnit, indentUnit } from '@codemirror/language';
+import { languages } from '@codemirror/language-data';
+import {
+  LSPClient, LSPPlugin, formatKeymap, hoverTooltips, serverDiagnostics, signatureHelp, type Transport,
+} from '@codemirror/lsp-client';
+import { keymap, type EditorView, type Extension } from '@uiw/react-codemirror';
+
+import { completionCapabilities, completionExtensions } from './editorCompletion';
+import { diagnosticCapabilities, diagnosticExtensions, publishDiagnostics } from './editorDiagnostics';
+import { answerApplyEdit, codeActionCapabilities, codeActionExtensions } from './editorCodeActions';
+
+import { renameCapabilities, renameExtensions } from './editorRename';
+import { inlayHintCapabilities, refreshInlayHints, typescriptHintPreferences } from './editorInlayHints';
+import { symbolCapabilities } from './editorSymbols';
+import { forgetProblems } from './projectProblems';
 
 import {
   CUSTOM_LANGUAGE_SERVERS,
@@ -54,6 +66,62 @@ export function fileUri(path: string): string {
   return 'file:///' + [drive.toLowerCase(), ...rest].map(encodeURIComponent).join('/');
 }
 
+/** Chemin Windows d'une URI `file:` locale ; null pour le reste (réseau, fichier virtuel…). */
+export function pathFromUri(uri: string): string | null {
+  const match = /^file:\/\/\/([a-z])(?::|%3a)\/(.*)$/i.exec(uri);
+  if (!match) return null;
+  try {
+    return `${match[1].toUpperCase()}:\\${decodeURIComponent(match[2]).replace(/\//g, '\\')}`;
+  } catch {
+    return null;
+  }
+}
+
+// `file:///c%3A/…` et `file:///C:/…` désignent le même fichier (rust-analyzer répond sous la seconde forme).
+export function uriKey(uri: string) {
+  try {
+    return decodeURIComponent(uri).toLowerCase();
+  } catch {
+    return uri.toLowerCase();
+  }
+}
+
+/** Fichier ouvert dans un éditeur relié à `client`, quelle que soit l'écriture de son URI. */
+export function openedFile(client: LSPClient, uri: string) {
+  return client.workspace.files.find(file => uriKey(file.uri) === uriKey(uri));
+}
+
+const CONTENT_MODIFIED = -32801;
+const MAX_ATTEMPTS = 20;
+
+/**
+ * Demande de lecture, refaite si le serveur l'abandonne parce que son analyse vient de changer :
+ * rust-analyzer répond ainsi tant qu'il charge le projet.
+ */
+export async function requestStable<T>(client: LSPClient, method: string, params: unknown): Promise<T> {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await client.request<unknown, T>(method, params);
+    } catch (err) {
+      if ((err as { code?: number } | null)?.code !== CONTENT_MODIFIED || attempt === MAX_ATTEMPTS) throw err;
+      await new Promise(resolve => window.setTimeout(resolve, 300));
+    }
+  }
+}
+
+// Serveurs connectés : leur clé (celle de `SERVERS`) et le dossier annoncé à leur démarrage.
+const running = new Map<LSPClient, { server: string; root: string }>();
+export const clientRoot = (client: LSPClient) => running.get(client)?.root ?? null;
+export const runningServers = () => [...running].map(([client, info]) => ({ client, ...info }));
+
+// lsp-client n'annonce que `rootUri`, que Pyright ignore : sans dossier, il ne voit que les fichiers ouverts.
+function withWorkspaceFolder(message: string, root: string) {
+  if (!message.includes('"method":"initialize"')) return message;
+  const request = JSON.parse(message);
+  request.params.workspaceFolders = [{ uri: fileUri(root), name: root.split(/[\\/]/).filter(Boolean).pop() ?? root }];
+  return JSON.stringify(request);
+}
+
 // Le Markdown des survols devient du HTML : on ne garde que des balises de mise en
 // forme, sans aucun attribut sauf `class` (coloration). Liens et images retirés.
 const ALLOWED = new Set([
@@ -83,8 +151,27 @@ export function sanitizeHTML(html: string): string {
 // quand son dernier onglet se ferme demanderait de compter les fichiers ouverts.
 const clients = new Map<string, Promise<LSPClient>>();
 
+// Un fichier de bibliothèque garde le serveur du projet d'où l'on vient : sinon chaque
+// paquet (son propre package.json ou Cargo.toml) lancerait un serveur de plus.
+const LIBRARY = /[\\/](node_modules|site-packages|\.cargo|\.rustup|go[\\/]pkg[\\/]mod|go[\\/]src)[\\/]/i;
+export const isLibraryPath = (path: string) => LIBRARY.test(path);
+const libraryClients = new Map<string, LSPClient>();
+
+export function keepClientForLibrary(path: string, client: LSPClient) {
+  if (LIBRARY.test(path)) libraryClients.set(path.toLowerCase(), client);
+}
+
+// Coloration des blocs de code de la documentation ; un langage pas encore chargé
+// s'affiche en texte brut, puis en couleur au survol suivant.
+function highlightLanguage(name: string) {
+  const description = LanguageDescription.matchLanguageName(languages, name);
+  if (description && !description.support) void description.load().catch(() => { });
+  return description?.support?.language ?? null;
+}
+
 async function connect(
   key: string,
+  server: string,
   root: string,
   start: (output: Channel<string>) => Promise<number>,
 ): Promise<LSPClient> {
@@ -97,8 +184,13 @@ async function connect(
       // Serveur arrêté : le prochain fichier ouvert le relancera.
       clients.delete(key);
       client?.disconnect();
+      if (client) {
+        running.delete(client);
+        forgetProblems(client);
+      }
       return;
     }
+    if (answerServer(message)) return;
     for (const handler of handlers) handler(message);
   };
 
@@ -109,20 +201,57 @@ async function connect(
   const transport: Transport = {
     send(message) {
       pending = pending
-        .then(() => invoke<void>('write_language_server', { id, message }))
-        .catch(() => {});
+        .then(() => invoke<void>('write_language_server', { id, message: withWorkspaceFolder(message, root) }))
+        .catch(() => { });
     },
     subscribe: handler => handlers.add(handler),
     unsubscribe: handler => handlers.delete(handler),
   };
 
+  // lsp-client refuse toute requête venant du serveur. Deux sont nécessaires : `applyEdit` porte le
+  // résultat des corrections lancées par une commande (TypeScript, Go…), `inlayHint/refresh` annonce
+  // des types disponibles (rust-analyzer, une fois le projet indexé).
+  function answerServer(message: string): boolean {
+    // `\/` : certains serveurs échappent les barres obliques en JSON.
+    if (!client || !/workspace\\?\/(applyEdit|inlayHint)/.test(message)) return false;
+    const request = JSON.parse(message);
+    if (request.method === 'workspace/inlayHint/refresh') {
+      transport.send(JSON.stringify({ jsonrpc: '2.0', id: request.id, result: null }));
+      refreshInlayHints(client);
+      return true;
+    }
+    if (request.method !== 'workspace/applyEdit') return false;
+    void answerApplyEdit(client, request.params).then(result =>
+      transport.send(JSON.stringify({ jsonrpc: '2.0', id: request.id, result })));
+    return true;
+  }
+
   client = new LSPClient({
     rootUri: fileUri(root),
-    extensions: languageServerExtensions(),
+    initializationOptions: server === 'typescript' ? { preferences: typescriptHintPreferences } : undefined,
+    extensions: [
+      completionExtensions,
+      diagnosticExtensions,
+      codeActionExtensions,
+      renameExtensions,
+      { clientCapabilities: completionCapabilities },
+      { clientCapabilities: diagnosticCapabilities },
+      { clientCapabilities: codeActionCapabilities },
+      { clientCapabilities: renameCapabilities },
+      { clientCapabilities: symbolCapabilities },
+      { clientCapabilities: inlayHintCapabilities },
+      hoverTooltips(),
+      keymap.of([...formatKeymap]),
+      signatureHelp(),
+      serverDiagnostics(),
+    ],
+    notificationHandlers: { 'textDocument/publishDiagnostics': publishDiagnostics },
+    highlightLanguage,
     sanitizeHTML,
     // rust-analyzer ou pyright indexent au démarrage : 3 s par défaut ne suffit pas.
     timeout: 10_000,
-  }).connect(transport);
+  });
+  client.connect(transport);
 
   try {
     await client.initializing;
@@ -130,6 +259,7 @@ async function connect(
     void invoke('stop_language_server', { id });
     throw err;
   }
+  running.set(client, { server, root });
   return client;
 }
 
@@ -139,6 +269,10 @@ async function connect(
  * null : aucun serveur prévu pour ce type de fichier.
  */
 export async function languageServerFor(path: string): Promise<Extension | null> {
+  const libraryClient = libraryClients.get(path.toLowerCase());
+  // Capacités absentes : ce serveur s'est arrêté, on suit le chemin normal.
+  if (libraryClient?.serverCapabilities) return libraryClient.plugin(fileUri(path), languageIdOf(path));
+
   // Un serveur ajouté par l'utilisateur passe avant celui prévu pour l'extension.
   const extension = /\.([^.\\/]+)$/.exec(path)?.[1].toLowerCase() ?? '';
   const custom = parseCustomServers(localStorage.getItem(CUSTOM_LANGUAGE_SERVERS) ?? '')
@@ -178,7 +312,7 @@ function clientFor(server: string, root: string, start: (output: Channel<string>
   const key = `${server}|${root.toLowerCase()}`;
   let client = clients.get(key);
   if (!client) {
-    client = connect(key, root, start);
+    client = connect(key, server, root, start);
     clients.set(key, client);
     client.catch(() => clients.delete(key));
   }
