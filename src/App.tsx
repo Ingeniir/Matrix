@@ -455,6 +455,7 @@ export default function App() {
   // Refermé par son raccourci, le panneau rend le clavier à l'onglet affiché.
   const toggleResultsTab = (tab: ResultsTab) => { if (!toggleResults(tab)) finderOfActiveTab()?.focus(); };
   useShortcutAction('findInFiles', () => toggleResultsTab('search'));
+  useShortcutAction('showProblems', () => toggleResultsTab('problems'));
 
   // Un saut par appui ; le fichier d'origine est rouvert s'il a été fermé.
   useShortcutAction('goBack', event => {

@@ -36,6 +36,11 @@ Tauri 2 (Rust) et React.
 - `Ctrl+Shift+O` va à un symbole du fichier, `Ctrl+Shift+S` à un symbole du projet (« @ » et « # »
   dans la palette). Un serveur de langage est nécessaire.
 
+### Problèmes du projet
+- `Ctrl+Shift+M` ou le compteur du pied de l'éditeur liste les erreurs et avertissements de tout le
+  projet pour TypeScript, Python (Pyright) et Rust. Les autres serveurs de langage ne signalent en
+  général que les fichiers ouverts.
+
 ### Deux onglets côte à côte
 - `Ctrl+Alt+D` ou le bouton du pied de l'éditeur garde l'onglet affiché à droite ; les autres
   (fichiers, terminaux) s'ouvrent à gauche. Même raccourci pour revenir à un seul.
@@ -92,6 +97,7 @@ cd src-tauri && cargo clippy              # lint Rust
 |---|---|---|
 | Général | Ouvrir la palette de commandes | `Ctrl+P` |
 | Général | Rechercher dans les fichiers | `Ctrl+Shift+P` |
+| Général | Afficher les problèmes du projet | `Ctrl+Shift+M` |
 | Général | Aller à un symbole du fichier | `Ctrl+Shift+O` |
 | Général | Aller à un symbole du projet | `Ctrl+Shift+S` |
 | Général | Ouvrir les paramètres | `Ctrl+,` |

@@ -35,7 +35,7 @@ function onKeyDown(event: KeyboardEvent<HTMLElement>) {
 /** Emplacements groupés par fichier : résultats de recherche, références, problèmes. */
 export default function LocationList({ label, groups, root, onOpen }: LocationListProps) {
   return (
-    <div role="group" aria-label={label} data-location-list onKeyDown={onKeyDown} className="pb-2 text-[13px]">
+    <div role="group" aria-label={label} data-location-list tabIndex={-1} onKeyDown={onKeyDown} className="min-h-full pb-2 text-[13px] outline-none">
       {groups.map(({ path, locations }) => {
         const { name, folder } = splitPath(path, root);
         return (
@@ -50,6 +50,7 @@ export default function LocationList({ label, groups, root, onOpen }: LocationLi
               <button
                 key={index}
                 type="button"
+                title={text}
                 onClick={() => onOpen(path, position)}
                 className="flex w-full cursor-pointer items-center gap-2 rounded py-0.5 pr-2 pl-8 text-left font-mono text-xs text-slate-400 hover:bg-slate-800 focus-visible:bg-sky-700 focus-visible:text-white focus-visible:outline-none"
               >

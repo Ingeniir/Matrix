@@ -15,6 +15,7 @@ import {
 } from '@uiw/react-codemirror';
 import { fixAction } from './editorCodeActions';
 import { openedFile } from './languageServer';
+import { recordProblems } from './projectProblems';
 
 export type Position = { line: number; character: number };
 type LspRange = { start: Position; end: Position };
@@ -86,6 +87,7 @@ function uriFileName(uri: string) {
 
 /** Remplace le traitement de lsp-client, qui perde source, code, tags et emplacements lié. */
 export function publishDiagnostics(client: LSPClient, params: PublishParams): boolean {
+    recordProblems(client, params.uri, params.diagnostics);
     const file = openedFile(client, params.uri);
     if (!file || (params.version != null && params.version !== file.version)) return false;
     const view = file.getView();
@@ -311,7 +313,7 @@ const diagnosticTheme = EditorView.theme({
     color: '#f1f5f9',
   },
   '.cm-tooltip-lint .cm-diagnosticAction:hover': { backgroundColor: '#0284c7' },
-  // Panneau des problèmes (Ctrl+Shift+M).
+  // Panneau de CodeMirror (problèmes du fichier seul), si Ctrl+Shift+M n'est plus un raccourci de Matrix.
   '.cm-panel.cm-panel-lint ul': { maxHeight: '12rem' },
   '.cm-panel.cm-panel-lint ul [aria-selected], .cm-panel.cm-panel-lint ul:focus [aria-selected]': {
     backgroundColor: 'rgb(3 105 161 / 0.45)',

@@ -12,6 +12,7 @@ import { answerApplyEdit, codeActionCapabilities, codeActionExtensions } from '.
 
 import { renameCapabilities, renameExtensions } from './editorRename';
 import { symbolCapabilities } from './editorSymbols';
+import { forgetProblems } from './projectProblems';
 
 import {
   CUSTOM_LANGUAGE_SERVERS,
@@ -89,9 +90,10 @@ export function openedFile(client: LSPClient, uri: string) {
   return client.workspace.files.find(file => uriKey(file.uri) === uriKey(uri));
 }
 
-// Dossier du projet de chaque serveur, celui annoncé à son démarrage.
-const roots = new WeakMap<LSPClient, string>();
-export const clientRoot = (client: LSPClient) => roots.get(client) ?? null;
+// Serveurs connectés : leur clé (celle de `SERVERS`) et le dossier annoncé à leur démarrage.
+const running = new Map<LSPClient, { server: string; root: string }>();
+export const clientRoot = (client: LSPClient) => running.get(client)?.root ?? null;
+export const runningServers = () => [...running].map(([client, info]) => ({ client, ...info }));
 
 // lsp-client n'annonce que `rootUri`, que Pyright ignore : sans dossier, il ne voit que les fichiers ouverts.
 function withWorkspaceFolder(message: string, root: string) {
@@ -150,6 +152,7 @@ function highlightLanguage(name: string) {
 
 async function connect(
   key: string,
+  server: string,
   root: string,
   start: (output: Channel<string>) => Promise<number>,
 ): Promise<LSPClient> {
@@ -162,6 +165,10 @@ async function connect(
       // Serveur arrêté : le prochain fichier ouvert le relancera.
       clients.delete(key);
       client?.disconnect();
+      if (client) {
+        running.delete(client);
+        forgetProblems(client);
+      }
       return;
     }
     if (answerServer(message)) return;
@@ -217,7 +224,6 @@ async function connect(
     // rust-analyzer ou pyright indexent au démarrage : 3 s par défaut ne suffit pas.
     timeout: 10_000,
   });
-  roots.set(client, root);
   client.connect(transport);
 
   try {
@@ -226,6 +232,7 @@ async function connect(
     void invoke('stop_language_server', { id });
     throw err;
   }
+  running.set(client, { server, root });
   return client;
 }
 
@@ -278,7 +285,7 @@ function clientFor(server: string, root: string, start: (output: Channel<string>
   const key = `${server}|${root.toLowerCase()}`;
   let client = clients.get(key);
   if (!client) {
-    client = connect(key, root, start);
+    client = connect(key, server, root, start);
     clients.set(key, client);
     client.catch(() => clients.delete(key));
   }

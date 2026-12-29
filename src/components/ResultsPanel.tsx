@@ -1,7 +1,7 @@
 import { Icon } from '@iconify/react';
-import { useEffect, useRef } from 'react';
 
-import LocationList, { type LocationGroup } from './LocationList';
+import LocationsView, { countOf, plural } from './LocationsView';
+import ProblemsView from './ProblemsView';
 import SearchPanel from './SearchPanel';
 import type { OpenLocation } from '../utils/editorNavigation';
 import { useReferences } from '../utils/editorReferences';
@@ -10,37 +10,8 @@ import { hideResults, showResults, useResultsPanel, type ResultsTab } from '../u
 const TABS: { id: ResultsTab; label: string }[] = [
   { id: 'search', label: 'Recherche' },
   { id: 'references', label: 'Références' },
+  { id: 'problems', label: 'Problèmes' },
 ];
-
-type LocationsViewProps = {
-  label: string;
-  status: string;
-  groups: LocationGroup[];
-  root: string | null;
-  /** Change à chaque demande d'affichage : la première ligne prend le clavier. */
-  request: number;
-  onOpen: OpenLocation;
-};
-
-/** Contenu d'un onglet sans saisie : un résumé, puis les emplacements. */
-function LocationsView({ label, status, groups, root, request, onOpen }: LocationsViewProps) {
-  const list = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    list.current?.querySelector<HTMLElement>('button')?.focus();
-  }, [request]);
-
-  return (
-    <>
-      <p role="status" className="shrink-0 truncate px-3 pb-1 text-xs text-slate-400">{status}</p>
-      <div ref={list} className="min-h-0 flex-1 overflow-auto">
-        <LocationList label={label} groups={groups} root={root} onOpen={onOpen} />
-      </div>
-    </>
-  );
-}
-
-const plural = (count: number, word: string) => `${count} ${word}${count > 1 ? 's' : ''}`;
-const countOf = (groups: LocationGroup[]) => groups.reduce((total, group) => total + group.locations.length, 0);
 
 type ResultsPanelProps = {
   cwd: string | null;
@@ -110,6 +81,7 @@ export default function ResultsPanel({ cwd, onOpen, onClosed }: ResultsPanelProp
           onOpen={onOpen}
         />
       )}
+      {open && tab === 'problems' && <ProblemsView request={request} onOpen={onOpen} />}
     </section>
   );
 }

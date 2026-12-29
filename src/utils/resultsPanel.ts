@@ -1,7 +1,7 @@
 import { createStore } from './store';
 
 /** Onglets du panneau sous l'éditeur. */
-export type ResultsTab = 'search' | 'references';
+export type ResultsTab = 'search' | 'references' | 'problems';
 
 /** `request` change à chaque demande d'affichage : le panneau reprend alors le clavier. */
 const panel = createStore<{ open: boolean; tab: ResultsTab; request: number }>({
@@ -12,6 +12,11 @@ export const useResultsPanel = panel.use;
 
 export function showResults(tab: ResultsTab) {
   panel.set({ open: true, tab, request: panel.get().request + 1 });
+}
+
+/** true si cet onglet est à l'écran. */
+export function resultsShown(tab: ResultsTab) {
+  return panel.get().open && panel.get().tab === tab;
 }
 
 export function hideResults() {

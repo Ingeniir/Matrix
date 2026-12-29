@@ -17,6 +17,7 @@ export const SHORTCUT_CATEGORIES = [
 export const SHORTCUTS = [
   { id: 'commandPalette', category: 'general', label: 'Ouvrir la palette de commandes', fallback: 'Ctrl+P' },
   { id: 'findInFiles', category: 'general', label: 'Rechercher dans les fichiers', fallback: 'Ctrl+Shift+P' },
+  { id: 'showProblems', category: 'general', label: 'Afficher les problèmes du projet', fallback: 'Ctrl+Shift+M' },
   { id: 'goToFileSymbol', category: 'general', label: 'Aller à un symbole du fichier', fallback: 'Ctrl+Shift+O' },
   { id: 'goToProjectSymbol', category: 'general', label: 'Aller à un symbole du projet', fallback: 'Ctrl+Shift+S' },
   { id: 'openSettings', category: 'general', label: 'Ouvrir les paramètres', fallback: 'Ctrl+,' },

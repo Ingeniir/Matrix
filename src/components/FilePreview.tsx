@@ -34,11 +34,12 @@ import {
   useTextSetting,
 } from '../utils/settings';
 import { Icon } from '@iconify/react';
-import { openLintPanel } from '@codemirror/lint';
 import { countDiagnostics, diagnosticsChanged } from '../utils/editorDiagnostics';
 import type { Position } from '../utils/editorDiagnostics';
 import { definitionNavigation, revealPosition, type OpenLocation } from '../utils/editorNavigation';
 import { showCodeActions } from '../utils/editorCodeActions';
+import { refreshProjectProblems } from '../utils/projectProblems';
+import { showResults } from '../utils/resultsPanel';
 import { SYMBOL_BADGES } from '../utils/symbolKinds';
 import { clearActiveEditor, noteEditorActivity, setActiveEditor } from '../utils/activeEditor';
 import { gitGutter, refreshGitGutter } from '../utils/editorGitGutter';
@@ -459,6 +460,7 @@ export default function FilePreview({ path, active, focused, side, onToggleSide,
   const [completionKey] = useShortcut('triggerCompletion');
   const [codeActionsKey] = useShortcut('codeActions');
   const [renameKey] = useShortcut('renameSymbol');
+  const [problemsKey] = useShortcut('showProblems');
   const [sideKey] = useShortcut('toggleSideBySide');
   const [referencesKey] = useShortcut('findReferences');
   const shortcuts = useMemo(
@@ -562,6 +564,7 @@ export default function FilePreview({ path, active, focused, side, onToggleSide,
       if (plugin) {
         plugin.client.sync();
         plugin.client.notification('textDocument/didSave', { textDocument: { uri: plugin.uri } });
+        refreshProjectProblems();
       }
       if (manual) notify.success(`« ${fileName(path)} » enregistré`);
 
@@ -753,9 +756,9 @@ export default function FilePreview({ path, active, focused, side, onToggleSide,
           {lsp.extension && (
             <button
               type="button"
-              onClick={() => { if (view.current) openLintPanel(view.current); }}
-              title="Afficher les problèmes (Ctrl+Shift+M)"
-              aria-label={`${problems.errors} erreurs, ${problems.warnings} avertissements`}
+              onClick={() => showResults('problems')}
+              title={`Afficher les problèmes du projet${problemsKey ? ` (${problemsKey})` : ''}`}
+              aria-label={`${problems.errors} erreurs, ${problems.warnings} avertissements dans ce fichier : afficher ceux du projet`}
               className="mr-auto flex cursor-pointer gap-3 hover:text-slate-200"
             >
               <span className={`flex items-center gap-1 ${problems.errors > 0 ? 'text-red-400' : ''}`}>
