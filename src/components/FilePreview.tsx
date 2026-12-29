@@ -28,6 +28,8 @@ import {
   NO_FORMATTER,
   parseFormatters,
   EDITOR_VIM_MODE,
+  EDITOR_INDENT_GUIDES,
+  EDITOR_INLAY_HINTS,
   EDITOR_LINE_BLAME,
   EDITOR_WORD_WRAP,
   useBooleanSetting,
@@ -44,6 +46,8 @@ import { showResults } from '../utils/resultsPanel';
 import { SYMBOL_BADGES } from '../utils/symbolKinds';
 import { clearActiveEditor, noteEditorActivity, setActiveEditor } from '../utils/activeEditor';
 import { lineBlame } from '../utils/editorBlame';
+import { indentGuides } from '../utils/editorIndentGuides';
+import { inlayHints } from '../utils/editorInlayHints';
 import { gitGutter, refreshGitGutter } from '../utils/editorGitGutter';
 
 import { findReferences } from '../utils/editorReferences';
@@ -398,6 +402,8 @@ export default function FilePreview({ path, active, focused, side, onToggleSide,
   const [vimMode] = useBooleanSetting(EDITOR_VIM_MODE, false);
   const [wordWrap] = useBooleanSetting(EDITOR_WORD_WRAP, false);
   const [showBlame] = useBooleanSetting(EDITOR_LINE_BLAME, true);
+  const [showHints] = useBooleanSetting(EDITOR_INLAY_HINTS, true);
+  const [showGuides] = useBooleanSetting(EDITOR_INDENT_GUIDES, true);
   const [autoSave] = useBooleanSetting(EDITOR_AUTO_SAVE, true);
   const [formatOnSave] = useBooleanSetting(EDITOR_FORMAT_ON_SAVE, false);
   const [formattersSetting] = useTextSetting(EDITOR_FORMATTERS);
@@ -483,9 +489,10 @@ export default function FilePreview({ path, active, focused, side, onToggleSide,
       ...(wordWrap ? [EditorView.lineWrapping] : []),
       indentUnit.of(indent),
       ...(language ? [language] : []),
-      ...(lsp.extension ? [lsp.extension] : []),
+      ...(lsp.extension ? [lsp.extension, showHints ? inlayHints : []] : []),
+      ...(showGuides ? [indentGuides] : []),
     ],
-    [vimMode, shortcuts, navigation, gitMarks, font, wordWrap, indent, language, lsp.extension],
+    [vimMode, shortcuts, navigation, gitMarks, font, wordWrap, indent, language, lsp.extension, showHints, showGuides],
   );
 
   // Dernier état connu, lu par la vérification du disque sans la relancer à chaque frappe.

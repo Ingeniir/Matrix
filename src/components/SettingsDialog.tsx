@@ -25,6 +25,8 @@ import {
   EDITOR_FORMAT_ON_SAVE,
   EDITOR_FORMATTERS,
   EDITOR_VIM_MODE,
+  EDITOR_INDENT_GUIDES,
+  EDITOR_INLAY_HINTS,
   EDITOR_LINE_BLAME,
   EDITOR_WORD_WRAP,
   FONT_SIZES,
@@ -793,6 +795,8 @@ function EditorEditingSetting() {
   const [vimMode, setVimMode] = useBooleanSetting(EDITOR_VIM_MODE, false);
   const [wordWrap, setWordWrap] = useBooleanSetting(EDITOR_WORD_WRAP, false);
   const [blame, setBlame] = useBooleanSetting(EDITOR_LINE_BLAME, true);
+  const [hints, setHints] = useBooleanSetting(EDITOR_INLAY_HINTS, true);
+  const [guides, setGuides] = useBooleanSetting(EDITOR_INDENT_GUIDES, true);
 
   return (
     <section aria-labelledby="editor-editing-title">
@@ -819,6 +823,20 @@ function EditorEditingSetting() {
           hint="Affiche au bout de la ligne du curseur l'auteur, la date et le message de son dernier commit."
           checked={blame}
           onChange={setBlame}
+        />
+        <SwitchRow
+          id="inlay-hints"
+          label="Types dans le code"
+          hint="Affiche les types déduits et les noms de paramètres, si le serveur de langage les donne. Le fichier n'est pas modifié."
+          checked={hints}
+          onChange={setHints}
+        />
+        <SwitchRow
+          id="indent-guides"
+          label="Guides d'indentation"
+          hint="Trace un trait vertical à chaque niveau d'indentation."
+          checked={guides}
+          onChange={setGuides}
         />
       </div>
     </section>

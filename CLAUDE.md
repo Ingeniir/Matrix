@@ -105,9 +105,10 @@ src/
   components/NewPathFileModal.tsx    Création par chemin (Ctrl+N) : champ ouvert sur le cwd, suggestions du dossier tapé (list_project_entries), Tab complète ; nom sans point = dossier (Maj+Entrée : fichier), dossiers parents manquants créés (create_project_path)
   components/FilePreview.tsx      Éditeur CodeMirror, sauvegarde auto (1 s) + Ctrl+S
   context/openFileContext.ts      Contexte pour demander l'ouverture d'un fichier
-  utils/languageServer.ts         Fichier → serveur de langage (un par langage et projet), transport Channel, URI façon VS Code
+  utils/languageServer.ts         Fichier → serveur de langage (un par langage et projet), transport Channel, URI façon VS Code ; `requestStable` refait une lecture abandonnée pendant l'indexation (« content modified »)
   utils/editorGitGutter.ts        Marge Git de l'éditeur : lignes ajoutées, modifiées, supprimées depuis l'index (250 ms après la frappe, et à chaque révision) ; clic = ancienne version du bloc, « Rétablir »
   utils/editorBlame.ts            Dernier commit de la ligne du curseur, au bout de celle-ci (400 ms après son arrêt)
+  utils/editorInlayHints.ts       Types et noms de paramètres dans le code (lignes visibles) ; utils/editorIndentGuides.ts : guides d'indentation
   utils/editorLanguages.ts        Nom de fichier → langage CodeMirror (importé à la demande), détection de l'indentation
   types/explorer.ts               Type ExplorerEntry (miroir du struct Rust)
   ExplorerIcon.tsx                Icône selon nom/type

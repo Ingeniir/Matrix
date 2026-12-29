@@ -42,8 +42,10 @@ Tauri 2 (Rust) et React.
   général que les fichiers ouverts.
 
 ### Aides dans le code
-- Au bout de la ligne du curseur : l'auteur, la date et le message de son dernier commit
-  (désactivable dans Paramètres, section Édition).
+- Au bout de la ligne du curseur : l'auteur, la date et le message de son dernier commit.
+- Types déduits et noms de paramètres dans le code, si le serveur de langage les donne
+  (TypeScript, Rust…), et guides d'indentation.
+- Les trois se désactivent dans Paramètres, section Édition.
 
 ### Deux onglets côte à côte
 - `Ctrl+Alt+D` ou le bouton du pied de l'éditeur garde l'onglet affiché à droite ; les autres

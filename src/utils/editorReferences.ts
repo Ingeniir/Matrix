@@ -5,7 +5,7 @@ import type { EditorView } from '@uiw/react-codemirror';
 import type { FileLocation, LocationGroup } from '../components/LocationList';
 import { notify } from '../ui/Toaster';
 import type { Position } from './editorDiagnostics';
-import { clientRoot, keepClientForLibrary, openedFile, pathFromUri } from './languageServer';
+import { clientRoot, keepClientForLibrary, openedFile, pathFromUri, requestStable } from './languageServer';
 import { showResults } from './resultsPanel';
 import { createStore } from './store';
 
@@ -79,7 +79,7 @@ async function search(view: EditorView, plugin: LSPPlugin) {
 
   try {
     client.sync();
-    const locations = await client.request<unknown, Location[] | null>('textDocument/references', {
+    const locations = await requestStable<Location[] | null>(client, 'textDocument/references', {
       textDocument: { uri: plugin.uri },
       position: plugin.toPosition(head),
       context: { includeDeclaration: true },

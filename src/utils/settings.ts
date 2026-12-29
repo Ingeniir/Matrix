@@ -90,6 +90,12 @@ export const EDITOR_WORD_WRAP = 'matrix.editor.wordWrap';
 /** Au bout de la ligne du curseur : son dernier commit. */
 export const EDITOR_LINE_BLAME = 'matrix.editor.lineBlame';
 
+/** Types déduits et noms de paramètres affichés dans le code. */
+export const EDITOR_INLAY_HINTS = 'matrix.editor.inlayHints';
+
+/** Trait vertical à chaque niveau d'indentation. */
+export const EDITOR_INDENT_GUIDES = 'matrix.editor.indentGuides';
+
 /** Enregistrer un fichier modifié après une seconde d'inactivité. */
 export const EDITOR_AUTO_SAVE = 'matrix.editor.autoSave';
 

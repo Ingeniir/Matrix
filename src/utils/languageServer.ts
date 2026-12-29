@@ -11,6 +11,7 @@ import { diagnosticCapabilities, diagnosticExtensions, publishDiagnostics } from
 import { answerApplyEdit, codeActionCapabilities, codeActionExtensions } from './editorCodeActions';
 
 import { renameCapabilities, renameExtensions } from './editorRename';
+import { inlayHintCapabilities, refreshInlayHints, typescriptHintPreferences } from './editorInlayHints';
 import { symbolCapabilities } from './editorSymbols';
 import { forgetProblems } from './projectProblems';
 
@@ -88,6 +89,24 @@ export function uriKey(uri: string) {
 /** Fichier ouvert dans un éditeur relié à `client`, quelle que soit l'écriture de son URI. */
 export function openedFile(client: LSPClient, uri: string) {
   return client.workspace.files.find(file => uriKey(file.uri) === uriKey(uri));
+}
+
+const CONTENT_MODIFIED = -32801;
+const MAX_ATTEMPTS = 20;
+
+/**
+ * Demande de lecture, refaite si le serveur l'abandonne parce que son analyse vient de changer :
+ * rust-analyzer répond ainsi tant qu'il charge le projet.
+ */
+export async function requestStable<T>(client: LSPClient, method: string, params: unknown): Promise<T> {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await client.request<unknown, T>(method, params);
+    } catch (err) {
+      if ((err as { code?: number } | null)?.code !== CONTENT_MODIFIED || attempt === MAX_ATTEMPTS) throw err;
+      await new Promise(resolve => window.setTimeout(resolve, 300));
+    }
+  }
 }
 
 // Serveurs connectés : leur clé (celle de `SERVERS`) et le dossier annoncé à leur démarrage.
@@ -189,12 +208,18 @@ async function connect(
     unsubscribe: handler => handlers.delete(handler),
   };
 
-  // lsp-client refuse toute requête venant du serveur. Celle-ci est nécessaire : elle porte
-  // le résultat des corrections lancées par une commande (TypeScript, Go…).
+  // lsp-client refuse toute requête venant du serveur. Deux sont nécessaires : `applyEdit` porte le
+  // résultat des corrections lancées par une commande (TypeScript, Go…), `inlayHint/refresh` annonce
+  // des types disponibles (rust-analyzer, une fois le projet indexé).
   function answerServer(message: string): boolean {
     // `\/` : certains serveurs échappent les barres obliques en JSON.
-    if (!client || !/workspace\\?\/applyEdit/.test(message)) return false;
+    if (!client || !/workspace\\?\/(applyEdit|inlayHint)/.test(message)) return false;
     const request = JSON.parse(message);
+    if (request.method === 'workspace/inlayHint/refresh') {
+      transport.send(JSON.stringify({ jsonrpc: '2.0', id: request.id, result: null }));
+      refreshInlayHints(client);
+      return true;
+    }
     if (request.method !== 'workspace/applyEdit') return false;
     void answerApplyEdit(client, request.params).then(result =>
       transport.send(JSON.stringify({ jsonrpc: '2.0', id: request.id, result })));
@@ -203,6 +228,7 @@ async function connect(
 
   client = new LSPClient({
     rootUri: fileUri(root),
+    initializationOptions: server === 'typescript' ? { preferences: typescriptHintPreferences } : undefined,
     extensions: [
       completionExtensions,
       diagnosticExtensions,
@@ -213,6 +239,7 @@ async function connect(
       { clientCapabilities: codeActionCapabilities },
       { clientCapabilities: renameCapabilities },
       { clientCapabilities: symbolCapabilities },
+      { clientCapabilities: inlayHintCapabilities },
       hoverTooltips(),
       keymap.of([...formatKeymap]),
       signatureHelp(),

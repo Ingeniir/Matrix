@@ -2,7 +2,7 @@ import { LSPPlugin, type LSPClient } from '@codemirror/lsp-client';
 import type { EditorView } from '@uiw/react-codemirror';
 
 import type { Position } from './editorDiagnostics';
-import { isLibraryPath, pathFromUri } from './languageServer';
+import { isLibraryPath, pathFromUri, requestStable } from './languageServer';
 
 type LspRange = { start: Position; end: Position };
 // Les deux formes du protocole : arbre, ou liste à plat des anciens serveurs.
@@ -43,8 +43,8 @@ export function symbolPlugin(view: EditorView): LSPPlugin | null {
 /** Symboles du fichier, dans l'ordre du texte, chacun suivi de ceux qu'il contient. */
 export async function fileSymbols(plugin: LSPPlugin): Promise<FileSymbol[]> {
   plugin.client.sync();
-  const symbols = await plugin.client.request<unknown, (DocumentSymbol | SymbolInformation)[] | null>(
-    'textDocument/documentSymbol', { textDocument: { uri: plugin.uri } },
+  const symbols = await requestStable<(DocumentSymbol | SymbolInformation)[] | null>(
+    plugin.client, 'textDocument/documentSymbol', { textDocument: { uri: plugin.uri } },
   );
   return flatten(symbols ?? []);
 }
@@ -61,7 +61,7 @@ const MAX_PROJECT_SYMBOLS = 100;
 /** Symboles du projet dont le nom ressemble à `query`, sans ceux des bibliothèques. */
 export async function projectSymbols(client: LSPClient, query: string, rust: boolean): Promise<ProjectSymbol[]> {
   client.sync();
-  const symbols = await client.request<unknown, SymbolInformation[] | null>('workspace/symbol', {
+  const symbols = await requestStable<SymbolInformation[] | null>(client, 'workspace/symbol', {
     // rust-analyzer ne cherche que les types, sauf si la recherche contient « # ».
     query: rust ? `${query}#` : query,
   });
