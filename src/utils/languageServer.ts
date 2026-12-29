@@ -11,6 +11,7 @@ import { diagnosticCapabilities, diagnosticExtensions, publishDiagnostics } from
 import { answerApplyEdit, codeActionCapabilities, codeActionExtensions } from './editorCodeActions';
 
 import { renameCapabilities, renameExtensions } from './editorRename';
+import { symbolCapabilities } from './editorSymbols';
 
 import {
   CUSTOM_LANGUAGE_SERVERS,
@@ -132,6 +133,7 @@ const clients = new Map<string, Promise<LSPClient>>();
 // Un fichier de bibliothèque garde le serveur du projet d'où l'on vient : sinon chaque
 // paquet (son propre package.json ou Cargo.toml) lancerait un serveur de plus.
 const LIBRARY = /[\\/](node_modules|site-packages|\.cargo|\.rustup|go[\\/]pkg[\\/]mod|go[\\/]src)[\\/]/i;
+export const isLibraryPath = (path: string) => LIBRARY.test(path);
 const libraryClients = new Map<string, LSPClient>();
 
 export function keepClientForLibrary(path: string, client: LSPClient) {
@@ -203,6 +205,7 @@ async function connect(
       { clientCapabilities: diagnosticCapabilities },
       { clientCapabilities: codeActionCapabilities },
       { clientCapabilities: renameCapabilities },
+      { clientCapabilities: symbolCapabilities },
       hoverTooltips(),
       keymap.of([...formatKeymap]),
       signatureHelp(),

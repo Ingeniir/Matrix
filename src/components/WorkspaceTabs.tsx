@@ -9,6 +9,7 @@ import NewPathFileModal from "./NewPathFileModal";
 import { Modal } from "../ui/Modal";
 import { FILE_DRAG_TYPE } from "../context/openFileContext";
 import { runCommand, useShortcutAction, type ShortcutId } from "../utils/shortcuts";
+import type { OpenLocation } from "../utils/editorNavigation";
 import type { TabCommand } from "../utils/settings";
 
 export type TerminalAgent = 'claude' | 'codex';
@@ -66,6 +67,8 @@ type WorkspaceTabsProps = {
   onNewFile: (parent: string, name: string, isDir?: boolean) => Promise<void>;
   /** Ouvre un fichier choisi dans la palette. */
   onOpenFile: (path: string) => void;
+  /** Va à un symbole choisi dans la palette. */
+  onOpenLocation: OpenLocation;
   /** Cherche dans l'onglet affiché ; false si rien ne correspond. */
   onFind: (query: string, backwards: boolean, incremental: boolean) => boolean;
   /** Fin de recherche (Échap) : le clavier revient à l'onglet affiché. */
@@ -135,7 +138,7 @@ function TabIcon({ tab }: { tab: WorkspaceTab }) {
 
 // Barre d'onglets façon VS Code : terminaux et fichiers ouverts, une croix pour
 // fermer, et « + » qui ouvre un menu (popover natif, ancré au bouton).
-export default function WorkspaceTabs({ tabs, activeKey, sideKey, onSelect, onClose, onAddTerminal, onAddAgent, commands, onRunCommand, onDropFile, onMoveTab, cwd, onNewFile, onOpenFile, onFind, onFindDone }: WorkspaceTabsProps) {
+export default function WorkspaceTabs({ tabs, activeKey, sideKey, onSelect, onClose, onAddTerminal, onAddAgent, commands, onRunCommand, onDropFile, onMoveTab, cwd, onNewFile, onOpenFile, onOpenLocation, onFind, onFindDone }: WorkspaceTabsProps) {
   // Position d'insertion affichée pendant un glisser-déposer, null sinon.
   const [dropIndex, setDropIndex] = useState<number | null>(null);
   const [newFileOpen, setNewFileOpen] = useState(false);
@@ -143,14 +146,18 @@ export default function WorkspaceTabs({ tabs, activeKey, sideKey, onSelect, onCl
 
   // Palette de commandes : retient le focus d'avant pour le rendre avant de lancer la commande
   // (« Effacer le terminal », « Aller à l'explorateur »… dépendent de lui).
-  const [paletteOpen, setPaletteOpen] = useState(false);
+  /** Début de la saisie (« @ » : symboles du fichier, « # » : du projet) ; null si fermée. */
+  const [palette, setPalette] = useState<string | null>(null);
   const focusBeforePalette = useRef<Element | null>(null);
-  useShortcutAction('commandPalette', () => {
-    focusBeforePalette.current = document.activeElement;
-    setPaletteOpen(true);
-  });
+  function openPalette(start: string) {
+    if (palette === null) focusBeforePalette.current = document.activeElement;
+    setPalette(start);
+  }
+  useShortcutAction('commandPalette', () => openPalette(''));
+  useShortcutAction('goToFileSymbol', () => openPalette('@'));
+  useShortcutAction('goToProjectSymbol', () => openPalette('#'));
   function closePalette(command?: ShortcutId) {
-    setPaletteOpen(false);
+    setPalette(null);
     const previous = focusBeforePalette.current;
     if (previous instanceof HTMLElement && previous.isConnected) previous.focus();
     if (command) requestAnimationFrame(() => runCommand(command));
@@ -503,7 +510,9 @@ export default function WorkspaceTabs({ tabs, activeKey, sideKey, onSelect, onCl
     </nav>
 
     {settingsOpen && <SettingsDialog onClose={() => setSettingsOpen(false)} />}
-    {paletteOpen && <CommandPalette root={cwd} onClose={closePalette} onOpenFile={onOpenFile} />}
+    {palette !== null && (
+      <CommandPalette key={palette} start={palette} root={cwd} onClose={closePalette} onOpenFile={onOpenFile} onOpenLocation={onOpenLocation} />
+    )}
     {switcher !== null && (
       <TabSwitcher
         tabs={tabs}

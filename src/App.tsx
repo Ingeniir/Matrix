@@ -675,6 +675,7 @@ export default function App() {
         onFind={(query, backwards, incremental) => finderOfActiveTab()?.find(query, backwards, incremental) ?? false}
         onFindDone={() => finderOfActiveTab()?.focus()}
         onOpenFile={openFile}
+        onOpenLocation={openResult}
         onNewFile={async (parent, name, isDir = false) => {
           // Dossiers parents manquants créés au passage.
           const path = joinPath(parent, name);

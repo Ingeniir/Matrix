@@ -76,12 +76,14 @@ src-tauri/tests/powershell_pty.rs   test d'intégration PTY (Windows)
 src/
   App.tsx                         Orchestration : onglets (terminaux divisés en volets, fichiers), cwd du volet actif du dernier terminal affiché, confirmation à la fermeture d'un fichier modifié
   components/WorkspaceTabs.tsx    Barre d'onglets façon VS Code (terminaux + fichiers ouverts, ×, « + » avec menu popover natif)
-  components/CommandPalette.tsx   Palette (Ctrl+P) : recherche floue (utils/fuzzy.ts) des fichiers depuis la racine du dépôt (list_project_files), commandes après « > » (runCommand)
+  components/CommandPalette.tsx   Palette (Ctrl+P) : recherche floue (utils/fuzzy.ts) des fichiers depuis la racine du dépôt (list_project_files), commandes après « > » (runCommand), symboles du fichier après « @ » (Ctrl+Shift+O) et du projet après « # » (Ctrl+Shift+S)
+  components/OutlinePanel.tsx     Plan du fichier affiché (onglet « Plan » de la barre latérale), symbole du curseur suivi
   components/ResultsPanel.tsx     Panneau sous les onglets : recherche dans les fichiers (Ctrl+Shift+P), références (Shift+F12) ; ouvert par `showResults` (utils/resultsPanel.ts), lignes groupées par fichier (LocationList.tsx)
   components/SettingsDialog.tsx   Grand modal des paramètres (bouton ⚙ de la barre de titre), vide pour l'instant
   components/WorkspaceEditModal.tsx  Confirmation listant les fichiers modifiés par un renommage ou une correction
   utils/store.ts                  Petit état partagé hors de React (`createStore`) ; utils/activeEditor.ts : éditeur affiché
   utils/workspaceEdit.ts          Modifications d'un serveur de langage : fichiers ouverts dans l'éditeur, fermés sur le disque (tout ou rien)
+  utils/editorSymbols.ts          Symboles d'un fichier et du projet (serveur de langage) ; badges dans utils/symbolKinds.ts
   utils/editorReferences.ts       Références du symbole dans tout le projet (Shift+F12), fichiers fermés compris
   utils/editorRename.ts           Renommage du symbole dans tout le projet (F2)
   utils/gitDecorations.ts         Badges Git (A/U/M/D…) partagés, état Git de chaque fichier et dossier de l'arbre

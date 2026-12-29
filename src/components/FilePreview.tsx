@@ -39,7 +39,8 @@ import { countDiagnostics, diagnosticsChanged } from '../utils/editorDiagnostics
 import type { Position } from '../utils/editorDiagnostics';
 import { definitionNavigation, revealPosition, type OpenLocation } from '../utils/editorNavigation';
 import { showCodeActions } from '../utils/editorCodeActions';
-import { clearActiveEditor, setActiveEditor } from '../utils/activeEditor';
+import { SYMBOL_BADGES } from '../utils/symbolKinds';
+import { clearActiveEditor, noteEditorActivity, setActiveEditor } from '../utils/activeEditor';
 import { gitGutter, refreshGitGutter } from '../utils/editorGitGutter';
 
 import { findReferences } from '../utils/editorReferences';
@@ -78,28 +79,6 @@ function fontTheme(size: number) {
     '&.cm-focused': { outline: 'none' },
   });
 }
-
-// Genre de suggestion (classe `cm-completionIcon-<type>` posée par le client LSP)
-// → lettre et couleur du badge, façon VS Code.
-const COMPLETION_KINDS: Record<string, [letter: string, color: string]> = {
-  function: ['f', '#c586c0'],
-  method: ['m', '#c586c0'],
-  class: ['C', '#ee9d28'],
-  enum: ['E', '#ee9d28'],
-  interface: ['I', '#4fc1ff'],
-  type: ['T', '#4ec9b0'],
-  variable: ['v', '#75beff'],
-  constant: ['c', '#4fc1ff'],
-  property: ['p', '#9cdcfe'],
-  namespace: ['{}', '#dcdcaa'],
-  keyword: ['k', '#94a3b8'],
-  text: ['abc', '#94a3b8'],
-  snippet: ['<>', '#a3e635'],
-  color: ['#', '#f472b6'],
-  file: ['F', '#94a3b8'],
-  folder: ['D', '#94a3b8'],
-  event: ['e', '#fbbf24'],
-};
 
 // Liste de suggestions, survols et diagnostics : palette sombre de l'app, police de l'éditeur.
 const tooltipTheme = EditorView.theme({
@@ -146,7 +125,7 @@ const tooltipTheme = EditorView.theme({
   },
   // Genre inconnu (snippet, fichier…) : badge neutre plutôt qu'un vide.
   '.cm-completionIcon:not([class*="cm-completionIcon-"])::after': { content: '"·"', color: '#64748b' },
-  ...Object.fromEntries(Object.entries(COMPLETION_KINDS).map(([kind, [letter, color]]) => [
+  ...Object.fromEntries(Object.entries(SYMBOL_BADGES).map(([kind, [letter, color]]) => [
     `.cm-completionIcon-${kind}`,
     { color, backgroundColor: `${color}22`, '&::after': { content: `"${letter}"` } },
   ])),
@@ -753,6 +732,7 @@ export default function FilePreview({ path, active, focused, side, onToggleSide,
             }}
             onUpdate={update => {
               if (update.docChanged || diagnosticsChanged(update)) setProblems(countDiagnostics(update.state));
+              if (update.docChanged || update.selectionSet || update.transactions.some(tr => tr.reconfigured)) noteEditorActivity(update.view);
               if (!update.selectionSet && !update.docChanged) return;
               const head = update.state.selection.main.head;
               const line = update.state.doc.lineAt(head);

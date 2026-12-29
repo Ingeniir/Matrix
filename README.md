@@ -31,6 +31,11 @@ Tauri 2 (Rust) et React.
   signatures. Serveurs personnalisés ajoutables dans les paramètres.
 - Formatage via Prettier, rustfmt, Ruff, Black, gofmt, clang-format ou une commande personnalisée.
 
+### Plan et symboles
+- L'onglet **Plan** de la barre latérale liste les fonctions et classes du fichier affiché.
+- `Ctrl+Shift+O` va à un symbole du fichier, `Ctrl+Shift+S` à un symbole du projet (« @ » et « # »
+  dans la palette). Un serveur de langage est nécessaire.
+
 ### Deux onglets côte à côte
 - `Ctrl+Alt+D` ou le bouton du pied de l'éditeur garde l'onglet affiché à droite ; les autres
   (fichiers, terminaux) s'ouvrent à gauche. Même raccourci pour revenir à un seul.
@@ -87,6 +92,8 @@ cd src-tauri && cargo clippy              # lint Rust
 |---|---|---|
 | Général | Ouvrir la palette de commandes | `Ctrl+P` |
 | Général | Rechercher dans les fichiers | `Ctrl+Shift+P` |
+| Général | Aller à un symbole du fichier | `Ctrl+Shift+O` |
+| Général | Aller à un symbole du projet | `Ctrl+Shift+S` |
 | Général | Ouvrir les paramètres | `Ctrl+,` |
 | Général | Afficher / masquer le panneau Git | `Ctrl+G` |
 | Onglets | Nouvel onglet de terminal | `Ctrl+T` |
