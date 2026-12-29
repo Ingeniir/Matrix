@@ -30,6 +30,10 @@ Tauri 2 (Rust) et React.
   signatures. Serveurs personnalisés ajoutables dans les paramètres.
 - Formatage via Prettier, rustfmt, Ruff, Black, gofmt, clang-format ou une commande personnalisée.
 
+### Recherche dans les fichiers
+- `Ctrl+Shift+P` : cherche un texte dans tout le projet (casse, mot entier, expression régulière),
+  sans les fichiers ignorés par Git.
+
 ### Palette de commandes
 - `Ctrl+P` : recherche floue des fichiers du projet, depuis la racine du dépôt Git
   (`cmdpal` trouve `CommandPalette.tsx`).
@@ -77,6 +81,7 @@ cd src-tauri && cargo clippy              # lint Rust
 | Section | Action | Raccourci |
 |---|---|---|
 | Général | Ouvrir la palette de commandes | `Ctrl+P` |
+| Général | Rechercher dans les fichiers | `Ctrl+Shift+P` |
 | Général | Ouvrir les paramètres | `Ctrl+,` |
 | Général | Afficher / masquer le panneau Git | `Ctrl+G` |
 | Onglets | Nouvel onglet de terminal | `Ctrl+T` |
@@ -105,6 +110,7 @@ cd src-tauri && cargo clippy              # lint Rust
 src-tauri/src/          Backend Rust : seule autorité sur le disque et les processus
   lib.rs                Commandes Tauri, garde-fou des chemins (resolve_local_path)
   terminal.rs           Sessions PTY (une par volet), suivi du dossier courant
+  content_search.rs     Recherche dans le contenu des fichiers
   explorer.rs           Listage, recherche et liste des fichiers du projet
   editor.rs             Lecture / écriture atomique des fichiers texte
   git.rs                État Git, indexation, commit

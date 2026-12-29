@@ -22,7 +22,7 @@ Cible actuelle : **Windows uniquement** (PowerShell, chemins `C:\…`).
 | Couche | Outils |
 |---|---|
 | Shell desktop | Tauri 2, `tauri-plugin-opener`, `tauri-plugin-autostart`, `tauri-plugin-updater` et `tauri-plugin-dialog` (pilotés côté Rust, sans permission webview) |
-| Backend | Rust édition 2024, `portable-pty`, `serde`, `tempfile`, `git2`, `notify` (surveillance du dépôt : rien au repos, contrairement à un sondage) |
+| Backend | Rust édition 2024, `portable-pty`, `serde`, `tempfile`, `git2`, `regex` (recherche dans le contenu), `notify` (surveillance du dépôt : rien au repos, contrairement à un sondage) |
 | Frontend | React 19, TypeScript 6, Vite 8 (port fixe 1420) |
 | Style | Tailwind CSS v4 via `@tailwindcss/vite` (pas de `tailwind.config`, juste `@import "tailwindcss"` dans `App.css`) |
 | Terminal | `@xterm/xterm` + `@xterm/addon-fit` |
@@ -63,6 +63,7 @@ src-tauri/src/
   terminal.rs   Sessions PTY PowerShell par id (une par onglet) : start/write/resize/close_terminal, toutes fermées à la destruction de la fenêtre
   formatter.rs  Formateurs en ligne de commande (liste fermée, stdin → stdout, cherchés dans le PATH)
   lsp.rs        Serveurs de langage de l'utilisateur (liste fermée, cherchés dans le PATH), racine du projet, cadrage Content-Length
+  content_search.rs  Recherche de texte dans le projet (sans les fichiers ignorés par Git, 8 fils, 2 000 résultats max, positions UTF-16)
   explorer.rs   list_directory : dossiers d'abord, puis tri par nom
   watcher.rs    Surveille le dépôt du cwd (ou le cwd seul hors dépôt), ignore les fichiers ignorés par Git et .git hors index/HEAD/refs, un signal par rafale → `revision` + 1
   scoped.rs     Terminal express (Ctrl+M) : commande PowerShell ponctuelle (-NoProfile) lancée dans le projet du fichier, `cd` bornés au dépôt
@@ -76,8 +77,10 @@ src/
   App.tsx                         Orchestration : onglets (terminaux divisés en volets, fichiers), cwd du volet actif du dernier terminal affiché, confirmation à la fermeture d'un fichier modifié
   components/WorkspaceTabs.tsx    Barre d'onglets façon VS Code (terminaux + fichiers ouverts, ×, « + » avec menu popover natif)
   components/CommandPalette.tsx   Palette (Ctrl+P) : recherche floue (utils/fuzzy.ts) des fichiers depuis la racine du dépôt (list_project_files), commandes après « > » (runCommand)
+  components/ResultsPanel.tsx     Panneau sous les onglets (recherche dans les fichiers, Ctrl+Shift+P) ; ouvert par `showResults` (utils/resultsPanel.ts), lignes groupées par fichier (LocationList.tsx)
   components/SettingsDialog.tsx   Grand modal des paramètres (bouton ⚙ de la barre de titre), vide pour l'instant
   components/WorkspaceEditModal.tsx  Confirmation listant les fichiers modifiés par un renommage ou une correction
+  utils/store.ts                  Petit état partagé hors de React (`createStore`) ; utils/activeEditor.ts : éditeur affiché
   utils/workspaceEdit.ts          Modifications d'un serveur de langage : fichiers ouverts dans l'éditeur, fermés sur le disque (tout ou rien)
   utils/editorRename.ts           Renommage du symbole dans tout le projet (F2)
   utils/gitDecorations.ts         Badges Git (A/U/M/D…) partagés, état Git de chaque fichier et dossier de l'arbre
@@ -150,6 +153,7 @@ src/
 | `get_git_commit_diff` | `path, id, file` | `FileDiff` (différences de `file` dans ce commit) |
 | `get_git_line_changes` | `path, text` | `{ kind, line, count, old }[]` (lignes de `text`, contenu de l'éditeur, qui diffèrent de l'index ; vide hors dépôt ou si non suivi ; async) |
 | `list_project_files` | `path` | `{ root, files, truncated }` (racine du dépôt Git sinon `path`, chemins relatifs, 20 000 max ; async) |
+| `search_project_text` | `path, query, options: { caseSensitive, wholeWord, regex }` | `{ root, files: { path, matches: { line, character, text, from, to }[] }[], truncated }` (contenu des fichiers non ignorés par Git ; une nouvelle recherche arrête la précédente ; async) |
 | `scoped_context` | `filePath` | `{ root, startDir }` (limite du projet : dépôt Git, sinon dossier à marqueur ; départ : projet le plus proche) |
 | `scoped_run` | `runId, filePath, cwd, command` | `()` (sortie par événements `scoped://output` `{ runId, stream, line }` puis `scoped://exit` `{ runId, code, cwd, cancelled }`) |
 | `scoped_cancel` | `runId` | `()` (tue l'arbre de processus) |

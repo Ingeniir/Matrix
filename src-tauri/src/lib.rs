@@ -1,3 +1,4 @@
+mod content_search;
 mod editor;
 mod explorer;
 mod formatter;
@@ -92,6 +93,7 @@ pub fn run() {
             delete_project_entry,
             search_project_entries,
             list_project_files,
+            search_project_text,
             scoped::scoped_context,
             scoped::scoped_run,
             scoped::scoped_cancel,
@@ -533,6 +535,42 @@ async fn list_project_files(path: String) -> Result<ProjectFiles, String> {
         let root = git::work_root(std::path::Path::new(&path)).unwrap_or(path);
         let list = explorer::list_files(std::path::Path::new(&root));
         ProjectFiles { root, list }
+    })
+    .await
+    .map_err(|err| err.to_string())
+}
+
+#[derive(serde::Serialize)]
+struct ProjectMatches {
+    /// Racine du dépôt Git contenant `path`, sinon `path` lui-même.
+    root: String,
+    #[serde(flatten)]
+    outcome: content_search::Outcome,
+}
+
+/// Texte cherché dans les fichiers du projet de `path`, sans ceux que Git ignore.
+/// Une seule recherche à la fois : la suivante (frappe en cours) arrête la précédente.
+#[tauri::command]
+async fn search_project_text(
+    path: String,
+    query: String,
+    options: content_search::Options,
+) -> Result<ProjectMatches, String> {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static LATEST: AtomicU64 = AtomicU64::new(0);
+
+    resolve_local_path(path.clone())?;
+    let pattern = content_search::pattern(&query, &options)?;
+    let request = LATEST.fetch_add(1, Ordering::Relaxed) + 1;
+    tauri::async_runtime::spawn_blocking(move || {
+        let root = git::work_root(std::path::Path::new(&path)).unwrap_or(path);
+        let directory = std::path::Path::new(&root);
+        let list = git::list_unignored_files(directory);
+        let mut outcome = content_search::search(directory, &list.files, &pattern, &|| {
+            LATEST.load(Ordering::Relaxed) != request
+        });
+        outcome.truncated |= list.truncated;
+        ProjectMatches { root, outcome }
     })
     .await
     .map_err(|err| err.to_string())

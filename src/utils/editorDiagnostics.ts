@@ -69,6 +69,11 @@ export function offsetOf(doc: Text, { line, character }: Position) {
     return Math.min(target.from + character, target.to);
 }
 
+export function positionOf(doc: Text, offset: number): Position {
+    const line = doc.lineAt(offset);
+    return { line: line.number - 1, character: offset - line.from };
+}
+
 function uriFileName(uri: string) {
     const name = uri.split('/').pop() ?? uri;
     try {

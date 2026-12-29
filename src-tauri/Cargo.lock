@@ -2242,6 +2242,7 @@ dependencies = [
  "git2",
  "notify",
  "portable-pty",
+ "regex",
  "serde",
  "serde_json",
  "tauri",

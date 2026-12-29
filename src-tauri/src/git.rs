@@ -40,6 +40,15 @@ pub(crate) fn work_root(path: &Path) -> Option<String> {
     Some(root.trim_end_matches('\\').to_string())
 }
 
+/// Fichiers du projet `root` sans ceux que Git ignore (tous, hors dépôt).
+pub(crate) fn list_unignored_files(root: &Path) -> crate::explorer::FileList {
+    let repo = Repository::open(root).ok();
+    crate::explorer::list_files_except(root, |relative| {
+        repo.as_ref()
+            .is_some_and(|repo| repo.is_path_ignored(relative).unwrap_or(false))
+    })
+}
+
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct GitBranch {
@@ -905,6 +914,23 @@ fn check_paths(paths: &[String]) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn lists_project_files_without_ignored_ones() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::create_dir(dir.path().join("dist")).unwrap();
+        for name in ["a.ts", "secret.log", r"dist\b.js"] {
+            std::fs::write(dir.path().join(name), "").unwrap();
+        }
+        // Hors dépôt, .gitignore n'a pas d'effet.
+        std::fs::write(dir.path().join(".gitignore"), "dist/\n*.log\n").unwrap();
+        assert_eq!(list_unignored_files(dir.path()).files.len(), 4);
+
+        Repository::init(dir.path()).unwrap();
+        let mut files = list_unignored_files(dir.path()).files;
+        files.sort();
+        assert_eq!(files, [".gitignore", "a.ts"]);
+    }
 
     #[test]
     fn finds_unborn_branch_from_a_subfolder() {

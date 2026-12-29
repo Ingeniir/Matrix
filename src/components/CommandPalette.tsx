@@ -6,9 +6,8 @@ import { Modal } from '../ui/Modal';
 import { fuzzyScore } from '../utils/fuzzy';
 import { SHORTCUTS, SHORTCUT_CATEGORIES, useShortcutMap, type ShortcutId } from '../utils/shortcuts';
 
-// Hors palette : actions propres au texte de l'éditeur (raccourcis CodeMirror), commande sans
-// action pour l'instant, et la palette elle-même.
-const EXCLUDED = new Set<ShortcutId>(['commandPalette', 'findInFiles', 'undo', 'redo', 'saveFile', 'triggerCompletion', 'codeActions', 'renameSymbol']);
+// Hors palette : actions propres au texte de l'éditeur (raccourcis CodeMirror), et la palette elle-même.
+const EXCLUDED = new Set<ShortcutId>(['commandPalette', 'undo', 'redo', 'saveFile', 'triggerCompletion', 'codeActions', 'renameSymbol']);
 
 // Les touches du modal des tâches n'ont de sens que dans le modal.
 const COMMANDS = SHORTCUTS.filter(command => !EXCLUDED.has(command.id) && command.category !== 'tasks').map(command => ({

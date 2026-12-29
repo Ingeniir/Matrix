@@ -39,6 +39,7 @@ import { countDiagnostics, diagnosticsChanged } from '../utils/editorDiagnostics
 import type { Position } from '../utils/editorDiagnostics';
 import { definitionNavigation, revealPosition, type OpenLocation } from '../utils/editorNavigation';
 import { showCodeActions } from '../utils/editorCodeActions';
+import { clearActiveEditor, setActiveEditor } from '../utils/activeEditor';
 import { gitGutter, refreshGitGutter } from '../utils/editorGitGutter';
 
 import { renameSymbol } from '../utils/editorRename';
@@ -421,6 +422,13 @@ export default function FilePreview({ path, active, revision, onDirtyChange, onC
     revealPosition(editor, reveal);
     onRevealed();
   }, [editor, reveal, onRevealed]);
+
+  // Onglet affiché : la recherche, le retour en arrière… s'adressent à cet éditeur.
+  useEffect(() => {
+    if (!editor || !active) return;
+    setActiveEditor({ path, view: editor });
+    return () => clearActiveEditor(editor);
+  }, [editor, active, path]);
 
   // Via une ref : l'extension reste stable, et la réponse du serveur voit les onglets à jour.
   const openLocationRef = useRef(onOpenLocation);

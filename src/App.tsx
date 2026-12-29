@@ -6,6 +6,7 @@ import BottomBar from './components/BottomBar';
 import { joinPath } from './components/ExplorerSidebar';
 import ExplorerTabs from './components/ExplorerTabs';
 import FilePreview from './components/FilePreview';
+import ResultsPanel from './components/ResultsPanel';
 import ScopedCommandModal from './components/ScopedCommandModal';
 import TaskModal from './components/TaskModal';
 import TerminalView from './components/TerminalView';
@@ -21,7 +22,8 @@ import { useActiveTheme, useApplyTheme } from './utils/theme';
 import { ZOOM_STEP, applyZoom, readZoom } from './utils/zoom';
 
 import type { Position } from './utils/editorDiagnostics';
-import { popOrigin } from './utils/editorNavigation';
+import { popOrigin, pushOrigin } from './utils/editorNavigation';
+import { toggleResults, type ResultsTab } from './utils/resultsPanel';
 
 import WorkspaceEditModal from './components/WorkspaceEditModal';
 
@@ -346,6 +348,20 @@ export default function App() {
     selectTab(key);
   }
 
+  // Résultat de recherche, référence, problème… : en aperçu, chaque choix remplace le précédent.
+  // Ctrl+F12 revient à l'endroit où était le curseur.
+  function openResult(path: string, position: Position) {
+    pushOrigin();
+    const existing = findEditor(path);
+    const key = existing?.key ?? nextKey.current++;
+    if (existing) selectTab(key);
+    else showPreview({ kind: 'editor', key, path, dirty: false, preview: true });
+    setReveal({ key, position });
+  }
+  // Refermé par son raccourci, le panneau rend le clavier à l'onglet affiché.
+  const toggleResultsTab = (tab: ResultsTab) => { if (!toggleResults(tab)) finderOfActiveTab()?.focus(); };
+  useShortcutAction('findInFiles', () => toggleResultsTab('search'));
+
   // Un saut par appui ; le fichier d'origine est rouvert s'il a été fermé.
   useShortcutAction('goBack', event => {
     if (event?.repeat) return;
@@ -660,6 +676,7 @@ export default function App() {
               </p>
             )}
           </div>
+          <ResultsPanel cwd={cwd} onOpen={openResult} onClosed={() => finderOfActiveTab()?.focus()} />
         </div>
       </div>
 

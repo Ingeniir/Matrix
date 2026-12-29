@@ -2,7 +2,8 @@ import { LSPPlugin } from '@codemirror/lsp-client';
 import { EditorView, Prec, keymap, type Extension } from '@uiw/react-codemirror';
 
 import { notify } from '../ui/Toaster';
-import { offsetOf, type Position } from './editorDiagnostics';
+import { getActiveEditor } from './activeEditor';
+import { offsetOf, positionOf, type Position } from './editorDiagnostics';
 import { keepClientForLibrary, pathFromUri } from './languageServer';
 
 export type OpenLocation = (path: string, position: Position) => void;
@@ -18,6 +19,14 @@ const origins: { path: string; position: Position }[] = [];
 
 /** Retire et renvoie l'endroit d'où l'on vient ; undefined s'il n'y en a plus. */
 export const popOrigin = () => origins.pop();
+
+/** Retient l'endroit du curseur dans l'éditeur affiché, avant d'en partir ; rien sur un terminal. */
+export function pushOrigin() {
+  const editor = getActiveEditor();
+  if (!editor) return;
+  const { state } = editor.view;
+  origins.push({ path: editor.path, position: positionOf(state.doc, state.selection.main.head) });
+}
 
 /** Place le curseur à `position`, au centre de l'éditeur, et lui donne le clavier. */
 export function revealPosition(view: EditorView, position: Position) {
