@@ -1,7 +1,7 @@
 import { createStore } from './store';
 
 /** Onglets du panneau sous l'éditeur. */
-export type ResultsTab = 'search';
+export type ResultsTab = 'search' | 'references';
 
 /** `request` change à chaque demande d'affichage : le panneau reprend alors le clavier. */
 const panel = createStore<{ open: boolean; tab: ResultsTab; request: number }>({

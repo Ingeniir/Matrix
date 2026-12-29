@@ -14,6 +14,7 @@ import {
     type ViewUpdate,
 } from '@uiw/react-codemirror';
 import { fixAction } from './editorCodeActions';
+import { openedFile } from './languageServer';
 
 export type Position = { line: number; character: number };
 type LspRange = { start: Position; end: Position };
@@ -85,7 +86,7 @@ function uriFileName(uri: string) {
 
 /** Remplace le traitement de lsp-client, qui perde source, code, tags et emplacements lié. */
 export function publishDiagnostics(client: LSPClient, params: PublishParams): boolean {
-    const file = client.workspace.getFile(params.uri);
+    const file = openedFile(client, params.uri);
     if (!file || (params.version != null && params.version !== file.version)) return false;
     const view = file.getView();
     const plugin = view && LSPPlugin.get(view);

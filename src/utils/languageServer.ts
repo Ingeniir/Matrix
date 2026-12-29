@@ -2,7 +2,7 @@ import { Channel, invoke } from '@tauri-apps/api/core';
 import { LanguageDescription, getIndentUnit, indentUnit } from '@codemirror/language';
 import { languages } from '@codemirror/language-data';
 import {
-  LSPClient, LSPPlugin, findReferencesKeymap, formatKeymap, hoverTooltips, serverDiagnostics, signatureHelp, type Transport,
+  LSPClient, LSPPlugin, formatKeymap, hoverTooltips, serverDiagnostics, signatureHelp, type Transport,
 } from '@codemirror/lsp-client';
 import { keymap, type EditorView, type Extension } from '@uiw/react-codemirror';
 
@@ -72,6 +72,32 @@ export function pathFromUri(uri: string): string | null {
   } catch {
     return null;
   }
+}
+
+// `file:///c%3A/…` et `file:///C:/…` désignent le même fichier (rust-analyzer répond sous la seconde forme).
+export function uriKey(uri: string) {
+  try {
+    return decodeURIComponent(uri).toLowerCase();
+  } catch {
+    return uri.toLowerCase();
+  }
+}
+
+/** Fichier ouvert dans un éditeur relié à `client`, quelle que soit l'écriture de son URI. */
+export function openedFile(client: LSPClient, uri: string) {
+  return client.workspace.files.find(file => uriKey(file.uri) === uriKey(uri));
+}
+
+// Dossier du projet de chaque serveur, celui annoncé à son démarrage.
+const roots = new WeakMap<LSPClient, string>();
+export const clientRoot = (client: LSPClient) => roots.get(client) ?? null;
+
+// lsp-client n'annonce que `rootUri`, que Pyright ignore : sans dossier, il ne voit que les fichiers ouverts.
+function withWorkspaceFolder(message: string, root: string) {
+  if (!message.includes('"method":"initialize"')) return message;
+  const request = JSON.parse(message);
+  request.params.workspaceFolders = [{ uri: fileUri(root), name: root.split(/[\\/]/).filter(Boolean).pop() ?? root }];
+  return JSON.stringify(request);
 }
 
 // Le Markdown des survols devient du HTML : on ne garde que des balises de mise en
@@ -147,7 +173,7 @@ async function connect(
   const transport: Transport = {
     send(message) {
       pending = pending
-        .then(() => invoke<void>('write_language_server', { id, message }))
+        .then(() => invoke<void>('write_language_server', { id, message: withWorkspaceFolder(message, root) }))
         .catch(() => { });
     },
     subscribe: handler => handlers.add(handler),
@@ -178,7 +204,7 @@ async function connect(
       { clientCapabilities: codeActionCapabilities },
       { clientCapabilities: renameCapabilities },
       hoverTooltips(),
-      keymap.of([...formatKeymap, ...findReferencesKeymap]),
+      keymap.of([...formatKeymap]),
       signatureHelp(),
       serverDiagnostics(),
     ],
@@ -187,7 +213,9 @@ async function connect(
     sanitizeHTML,
     // rust-analyzer ou pyright indexent au démarrage : 3 s par défaut ne suffit pas.
     timeout: 10_000,
-  }).connect(transport);
+  });
+  roots.set(client, root);
+  client.connect(transport);
 
   try {
     await client.initializing;

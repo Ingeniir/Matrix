@@ -4,7 +4,7 @@ import { LSPPlugin, type LSPClient } from '@codemirror/lsp-client';
 
 // Type seulement : editorDiagnostics dépend indirectement de ce fichier.
 import type { Position } from './editorDiagnostics';
-import { pathFromUri } from './languageServer';
+import { openedFile, pathFromUri, uriKey } from './languageServer';
 
 export type TextEdit = { range: { start: Position; end: Position }; newText: string };
 export type WorkspaceEdit = {
@@ -58,15 +58,6 @@ function askConfirmation(title: string, button: string, files: EditedFile[]): Pr
 }
 
 /* Application */
-
-// `file:///c%3A/…` et `file:///C:/…` désignent le même fichier.
-function uriKey(uri: string) {
-  try {
-    return decodeURIComponent(uri).toLowerCase();
-  } catch {
-    return uri.toLowerCase();
-  }
-}
 
 const fileName = (path: string) => path.split(/[\\/]/).pop() ?? path;
 
@@ -143,10 +134,10 @@ export async function applyWorkspaceEdit(
   // d'abord, sans attente : leurs positions correspondent au texte de cet instant.
   const files: EditedFile[] = [];
   const toRead: { uri: string; path: string; edits: TextEdit[] }[] = [];
-  const opened = [...byFile].flatMap(([key, { uri, edits }]) => {
+  const opened = [...byFile.values()].flatMap(({ uri, edits }) => {
     const path = pathFromUri(uri);
     if (!path) throw new Error("un des fichiers à modifier n'est pas local.");
-    const view = client.workspace.files.find(file => uriKey(file.uri) === key)?.getView();
+    const view = openedFile(client, uri)?.getView();
     const plugin = view && LSPPlugin.get(view);
     files.push({ path, count: edits.length, open: !!plugin });
     if (!view || !plugin) {

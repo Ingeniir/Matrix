@@ -42,6 +42,7 @@ import { showCodeActions } from '../utils/editorCodeActions';
 import { clearActiveEditor, setActiveEditor } from '../utils/activeEditor';
 import { gitGutter, refreshGitGutter } from '../utils/editorGitGutter';
 
+import { findReferences } from '../utils/editorReferences';
 import { renameSymbol } from '../utils/editorRename';
 
 import { LSPPlugin } from '@codemirror/lsp-client';
@@ -473,9 +474,10 @@ export default function FilePreview({ path, active, revision, onDirtyChange, onC
   const [completionKey] = useShortcut('triggerCompletion');
   const [codeActionsKey] = useShortcut('codeActions');
   const [renameKey] = useShortcut('renameSymbol');
+  const [referencesKey] = useShortcut('findReferences');
   const shortcuts = useMemo(
-    () => editorShortcuts([[undoKey, undo], [redoKey, redo], [completionKey, startCompletion], [codeActionsKey, showCodeActions], [renameKey, renameSymbol]]),
-    [undoKey, redoKey, completionKey, codeActionsKey, renameKey],
+    () => editorShortcuts([[undoKey, undo], [redoKey, redo], [completionKey, startCompletion], [codeActionsKey, showCodeActions], [renameKey, renameSymbol], [referencesKey, findReferences]]),
+    [undoKey, redoKey, completionKey, codeActionsKey, renameKey, referencesKey],
   );
   // Référence stable : un nouveau tableau à chaque rendu reconfigurerait l'éditeur à chaque frappe.
   const extensions = useMemo(

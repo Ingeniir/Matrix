@@ -50,6 +50,7 @@ export const SHORTCUTS = [
   // Pas Ctrl+. : en AZERTY, le point demande Shift et donnerait Ctrl+Shift+. (fichiers cachés).
   { id: 'codeActions', category: 'editor', label: 'Proposer des corrections', fallback: 'Alt+Enter' },
   { id: 'renameSymbol', category: 'editor', label: 'Renommer le symbole dans le projet', fallback: 'F2' },
+  { id: 'findReferences', category: 'editor', label: 'Trouver les références dans le projet', fallback: 'Shift+F12' },
   // Pas Alt+← (VS Code) : pris par « Volet de gauche ».
   { id: 'goBack', category: 'editor', label: "Revenir à l'endroit d'avant « aller à la définition »", fallback: 'Ctrl+F12' },
   // Ctrl+Shift+P est pris par « Rechercher dans les fichiers ».
