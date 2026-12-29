@@ -192,6 +192,7 @@ erreurs `Result<T, String>` avec un **message en français lisible par l'utilisa
 - **Entrées du terminal** : chaînées dans une promesse (`pending`) pour préserver l'ordre.
 - **Chaque `TerminalView` reste monté** (caché si inactif) : changer d'onglet ou ouvrir un fichier ne recrée ni xterm
   ni PowerShell. Démontage = `close_terminal`. Un onglet caché mesure 0 px : ne jamais `fit()` à cette taille.
+- **Côte à côte** (Ctrl+Alt+D) : `sideKey` reste dans la colonne de droite, les autres onglets s'affichent à gauche (`mainKey`), `activeKey` a le clavier. Simple placement CSS (`columnClass`) : rien n'est remonté.
 - **Sauvegarde** : le frontend envoie le contenu `expected` lu à l'ouverture ; Rust écrit dans un fichier
   temporaire du même dossier, revérifie le disque (**détection de conflit**), puis `persist` (atomique).
   Les **fins de ligne d'origine** sont conservées (`textForDisk`) ; un fichier aux fins mixtes est refusé.

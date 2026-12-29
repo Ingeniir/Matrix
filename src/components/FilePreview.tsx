@@ -323,6 +323,12 @@ type FilePreviewProps = {
   path: string;
   /** Onglet affiché : c'est là qu'on vérifie le disque. */
   active: boolean;
+  /** Onglet affiché qui a le clavier : un seul, même quand deux sont côte à côte. */
+  focused: boolean;
+  /** Onglet gardé à droite. */
+  side: boolean;
+  /** Garde l'onglet à droite à côté d'un autre, ou revient à un seul onglet affiché. */
+  onToggleSide: () => void;
   /** Change à chaque prompt du terminal ou actualisation : relire le disque. */
   revision: number;
   onDirtyChange: (path: string, dirty: boolean) => void;
@@ -337,7 +343,7 @@ type FilePreviewProps = {
   onOpenLocation: OpenLocation;
 }
 
-export default function FilePreview({ path, active, revision, onDirtyChange, onClose, registerFinder, reveal, onRevealed, onOpenLocation }: FilePreviewProps) {
+export default function FilePreview({ path, active, focused, side, onToggleSide, revision, onDirtyChange, onClose, registerFinder, reveal, onRevealed, onOpenLocation }: FilePreviewProps) {
   const [preview, setPreview] = useState<Preview>({ status: 'loading' });
   const [draft, setDraft] = useState<string | null>(null);
   const [saving, setSaving] = useState<boolean>(false);
@@ -424,12 +430,12 @@ export default function FilePreview({ path, active, revision, onDirtyChange, onC
     onRevealed();
   }, [editor, reveal, onRevealed]);
 
-  // Onglet affiché : la recherche, le retour en arrière… s'adressent à cet éditeur.
+  // Onglet qui a le clavier : la recherche, le retour en arrière… s'adressent à cet éditeur.
   useEffect(() => {
-    if (!editor || !active) return;
+    if (!editor || !focused) return;
     setActiveEditor({ path, view: editor });
     return () => clearActiveEditor(editor);
-  }, [editor, active, path]);
+  }, [editor, focused, path]);
 
   // Via une ref : l'extension reste stable, et la réponse du serveur voit les onglets à jour.
   const openLocationRef = useRef(onOpenLocation);
@@ -474,6 +480,7 @@ export default function FilePreview({ path, active, revision, onDirtyChange, onC
   const [completionKey] = useShortcut('triggerCompletion');
   const [codeActionsKey] = useShortcut('codeActions');
   const [renameKey] = useShortcut('renameSymbol');
+  const [sideKey] = useShortcut('toggleSideBySide');
   const [referencesKey] = useShortcut('findReferences');
   const shortcuts = useMemo(
     () => editorShortcuts([[undoKey, undo], [redoKey, redo], [completionKey, startCompletion], [codeActionsKey, showCodeActions], [renameKey, renameSymbol], [referencesKey, findReferences]]),
@@ -762,7 +769,7 @@ export default function FilePreview({ path, active, revision, onDirtyChange, onC
         </div>
       )}
       {preview.status === 'ready' && (
-        <footer className="flex shrink-0 justify-end gap-4 border-t border-slate-800 px-3 py-1 text-xs text-slate-400">
+        <footer className="flex shrink-0 flex-wrap justify-end gap-x-4 border-t border-slate-800 px-3 py-1 text-xs text-slate-400">
           {lsp.extension && (
             <button
               type="button"
@@ -781,6 +788,16 @@ export default function FilePreview({ path, active, revision, onDirtyChange, onC
               </span>
             </button>
           )}
+          <button
+            type="button"
+            onClick={onToggleSide}
+            aria-pressed={side}
+            aria-label="Garder ce fichier à droite, à côté d'un autre"
+            title={`${side ? 'Revenir à un seul onglet' : "Garder à droite, à côté d'un autre onglet"}${sideKey ? ` (${sideKey})` : ''}`}
+            className={`cursor-pointer hover:text-slate-200 ${side ? 'text-sky-400' : ''}`}
+          >
+            <Icon icon="hugeicons:panel-right" aria-hidden="true" className="size-3.5" />
+          </button>
           <span>Ligne {cursor.line}, colonne {cursor.column}</span>
           <span>{indent === '\t' ? 'Tabulations' : `Espaces : ${indent.length}`}</span>
           <span>{description?.name ?? 'Texte brut'}</span>

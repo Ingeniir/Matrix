@@ -45,6 +45,8 @@ export type WorkspaceTab =
 type WorkspaceTabsProps = {
   tabs: WorkspaceTab[];
   activeKey: number | null;
+  /** Onglet gardé à droite, à côté de celui de gauche ; null si un seul est affiché. */
+  sideKey: number | null;
   onSelect: (key: number) => void;
   onClose: (key: number) => void;
   onAddTerminal: () => void;
@@ -133,7 +135,7 @@ function TabIcon({ tab }: { tab: WorkspaceTab }) {
 
 // Barre d'onglets façon VS Code : terminaux et fichiers ouverts, une croix pour
 // fermer, et « + » qui ouvre un menu (popover natif, ancré au bouton).
-export default function WorkspaceTabs({ tabs, activeKey, onSelect, onClose, onAddTerminal, onAddAgent, commands, onRunCommand, onDropFile, onMoveTab, cwd, onNewFile, onOpenFile, onFind, onFindDone }: WorkspaceTabsProps) {
+export default function WorkspaceTabs({ tabs, activeKey, sideKey, onSelect, onClose, onAddTerminal, onAddAgent, commands, onRunCommand, onDropFile, onMoveTab, cwd, onNewFile, onOpenFile, onFind, onFindDone }: WorkspaceTabsProps) {
   // Position d'insertion affichée pendant un glisser-déposer, null sinon.
   const [dropIndex, setDropIndex] = useState<number | null>(null);
   const [newFileOpen, setNewFileOpen] = useState(false);
@@ -289,6 +291,9 @@ export default function WorkspaceTabs({ tabs, activeKey, onSelect, onClose, onAd
                   className="flex items-center gap-2 py-1.5"
                 >
                   <TabIcon tab={tab} />
+                  {tab.key === sideKey && (
+                    <Icon icon="hugeicons:panel-right" aria-label="affiché à droite" className="size-3.5 shrink-0 text-sky-400" />
+                  )}
                   <span className={exited ? 'italic text-slate-500' : preview ? 'italic' : undefined}>
                     {label}
                     {exited && ' (terminé)'}

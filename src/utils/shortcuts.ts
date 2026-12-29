@@ -42,6 +42,7 @@ export const SHORTCUTS = [
   { id: 'resetZoom', category: 'view', label: 'Réinitialiser le zoom', fallback: 'Ctrl+0' },
   { id: 'toggleExplorer', category: 'view', label: "Afficher / masquer l'explorateur", fallback: 'Ctrl+B' },
   { id: 'toggleHiddenFiles', category: 'view', label: 'Afficher / masquer les fichiers cachés', fallback: 'Ctrl+Shift+.' },
+  { id: 'toggleSideBySide', category: 'view', label: "Garder l'onglet à droite, à côté d'un autre / revenir à un seul", fallback: 'Ctrl+Alt+D' },
   { id: 'undo', category: 'editor', label: 'Annuler', fallback: 'Ctrl+Z' },
   { id: 'redo', category: 'editor', label: 'Rétablir', fallback: 'Ctrl+Y' },
   { id: 'saveFile', category: 'editor', label: 'Enregistrer le fichier', fallback: 'Ctrl+S' },

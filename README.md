@@ -31,6 +31,10 @@ Tauri 2 (Rust) et React.
   signatures. Serveurs personnalisés ajoutables dans les paramètres.
 - Formatage via Prettier, rustfmt, Ruff, Black, gofmt, clang-format ou une commande personnalisée.
 
+### Deux onglets côte à côte
+- `Ctrl+Alt+D` ou le bouton du pied de l'éditeur garde l'onglet affiché à droite ; les autres
+  (fichiers, terminaux) s'ouvrent à gauche. Même raccourci pour revenir à un seul.
+
 ### Recherche dans les fichiers
 - `Ctrl+Shift+P` : cherche un texte dans tout le projet (casse, mot entier, expression régulière),
   sans les fichiers ignorés par Git.
@@ -103,6 +107,7 @@ cd src-tauri && cargo clippy              # lint Rust
 | Éditeur | Enregistrer le fichier | `Ctrl+S` |
 | Éditeur | Rechercher (éditeur et terminal) | `Ctrl+F` |
 | Éditeur | Proposer la complétion | `Ctrl+Space` |
+| Affichage | Garder l'onglet à droite / revenir à un seul | `Ctrl+Alt+D` |
 | Éditeur | Trouver les références dans le projet | `Shift+F12` |
 | Éditeur | Aller à la définition / revenir | `F12` / `Ctrl+F12` |
 
