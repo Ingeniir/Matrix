@@ -37,7 +37,8 @@ export function paneOf(tab: TerminalTab): TerminalPane {
 export type WorkspaceTab =
   /** Colonnes de volets (une session chacun) ; `focus` = clé du volet actif. */
   | { kind: 'terminal'; key: number; columns: PaneColumn[]; focus: number }
-  | { kind: 'editor'; key: number; path: string; dirty: boolean; preview: boolean }
+  /** `asleep` : repris du lancement précédent, chargé seulement à son premier affichage. */
+  | { kind: 'editor'; key: number; path: string; dirty: boolean; preview: boolean; asleep?: boolean }
   /** Différences d'un fichier du dépôt `root` ; `file` relatif, séparé par `/`. */
   | { kind: 'diff'; key: number; root: string; file: string; staged: boolean; commit?: string; preview: boolean };
 

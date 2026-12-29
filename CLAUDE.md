@@ -187,6 +187,7 @@ erreurs `Result<T, String>` avec un **message en français lisible par l'utilisa
   `revision`, ce qui recharge toutes les `DirectoryList` montées. Le compteur garantit un changement de titre
   même si le chemin ne change pas.
 - **Dernier dossier** : chaque `cd` est mémorisé (`matrix.lastCwd`, localStorage) ; au lancement, le premier terminal y démarre.
+- **Fichiers rouverts** : onglets de fichiers et onglet affiché mémorisés (`matrix.openFiles`, localStorage) ; repris au lancement en `asleep`, montés (lecture, serveur de langage) à leur premier affichage. Un terminal peut donc naître masqué.
 - **Sortie du terminal** : octets bruts via `Channel` ; un message **vide `[]` signale la fin de session**.
 - **Entrées du terminal** : chaînées dans une promesse (`pending`) pour préserver l'ordre.
 - **Chaque `TerminalView` reste monté** (caché si inactif) : changer d'onglet ou ouvrir un fichier ne recrée ni xterm

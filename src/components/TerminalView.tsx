@@ -133,7 +133,8 @@ export default function TerminalView({ active, focused, startCwd, onCwd, onAgent
     const fit = new FitAddon();
     term.loadAddon(fit);
     term.open(element);
-    fit.fit();
+    // Masqué au lancement quand un fichier est rouvert devant lui : l'observateur l'ajustera.
+    if (element.clientWidth > 0) fit.fit();
     terminal.current = term;
     fitter.current = fit;
 

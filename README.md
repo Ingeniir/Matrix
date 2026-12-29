@@ -13,7 +13,8 @@ Tauri 2 (Rust) et React.
 - Autres terminaux au choix dans les paramètres : Invite de commandes, Git Bash.
 - Onglets, volets divisés à droite ou en bas, échange et navigation entre volets.
 - Police Nerd Font et couleurs reprises de Windows Terminal, recherche dans la sortie (`Ctrl+F`).
-- Au lancement, le premier terminal rouvre le dernier dossier où vous étiez.
+- Au lancement, le premier terminal rouvre le dernier dossier où vous étiez, et les fichiers
+  ouverts dans l'éditeur sont repris.
 
 ### Explorateur
 - Arborescence du **dossier courant du terminal**, rechargée à chaque prompt.

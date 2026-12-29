@@ -41,19 +41,45 @@ function paneLayout(tab: Extract<WorkspaceTab, { kind: 'terminal' }>) {
 /** Dernier dossier courant d'un terminal, repris au prochain lancement. */
 const LAST_CWD = 'matrix.lastCwd';
 
+/** Fichiers ouverts, repris au prochain lancement. */
+const OPEN_FILES = 'matrix.openFiles';
+type OpenFiles = { files: { path: string; preview: boolean }[]; active: string | null };
+
+function readOpenFiles(): OpenFiles {
+  try {
+    const { files, active }: Partial<OpenFiles> = JSON.parse(localStorage.getItem(OPEN_FILES) ?? '{}') ?? {};
+    return {
+      files: (Array.isArray(files) ? files : []).filter(file => typeof file?.path === 'string'),
+      active: active ?? null,
+    };
+  } catch {
+    return { files: [], active: null };
+  }
+}
+
+/** Au lancement : un terminal dans le dernier dossier, puis les fichiers de la session précédente. */
+function firstTabs() {
+  const { files, active } = readOpenFiles();
+  const tabs: WorkspaceTab[] = [
+    { kind: 'terminal', key: 1, columns: [{ panes: [{ key: 1, cwd: localStorage.getItem(LAST_CWD), exited: false }] }], focus: 1 },
+    ...files.map(({ path, preview }, index): WorkspaceTab => ({
+      kind: 'editor', key: index + 2, path, dirty: false, preview: preview === true, asleep: true,
+    })),
+  ];
+  return { tabs, activeKey: tabs.find(tab => tab.kind === 'editor' && tab.path === active)?.key ?? 1 };
+}
+
 export default function App() {
-  const nextKey = useRef(2);
   useApplyTheme(useActiveTheme());
   const [panelOpacity] = useChoiceSetting(PANEL_OPACITY, PANEL_OPACITIES, '100');
   useLayoutEffect(() => {
     document.documentElement.style.setProperty('--matrix-panel-opacity', `${panelOpacity}%`);
   }, [panelOpacity]);
 
-  // Le premier terminal reprend le dernier dossier de la session précédente.
-  const [tabs, setTabs] = useState<WorkspaceTab[]>(() => [
-    { kind: 'terminal', key: 1, columns: [{ panes: [{ key: 1, cwd: localStorage.getItem(LAST_CWD), exited: false }] }], focus: 1 },
-  ]);
-  const [activeKey, setActiveKey] = useState<number | null>(1);
+  const [initial] = useState(firstTabs);
+  const nextKey = useRef(initial.tabs.length + 1);
+  const [tabs, setTabs] = useState(initial.tabs);
+  const [activeKey, setActiveKey] = useState<number | null>(initial.activeKey);
   const [lastTerminalKey, setLastTerminalKey] = useState<number | null>(1);
   const [revision, setRevision] = useState(0);
   const [explorerVisible, setExplorerVisible] = useState(true);
@@ -90,6 +116,22 @@ export default function App() {
   const [confirmKill] = useBooleanSetting(CONFIRM_KILL, true);
   // Terminaux dont une commande tourne : lus seulement à la fermeture, pas d'affichage.
   const busyTerminals = useRef(new Set<number>());
+
+  useEffect(() => {
+    const files = tabs.flatMap(tab => (tab.kind === 'editor' ? [{ path: tab.path, preview: tab.preview }] : []));
+    const active = tabs.find(tab => tab.key === activeKey);
+    const open: OpenFiles = { files, active: active?.kind === 'editor' ? active.path : null };
+    localStorage.setItem(OPEN_FILES, JSON.stringify(open));
+  }, [tabs, activeKey]);
+
+  // Fichier rouvert au lancement et affiché : il reste chargé ensuite, même masqué.
+  useEffect(() => {
+    setTabs(current => (
+      current.some(tab => tab.kind === 'editor' && tab.asleep && tab.key === activeKey)
+        ? current.map(tab => (tab.key === activeKey ? { ...tab, asleep: false } : tab))
+        : current
+    ));
+  }, [activeKey]);
 
   // Fermer l'application avec un fichier non enregistré (attente d'autosave ou
   // sauvegarde suspendue) demande confirmation. Les onglets sont lus via une ref
@@ -656,7 +698,7 @@ export default function App() {
               <div key={tab.key} className={tab.key === activeKey ? 'grid min-h-0 min-w-0' : 'hidden'}>
                 <DiffView root={tab.root} file={tab.file} staged={tab.staged} commit={tab.commit} revision={revision} />
               </div>
-            ) : (
+            ) : tab.asleep ? null : (
               <div key={tab.key} data-editor-pane className={tab.key === activeKey ? 'grid min-h-0 min-w-0' : 'hidden'}>
                 <FilePreview path={tab.path} active={tab.key === activeKey} revision={revision} onDirtyChange={markDirty} onClose={force => closeTab(tab.key, force)}
                   registerFinder={finder => {
